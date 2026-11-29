@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" font-family="-apple-system, Helvetica, Arial, sans-serif">
+  <rect width="960" height="360" rx="16" fill="#0f1220"/>
+  <defs>
+    <radialGradient id="p" cx="35%" cy="50%" r="70%">
+      <stop offset="0" stop-color="#0b1a3a"/><stop offset=".25" stop-color="#1f6fb2"/>
+      <stop offset=".45" stop-color="#f2a65a"/><stop offset=".6" stop-color="#7a2e8c"/>
+      <stop offset=".75" stop-color="#e8505b"/>
+    </radialGradient>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9aa3c7"/></marker>
+  </defs>
+  <text x="32" y="42" fill="#e8ecff" font-size="20" font-weight="600">Remove black bars = crop, then fill the screen</text>
+  <g transform="translate(32,80)">
+    <text x="0" y="0" fill="#41e0ff" font-size="13" font-weight="600">1 · THE FILE</text>
+    <rect y="14" width="240" height="135" fill="#000" stroke="#3a4170"/>
+    <rect y="31" width="240" height="101" fill="url(#p)"/>
+    <text x="0" y="174" fill="#9aa3c7" font-size="12">16:9 frame, 2.39:1 picture inside.</text>
+    <text x="0" y="192" fill="#9aa3c7" font-size="12">The bars are real pixels in the file.</text>
+  </g>
+  <line x1="290" y1="160" x2="330" y2="160" stroke="#9aa3c7" stroke-width="2" marker-end="url(#ar)"/>
+  <g transform="translate(345,80)">
+    <text x="0" y="0" fill="#7CFF8A" font-size="13" font-weight="600">2 · video-crop</text>
+    <rect y="48" width="240" height="101" fill="url(#p)" stroke="#7CFF8A" stroke-width="2"/>
+    <text x="0" y="174" fill="#9aa3c7" font-size="12">Detector result, e.g.</text>
+    <text x="0" y="192" fill="#e8ecff" font-size="12" font-family="Menlo, monospace">3840x1598+0+282</text>
+    <text x="0" y="210" fill="#9aa3c7" font-size="12">Applied at render time (GPU),</text>
+    <text x="0" y="228" fill="#9aa3c7" font-size="12">so hardware decoding stays on.</text>
+  </g>
+  <line x1="603" y1="160" x2="643" y2="160" stroke="#9aa3c7" stroke-width="2" marker-end="url(#ar)"/>
+  <g transform="translate(658,80)">
+    <text x="0" y="0" fill="#f2a65a" font-size="13" font-weight="600">3 · panscan = 1 on a 16:10 laptop</text>
+    <clipPath id="scr"><rect y="14" width="240" height="150" rx="6"/></clipPath>
+    <g clip-path="url(#scr)">
+      <rect y="14" width="240" height="150" fill="#000"/>
+      <rect x="-59" y="14" width="358" height="150" fill="url(#p)"/>
+    </g>
+    <rect y="14" width="240" height="150" rx="6" fill="none" stroke="#f2a65a" stroke-width="2"/>
+    <text x="0" y="190" fill="#9aa3c7" font-size="12">Zooms until the picture covers the</text>
+    <text x="0" y="208" fill="#9aa3c7" font-size="12">window. mpv recomputes it for the</text>
+    <text x="0" y="226" fill="#9aa3c7" font-size="12">screen the window is on.</text>
+    <text x="0" y="244" fill="#9aa3c7" font-size="12">"Keep Whole Picture" = panscan 0.</text>
+  </g>
+</svg>

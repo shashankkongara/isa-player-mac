@@ -1,0 +1,21 @@
+#!/bin/zsh
+# Usage: perftest.sh <video> [seconds] [extra --mpv-... options]
+# Launches the built ISA Player, enters full screen, reports frame drops and shader errors.
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+APP="$ROOT/build/Build/Products/Release/ISA Player.app"
+IPC="$ROOT/isa-build/tools/ipc.py"
+VIDEO="$1"; SECS=${2:-20}
+pkill -f "ISA Player.app/Contents/MacOS/ISA Player"; sleep 1
+rm -f /tmp/isa.sock /tmp/isa-mpv.log
+open -n "$APP" --args --mpv-input-ipc-server=/tmp/isa.sock --mpv-log-file=/tmp/isa-mpv.log --mpv-mute=yes "${@:3}" "$VIDEO"
+for i in {1..20}; do [ -S /tmp/isa.sock ] && break; sleep 0.5; done
+sleep 3
+get() { python3 $IPC "[\"get_property\",\"$1\"]" | sed -n "s/.*'data': \([^,}]*\).*/\1/p"; }
+python3 $IPC '["set_property","fullscreen",true]' > /dev/null
+sleep 6
+echo "drops after entering full screen: $(get frame-drop-count)"
+a=$(get frame-drop-count); sleep $SECS; b=$(get frame-drop-count)
+echo "drops during ${SECS}s steady playback: $((b - a))"
+echo "decoder drops: $(get decoder-frame-drop-count)  delayed: $(get vo-delayed-frame-count)  hwdec: $(get hwdec-current)  fps: $(get container-fps)"
+echo "shader compile errors: $(grep -c 'Failed compiling' /tmp/isa-mpv.log)"
+pkill -f "ISA Player.app/Contents/MacOS/ISA Player"

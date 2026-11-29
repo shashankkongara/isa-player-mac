@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 350" font-family="-apple-system, Helvetica, Arial, sans-serif">
+  <defs>
+    <radialGradient id="p" cx="35%" cy="50%" r="70%">
+      <stop offset="0" stop-color="#0b1a3a"/><stop offset=".25" stop-color="#1f6fb2"/>
+      <stop offset=".45" stop-color="#f2a65a"/><stop offset=".6" stop-color="#7a2e8c"/>
+      <stop offset=".75" stop-color="#e8505b"/>
+    </radialGradient>
+    <filter id="sh"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#000" flood-opacity=".7"/></filter>
+  </defs>
+  <rect width="960" height="350" rx="16" fill="#0f1220"/>
+  <text x="32" y="40" fill="#e8ecff" font-size="20" font-weight="600">Subtitle size: IINA default vs ISA Player</text>
+
+  <g transform="translate(40,84)">
+    <rect width="420" height="236" fill="#000"/>
+    <rect y="22" width="420" height="176" fill="url(#p)"/>
+    <g font-size="29" font-weight="600" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke">
+      <text x="210" y="168">Come a little closer</text><text x="210" y="204">to me</text>
+    </g>
+    <text x="0" y="-8" fill="#9aa3c7" font-size="12">IINA default · size 55, outline 3 · covers the picture</text>
+  </g>
+
+  <g transform="translate(500,84)">
+    <rect width="420" height="236" fill="#000"/>
+    <rect y="22" width="420" height="176" fill="url(#p)"/>
+    <g font-size="15" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="1.6" paint-order="stroke" filter="url(#sh)">
+      <text x="210" y="214">Come a little closer</text><text x="210" y="231">to me</text>
+    </g>
+    <text x="0" y="-8" fill="#41e0ff" font-size="12">ISA Player · size 36 (≈5% of height), thin outline, in the bar</text>
+  </g>
+</svg>

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="-apple-system, Helvetica, Arial, sans-serif">
+  <rect width="960" height="470" rx="16" fill="#0f1220"/>
+  <text x="32" y="44" fill="#e8ecff" font-size="20" font-weight="600">How the black bar detector reads a frame</text>
+  <text x="32" y="68" fill="#9aa3c7" font-size="13">ISABlackBarDetector.m · decodes 9 frames across 10%–90% of the file and scans each one's brightness (luma)</text>
+
+  <g transform="translate(40,96)">
+    <rect width="512" height="288" fill="#000" stroke="#3a4170"/>
+    <defs>
+      <radialGradient id="pic" cx="35%" cy="50%" r="70%">
+        <stop offset="0" stop-color="#0b1a3a"/><stop offset=".25" stop-color="#1f6fb2"/>
+        <stop offset=".45" stop-color="#f2a65a"/><stop offset=".6" stop-color="#7a2e8c"/>
+        <stop offset=".75" stop-color="#e8505b"/>
+      </radialGradient>
+      <marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#41e0ff"/></marker>
+    </defs>
+    <rect y="37" width="512" height="214" fill="url(#pic)"/>
+    <g stroke="#41e0ff" stroke-width="1.2" opacity=".9">
+      <line x1="0" y1="6" x2="512" y2="6"/><line x1="0" y1="14" x2="512" y2="14"/>
+      <line x1="0" y1="22" x2="512" y2="22"/><line x1="0" y1="30" x2="512" y2="30"/>
+      <line x1="0" y1="258" x2="512" y2="258"/><line x1="0" y1="266" x2="512" y2="266"/>
+      <line x1="0" y1="274" x2="512" y2="274"/><line x1="0" y1="282" x2="512" y2="282"/>
+    </g>
+    <line x1="0" y1="37" x2="512" y2="37" stroke="#7CFF8A" stroke-width="2.5"/>
+    <line x1="0" y1="251" x2="512" y2="251" stroke="#7CFF8A" stroke-width="2.5"/>
+    <path d="M530 6 v24" stroke="#41e0ff" stroke-width="2" marker-end="url(#a)"/>
+    <path d="M530 282 v-24" stroke="#41e0ff" stroke-width="2" marker-end="url(#a)"/>
+    <text x="256" y="316" fill="#9aa3c7" font-size="12" text-anchor="middle">3840 × 2160 frame · picture 3840 × 1606 · bars 277 px top and bottom</text>
+  </g>
+
+  <g transform="translate(600,104)" font-size="14" fill="#e8ecff">
+    <circle cx="8" cy="6" r="5" fill="#41e0ff"/>
+    <text x="24" y="11">Scan rows inward from each edge</text>
+    <text x="24" y="31" fill="#9aa3c7" font-size="12.5">A row is "black" if its average is within 14 of</text>
+    <text x="24" y="47" fill="#9aa3c7" font-size="12.5">black level and ≤ 0.5% of pixels are bright.</text>
+    <circle cx="8" cy="82" r="5" fill="#7CFF8A"/>
+    <text x="24" y="87">First non-black row = picture edge</text>
+    <text x="24" y="107" fill="#9aa3c7" font-size="12.5">Same for columns (pillarbox). Frames too dark</text>
+    <text x="24" y="123" fill="#9aa3c7" font-size="12.5">to judge (fades, night shots) are skipped.</text>
+    <circle cx="8" cy="158" r="5" fill="#f2a65a"/>
+    <text x="24" y="163">Keep the smallest bar across 9 frames</text>
+    <text x="24" y="183" fill="#9aa3c7" font-size="12.5">Dark scenes can only make bars look bigger,</text>
+    <text x="24" y="199" fill="#9aa3c7" font-size="12.5">so this never cuts into the picture.</text>
+    <circle cx="8" cy="234" r="5" fill="#e8505b"/>
+    <text x="24" y="239">Trim 2–4 px extra, round to even</text>
+    <text x="24" y="259" fill="#9aa3c7" font-size="12.5">Hides the soft grey edge line; bars under 1%</text>
+    <text x="24" y="275" fill="#9aa3c7" font-size="12.5">are ignored. Result → mpv video-crop.</text>
+  </g>
+
+  <g transform="translate(40,420)">
+    <line x1="0" y1="10" x2="880" y2="10" stroke="#3a4170" stroke-width="2"/>
+    <text x="0" y="34" fill="#9aa3c7" font-size="12">0%</text>
+    <text x="880" y="34" fill="#9aa3c7" font-size="12" text-anchor="end">100%</text>
+    <g fill="#41e0ff">
+      <rect x="85" y="2" width="10" height="16" rx="2"/><rect x="173" y="2" width="10" height="16" rx="2"/>
+      <rect x="261" y="2" width="10" height="16" rx="2"/><rect x="349" y="2" width="10" height="16" rx="2"/>
+      <rect x="437" y="2" width="10" height="16" rx="2"/><rect x="525" y="2" width="10" height="16" rx="2"/>
+      <rect x="613" y="2" width="10" height="16" rx="2"/><rect x="701" y="2" width="10" height="16" rx="2"/>
+      <rect x="789" y="2" width="10" height="16" rx="2"/>
+    </g>
+    <text x="440" y="34" fill="#9aa3c7" font-size="12" text-anchor="middle">9 sample frames between 10% and 90% (skips intro and credits) · ~0.05–0.1 s total</text>
+  </g>
+</svg>

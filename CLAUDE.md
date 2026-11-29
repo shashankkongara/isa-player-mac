@@ -1,0 +1,31 @@
+# ISA Player – notes for working on this repo
+
+Personal macOS video player: a fork of IINA 1.5.1 with a custom libmpv (mpv master) and
+libplacebo 7.387. **Read `.claude/skills/isa-player/SKILL.md` before changing anything** – it
+explains how the player works internally and every lesson learned.
+
+## Git and GitHub (important)
+
+- The repo is `github.com/shashankkongara/isa-player-mac`. Commit and push from the **cloud
+  session's clone**: Claude's GitHub access lives there. Cloud sessions cannot use the Mac's own
+  git logins, so `git push` from the Mac fails ("could not read Username").
+- Keep the repo **text only**. No dylibs, no PNG/JPEG screenshots (use SVG). Compiled files can't be
+  moved from the Mac to the cloud clone, so a repo that needs them can't be pushed.
+- To bring work to the Mac: push here, then on the Mac `git fetch origin` and fast-forward
+  (`git merge --ff-only origin/main`). Mac working copy: `~/Documents/Projects/ISAPlayer`.
+
+## Build (macOS only – needs Xcode; cannot build on Linux)
+
+- First time in a checkout: `zsh isa-build/setup.sh` (IINA libraries + engine from source, ~5 min,
+  cached in `~/Library/Caches/com.isaplayer.build/`).
+- Build: `zsh isa-build/build.sh` (log in `build.log`); `--install` copies to /Applications and quits
+  a running ISA Player – check first whether the user is watching something.
+- New source files must be added to `iina.xcodeproj` (the `xcodeproj` Ruby gem works; run it with
+  `LANG=en_US.UTF-8`).
+
+## Testing
+
+- `zsh isa-build/tools/perftest.sh <file> [seconds]` – dropped frames, hwdec, shader errors.
+- `python3 isa-build/tools/ipc.py '["get_property","frame-drop-count"]'` against an app started
+  with `--mpv-input-ipc-server=/tmp/isa.sock`.
+- Don't ship a playback change without playing a real 4K HDR / Dolby Vision file.

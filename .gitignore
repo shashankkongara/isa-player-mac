@@ -116,3 +116,8 @@ browser/Firefox_Open_In_IINA/*
 deps/executable/youtube-dl
 deps/plugins
 
+
+# ISA Player local working folders
+/testmedia/
+/depbuild/
+/build.log

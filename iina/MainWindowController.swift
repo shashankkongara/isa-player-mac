@@ -931,6 +931,7 @@ class MainWindowController: PlayerWindowController {
       button.action = #selector(self.toolBarButtonAction(_:))
       oscToolbarView.addView(button, in: .trailing)
     }
+    isaUpdateBlackBarsButton()
 
 //    let menuButton = NSButton()
 //    menuButton.bezelStyle = .regularSquare
@@ -2749,6 +2750,7 @@ class MainWindowController: PlayerWindowController {
         return f1.filename.localizedStandardCompare(f2.filename) == .orderedAscending
       }.forEach(addMenuItem)
     }
+    isaAddOnlineSearch(to: menu)
     NSMenu.popUpContextMenu(menu, with: NSApp.currentEvent!, for: view)
   }
 
@@ -3017,6 +3019,10 @@ class MainWindowController: PlayerWindowController {
       sidebars.show(sidebar: .plugins)
     case .liveText:
       Preference.set(!Preference.bool(for: .enableLiveText), for: .enableLiveText)
+    case .audioTrack:
+      showAudioChooseMenu(forView: sender)
+    case .blackBars:
+      player.toggleBlackBars()
     }
   }
 
@@ -3027,6 +3033,8 @@ class MainWindowController: PlayerWindowController {
       player.switchToMiniPlayer()
     case .liveText:
       menuToggleLiveText(.dummy)
+    case .toggleBlackBars:
+      player.toggleBlackBars()
     default:
       break
     }

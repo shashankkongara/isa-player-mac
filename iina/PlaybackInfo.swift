@@ -149,6 +149,8 @@ class PlaybackInfo {
   var unsureAspect: String = "Default"
   var unsureCrop: String = "None" // TODO: rename this to "selectedCrop"
   var cropFilter: MPVFilter?
+  /// ISA Player: black bar removal state for this player.
+  let isaBlackBars = ISABlackBarState()
   var flipFilter: MPVFilter?
   var mirrorFilter: MPVFilter?
   var audioEqFilter: MPVFilter?

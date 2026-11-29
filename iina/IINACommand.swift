@@ -38,4 +38,7 @@ enum IINACommand: String {
   case findOnlineSubs = "find-online-subs"
   case saveDownloadedSub = "save-downloaded-sub"
 
+  // ISA Player
+  case toggleBlackBars = "toggle-black-bars"
+
 }

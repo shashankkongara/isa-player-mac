@@ -642,6 +642,21 @@ class MPVController: NSObject {
     // Initialize an uninitialized mpv instance. If the mpv instance is already running, an error is returned.
     chkErr(mpv_initialize(mpv))
 
+    // ISA Player: black bar removal sets these per file, so don't restore them from watch later.
+    _ = command(rawString: "change-list watch-later-options remove video-crop")
+    _ = command(rawString: "change-list watch-later-options remove panscan")
+
+    // ISA Player: keep compiled GPU shaders and ICC lookups between launches, so the gpu-next
+    // renderer doesn't stutter while compiling them on the first frames or the first full screen.
+    if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+      let base = caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.isaplayer.app", isDirectory: true)
+      for (option, folder) in [("gpu-shader-cache-dir", "shader-cache"), ("icc-cache-dir", "icc-cache")] {
+        let dir = base.appendingPathComponent(folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        _ = setString(option, dir.path)
+      }
+    }
+
     // The option watch-later-options is not available until after the mpv instance is initialized.
     // Useful to log the value of this option as users often ask about what the Watch Later feature
     // remembers.

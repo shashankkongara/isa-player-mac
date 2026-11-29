@@ -1,6 +1,6 @@
 #!/bin/bash
 
-PROJECT_NAME='iina'
+PROJECT_NAME="iina"
 
 # universal | arm64 | x86_64
 ARCH="universal"
@@ -155,16 +155,11 @@ universal | arm64 | x86_64)
 esac
 
 SCRIPT_PATH=$(realpath "$0")
-ROOT_PATH=$(dirname "$SCRIPT_PATH")
-
-if [[ $(basename "$ROOT_PATH") != "$PROJECT_NAME" ]]; then
-  while [[ "$ROOT_PATH" != "/" && $(basename "$ROOT_PATH") != "$PROJECT_NAME" ]]; do
-    ROOT_PATH=$(dirname "$ROOT_PATH")
-  done
-  if [[ "$ROOT_PATH" == "/" ]]; then
-    echo -e "${RED}Unable to find the root directory '$PROJECT_NAME' containing the script file.${NC}" >&2
-    exit 1
-  fi
+# ISA Player: the repo root is the parent of other/, whatever the checkout folder is called.
+ROOT_PATH=$(dirname "$(dirname "$SCRIPT_PATH")")
+if [[ ! -d "$ROOT_PATH/iina.xcodeproj" ]]; then
+  echo -e "${RED}Unable to find the project root (iina.xcodeproj) next to other/.${NC}" >&2
+  exit 1
 fi
 
 DEPS_PATH="$ROOT_PATH/deps"

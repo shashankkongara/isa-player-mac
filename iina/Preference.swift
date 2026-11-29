@@ -871,6 +871,9 @@ struct Preference {
     case screenshot
     case plugins
     case liveText
+    // ISA Player
+    case audioTrack
+    case blackBars
 
     var description: String {
       switch self {
@@ -883,6 +886,8 @@ struct Preference {
       case .screenshot: "screenshot"
       case .plugins: "plugins"
       case .liveText: "liveText"
+      case .audioTrack: "audioTrack"
+      case .blackBars: "blackBars"
       }
     }
 
@@ -902,6 +907,8 @@ struct Preference {
       case .screenshot: return makeSymbol(["camera.shutter.button", "camera.fill"])
       case .plugins: return makeSymbol(["puzzlepiece.extension", "puzzlepiece"], size: 13.5)
       case .liveText: return makeSymbol(["document.viewfinder", "doc.viewfinder", "doc.text.viewfinder"])
+      case .audioTrack: return makeSymbol(["waveform.circle", "speaker.wave.2"])
+      case .blackBars: return makeSymbol(["rectangle.expand.vertical", "arrow.up.and.down.square"])
       }
     }
 
@@ -913,6 +920,7 @@ struct Preference {
       case .fullScreen: return makeSymbol(["arrow.down.forward.and.arrow.up.backward.rectangle", "arrow.down.right.and.arrow.up.left"])
       case .plugins: return makeSymbol(["puzzlepiece.extension.fill", "puzzlepiece.fill"], size: 13.5)
       case .liveText: return makeSymbol(["viewfinder.circle.fill"])
+      case .blackBars: return makeSymbol(["rectangle.inset.filled", "arrow.up.and.down.square.fill"])
       default: return nil
       }
     }
@@ -929,6 +937,8 @@ struct Preference {
       case .screenshot: key = "screenshot"
       case .plugins: key = "plugins"
       case .liveText: key = "live_text"
+      case .audioTrack: key = "audio_track"
+      case .blackBars: key = "black_bars"
       }
       return NSLocalizedString("osc_toolbar.\(key)", comment: key)
     }
@@ -1069,7 +1079,7 @@ struct Preference {
     .controlBarStickToCenter: true,
     .controlBarAutoHideTimeout: Float(2.5),
     .enableControlBarAutoHide: true,
-    .controlBarToolbarButtons: [ToolBarButton.plugins.rawValue, ToolBarButton.pip.rawValue, ToolBarButton.playlist.rawValue, ToolBarButton.settings.rawValue],
+    .controlBarToolbarButtons: [ToolBarButton.audioTrack.rawValue, ToolBarButton.subTrack.rawValue, ToolBarButton.blackBars.rawValue, ToolBarButton.playlist.rawValue, ToolBarButton.settings.rawValue],
     .oscPosition: OSCPosition.floating.rawValue,
     .disablePlaySliderScrolling: false,
     .disableVolumeSliderScrolling: false,
@@ -1183,24 +1193,24 @@ struct Preference {
     .ignoreAssStyles: false,
     .subOverrideLevel: SubOverrideLevel.scale.rawValue,
     .secondarySubOverrideLevel: SubOverrideLevel.scale.rawValue,
-    .subTextFont: Constants.String.mpvDefaultFont,
-    .subTextSize: Float(55),
+    .subTextFont: "Helvetica Neue",
+    .subTextSize: Float(36),
     .subTextColorString: NSColor.white.usingColorSpace(.deviceRGB)!.mpvColorString,
     .subBold: false,
     .subItalic: false,
     .subBlur: Float(0),
     .subSpacing: Float(0),
-    .subBorderSize: Float(3),
+    .subBorderSize: Float(1.6),
     .subBorderColorString: NSColor.black.usingColorSpace(.deviceRGB)!.mpvColorString,
-    .subShadowSize: Float(0),
+    .subShadowSize: Float(0.6),
     .subShadowColorString: NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString,
     .subBorderStyle: SubBorderStyle.outlineAndShadow.rawValue,
     .subAlignX: SubAlignX.center.rawValue,
     .subAlignY: SubAlignY.bottom.rawValue,
     .subMarginX: Float(25),
-    .subMarginY: Float(22),
+    .subMarginY: Float(30),
     .subPos: Float(100),
-    .subLang: "",
+    .subLang: "en",
     .legacyOnlineSubSource: 1, /* openSub */
     .onlineSubProvider: OnlineSubtitle.Providers.openSub.id,
     .displayInLetterBox: true,

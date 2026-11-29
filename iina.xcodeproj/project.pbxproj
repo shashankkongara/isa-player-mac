@@ -13,7 +13,7 @@
 		3465CC8F2FC72181008DBFB6 /* BufferIndicatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3465CC8E2FC7217C008DBFB6 /* BufferIndicatorView.swift */; };
 		348F33CA30650FDA0091E0C1 /* iina_nightly.icon in Resources */ = {isa = PBXBuildFile; fileRef = 348F33C930650FDA0091E0C1 /* iina_nightly.icon */; };
 		348F71962DE2A819006C587D /* MPVCommandWrappers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 348F71952DE2A814006C587D /* MPVCommandWrappers.swift */; };
-		34AAF7CE302EAF6500E9835C /* libjxl.0.11.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B6302EAF6500E9835C /* libjxl.0.11.dylib */; };
+		34AAF7CE302EAF6500E9835C /* libjxl.0.13.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B6302EAF6500E9835C /* libjxl.0.13.dylib */; };
 		34AAF7CF302EAF6500E9835C /* libunibreak.7.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7C7302EAF6500E9835C /* libunibreak.7.dylib */; };
 		34AAF7D0302EAF6500E9835C /* librubberband.3.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7BF302EAF6500E9835C /* librubberband.3.dylib */; };
 		34AAF7D1302EAF6500E9835C /* libavcodec.63.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7A4302EAF6500E9835C /* libavcodec.63.dylib */; };
@@ -43,11 +43,11 @@
 		34AAF7E9302EAF6500E9835C /* libharfbuzz.0.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B2302EAF6500E9835C /* libharfbuzz.0.dylib */; };
 		34AAF7EA302EAF6500E9835C /* libuchardet.0.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7C5302EAF6500E9835C /* libuchardet.0.dylib */; };
 		34AAF7EB302EAF6500E9835C /* libbrotlicommon.1.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7AA302EAF6500E9835C /* libbrotlicommon.1.dylib */; };
-		34AAF7EC302EAF6500E9835C /* libjxl_cms.0.11.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B4302EAF6500E9835C /* libjxl_cms.0.11.dylib */; };
-		34AAF7ED302EAF6500E9835C /* libjxl_threads.0.11.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B5302EAF6500E9835C /* libjxl_threads.0.11.dylib */; };
+		34AAF7EC302EAF6500E9835C /* libjxl_cms.0.13.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B4302EAF6500E9835C /* libjxl_cms.0.13.dylib */; };
+		34AAF7ED302EAF6500E9835C /* libjxl_threads.0.13.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B5302EAF6500E9835C /* libjxl_threads.0.13.dylib */; };
 		34AAF7EE302EAF6500E9835C /* liblz4.1.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B9302EAF6500E9835C /* liblz4.1.dylib */; };
 		34AAF7EF302EAF6500E9835C /* libbluray.3.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7A9302EAF6500E9835C /* libbluray.3.dylib */; };
-		34AAF7F0302EAF6500E9835C /* libplacebo.360.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7BD302EAF6500E9835C /* libplacebo.360.dylib */; };
+		34AAF7F0302EAF6500E9835C /* libplacebo.387.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7BD302EAF6500E9835C /* libplacebo.387.dylib */; };
 		34AAF7F1302EAF6500E9835C /* libluajit-5.1.2.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7B8302EAF6500E9835C /* libluajit-5.1.2.dylib */; };
 		34AAF7F2302EAF6500E9835C /* libdav1d.7.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7AE302EAF6500E9835C /* libdav1d.7.dylib */; };
 		34AAF7F4302EAF6500E9835C /* libspeex.1.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34AAF7C2302EAF6500E9835C /* libspeex.1.dylib */; };
@@ -74,16 +74,16 @@
 		34AAF809302EAF7800E9835C /* libfribidi.0.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B1302EAF6500E9835C /* libfribidi.0.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF80A302EAF7800E9835C /* libharfbuzz.0.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B2302EAF6500E9835C /* libharfbuzz.0.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF80B302EAF7800E9835C /* libjpeg.62.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B3302EAF6500E9835C /* libjpeg.62.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		34AAF80C302EAF7800E9835C /* libjxl_cms.0.11.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B4302EAF6500E9835C /* libjxl_cms.0.11.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		34AAF80D302EAF7800E9835C /* libjxl_threads.0.11.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B5302EAF6500E9835C /* libjxl_threads.0.11.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		34AAF80E302EAF7800E9835C /* libjxl.0.11.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B6302EAF6500E9835C /* libjxl.0.11.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		34AAF80C302EAF7800E9835C /* libjxl_cms.0.13.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B4302EAF6500E9835C /* libjxl_cms.0.13.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		34AAF80D302EAF7800E9835C /* libjxl_threads.0.13.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B5302EAF6500E9835C /* libjxl_threads.0.13.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		34AAF80E302EAF7800E9835C /* libjxl.0.13.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B6302EAF6500E9835C /* libjxl.0.13.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF80F302EAF7800E9835C /* liblcms2.2.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B7302EAF6500E9835C /* liblcms2.2.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF810302EAF7800E9835C /* libluajit-5.1.2.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B8302EAF6500E9835C /* libluajit-5.1.2.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF811302EAF7800E9835C /* liblz4.1.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7B9302EAF6500E9835C /* liblz4.1.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF812302EAF7800E9835C /* libmpv.2.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7BA302EAF6500E9835C /* libmpv.2.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF813302EAF7800E9835C /* libmujs.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7BB302EAF6500E9835C /* libmujs.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF814302EAF7800E9835C /* libogg.0.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7BC302EAF6500E9835C /* libogg.0.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		34AAF815302EAF7800E9835C /* libplacebo.360.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7BD302EAF6500E9835C /* libplacebo.360.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		34AAF815302EAF7800E9835C /* libplacebo.387.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7BD302EAF6500E9835C /* libplacebo.387.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF817302EAF7800E9835C /* librubberband.3.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7BF302EAF6500E9835C /* librubberband.3.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF818302EAF7800E9835C /* libsharpyuv.0.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7C0302EAF6500E9835C /* libsharpyuv.0.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		34AAF819302EAF7800E9835C /* libsoxr.0.dylib in Copy Dylibs */ = {isa = PBXBuildFile; fileRef = 34AAF7C1302EAF6500E9835C /* libsoxr.0.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -138,6 +138,7 @@
 		51E63DFD29CFB04C008AFC20 /* PlaySliderLoopKnob.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E63DFC29CFB04B008AFC20 /* PlaySliderLoopKnob.swift */; };
 		51EDB4722E85EE10007E5018 /* DisplayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51EDB4712E85EE10007E5018 /* DisplayController.swift */; };
 		51F7974728C7E00200812D0D /* Lock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F7974628C7E00200812D0D /* Lock.swift */; };
+		5EEF323AFCE99C3ABC6B38C5 /* ISABlackBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFB135452762C12A4A8D64F4 /* ISABlackBars.swift */; };
 		6100FF2B1EDF9806002CF0FB /* dsa_pub.pem in Resources */ = {isa = PBXBuildFile; fileRef = 6100FF2A1EDF9806002CF0FB /* dsa_pub.pem */; };
 		8400D5C41E17C6D2006785F5 /* AboutWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8400D5C21E17C6D2006785F5 /* AboutWindowController.swift */; };
 		8400D5C61E1AB2F1006785F5 /* MainWindowController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 8400D5C81E1AB2F1006785F5 /* MainWindowController.xib */; };
@@ -382,6 +383,7 @@
 		E3FC31461FE1501E00B9B86F /* PowerSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FC31451FE1501E00B9B86F /* PowerSource.swift */; };
 		E3FEC1332A30400F00CFD845 /* PluginInputManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FEC1322A30400F00CFD845 /* PluginInputManager.swift */; };
 		E3FF5AC02938582F0019CE45 /* JavascriptDevTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FF5ABF2938582F0019CE45 /* JavascriptDevTool.swift */; };
+		F2772EA64A492551B0BD37AF /* ISABlackBarDetector.m in Sources */ = {isa = PBXBuildFile; fileRef = 664873BAA7DC9E212A7A6E7A /* ISABlackBarDetector.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -458,16 +460,16 @@
 				34AAF809302EAF7800E9835C /* libfribidi.0.dylib in Copy Dylibs */,
 				34AAF80A302EAF7800E9835C /* libharfbuzz.0.dylib in Copy Dylibs */,
 				34AAF80B302EAF7800E9835C /* libjpeg.62.dylib in Copy Dylibs */,
-				34AAF80C302EAF7800E9835C /* libjxl_cms.0.11.dylib in Copy Dylibs */,
-				34AAF80D302EAF7800E9835C /* libjxl_threads.0.11.dylib in Copy Dylibs */,
-				34AAF80E302EAF7800E9835C /* libjxl.0.11.dylib in Copy Dylibs */,
+				34AAF80C302EAF7800E9835C /* libjxl_cms.0.13.dylib in Copy Dylibs */,
+				34AAF80D302EAF7800E9835C /* libjxl_threads.0.13.dylib in Copy Dylibs */,
+				34AAF80E302EAF7800E9835C /* libjxl.0.13.dylib in Copy Dylibs */,
 				34AAF80F302EAF7800E9835C /* liblcms2.2.dylib in Copy Dylibs */,
 				34AAF810302EAF7800E9835C /* libluajit-5.1.2.dylib in Copy Dylibs */,
 				34AAF811302EAF7800E9835C /* liblz4.1.dylib in Copy Dylibs */,
 				34AAF812302EAF7800E9835C /* libmpv.2.dylib in Copy Dylibs */,
 				34AAF813302EAF7800E9835C /* libmujs.dylib in Copy Dylibs */,
 				34AAF814302EAF7800E9835C /* libogg.0.dylib in Copy Dylibs */,
-				34AAF815302EAF7800E9835C /* libplacebo.360.dylib in Copy Dylibs */,
+				34AAF815302EAF7800E9835C /* libplacebo.387.dylib in Copy Dylibs */,
 				34AAF817302EAF7800E9835C /* librubberband.3.dylib in Copy Dylibs */,
 				34AAF818302EAF7800E9835C /* libsharpyuv.0.dylib in Copy Dylibs */,
 				34AAF819302EAF7800E9835C /* libsoxr.0.dylib in Copy Dylibs */,
@@ -820,16 +822,16 @@
 		34AAF7B1302EAF6500E9835C /* libfribidi.0.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libfribidi.0.dylib; path = deps/lib/libfribidi.0.dylib; sourceTree = "<group>"; };
 		34AAF7B2302EAF6500E9835C /* libharfbuzz.0.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libharfbuzz.0.dylib; path = deps/lib/libharfbuzz.0.dylib; sourceTree = "<group>"; };
 		34AAF7B3302EAF6500E9835C /* libjpeg.62.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjpeg.62.dylib; path = deps/lib/libjpeg.62.dylib; sourceTree = "<group>"; };
-		34AAF7B4302EAF6500E9835C /* libjxl_cms.0.11.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjxl_cms.0.11.dylib; path = deps/lib/libjxl_cms.0.11.dylib; sourceTree = "<group>"; };
-		34AAF7B5302EAF6500E9835C /* libjxl_threads.0.11.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjxl_threads.0.11.dylib; path = deps/lib/libjxl_threads.0.11.dylib; sourceTree = "<group>"; };
-		34AAF7B6302EAF6500E9835C /* libjxl.0.11.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjxl.0.11.dylib; path = deps/lib/libjxl.0.11.dylib; sourceTree = "<group>"; };
+		34AAF7B4302EAF6500E9835C /* libjxl_cms.0.13.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjxl_cms.0.13.dylib; path = deps/lib/libjxl_cms.0.13.dylib; sourceTree = "<group>"; };
+		34AAF7B5302EAF6500E9835C /* libjxl_threads.0.13.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjxl_threads.0.13.dylib; path = deps/lib/libjxl_threads.0.13.dylib; sourceTree = "<group>"; };
+		34AAF7B6302EAF6500E9835C /* libjxl.0.13.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libjxl.0.13.dylib; path = deps/lib/libjxl.0.13.dylib; sourceTree = "<group>"; };
 		34AAF7B7302EAF6500E9835C /* liblcms2.2.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = liblcms2.2.dylib; path = deps/lib/liblcms2.2.dylib; sourceTree = "<group>"; };
 		34AAF7B8302EAF6500E9835C /* libluajit-5.1.2.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libluajit-5.1.2.dylib"; path = "deps/lib/libluajit-5.1.2.dylib"; sourceTree = "<group>"; };
 		34AAF7B9302EAF6500E9835C /* liblz4.1.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = liblz4.1.dylib; path = deps/lib/liblz4.1.dylib; sourceTree = "<group>"; };
 		34AAF7BA302EAF6500E9835C /* libmpv.2.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libmpv.2.dylib; path = deps/lib/libmpv.2.dylib; sourceTree = "<group>"; };
 		34AAF7BB302EAF6500E9835C /* libmujs.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libmujs.dylib; path = deps/lib/libmujs.dylib; sourceTree = "<group>"; };
 		34AAF7BC302EAF6500E9835C /* libogg.0.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libogg.0.dylib; path = deps/lib/libogg.0.dylib; sourceTree = "<group>"; };
-		34AAF7BD302EAF6500E9835C /* libplacebo.360.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libplacebo.360.dylib; path = deps/lib/libplacebo.360.dylib; sourceTree = "<group>"; };
+		34AAF7BD302EAF6500E9835C /* libplacebo.387.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libplacebo.387.dylib; path = deps/lib/libplacebo.387.dylib; sourceTree = "<group>"; };
 		34AAF7BF302EAF6500E9835C /* librubberband.3.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = librubberband.3.dylib; path = deps/lib/librubberband.3.dylib; sourceTree = "<group>"; };
 		34AAF7C0302EAF6500E9835C /* libsharpyuv.0.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libsharpyuv.0.dylib; path = deps/lib/libsharpyuv.0.dylib; sourceTree = "<group>"; };
 		34AAF7C1302EAF6500E9835C /* libsoxr.0.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libsoxr.0.dylib; path = deps/lib/libsoxr.0.dylib; sourceTree = "<group>"; };
@@ -1119,6 +1121,8 @@
 		64F85F5C210FFBC300F8D8C0 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/PrefUtilsViewController.strings; sourceTree = "<group>"; };
 		64F85F5D211003A900F8D8C0 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/PrefOSCToolbarSettingsSheetController.strings; sourceTree = "<group>"; };
 		64F85F5F211003DF00F8D8C0 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/PreferenceWindowController.strings; sourceTree = "<group>"; };
+		66118166751D8E8FF321FB43 /* ISABlackBarDetector.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = ISABlackBarDetector.h; sourceTree = "<group>"; };
+		664873BAA7DC9E212A7A6E7A /* ISABlackBarDetector.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ISABlackBarDetector.m; sourceTree = "<group>"; };
 		67C6C21A2148062400AFDE5C /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/PrefUtilsViewController.strings; sourceTree = "<group>"; };
 		67C6C21C2148063900AFDE5C /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/OpenURLWindowController.strings; sourceTree = "<group>"; };
 		67C6C21E2148064400AFDE5C /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/PreferenceWindowController.strings; sourceTree = "<group>"; };
@@ -1792,6 +1796,7 @@
 		E5EF3D0A20FFBB6200FEBE4C /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/SubChooseViewController.strings; sourceTree = "<group>"; };
 		E5EF3D0C20FFBB9700FEBE4C /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/PreferenceWindowController.strings; sourceTree = "<group>"; };
 		E5EF3D0D2100878F00FEBE4C /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/PrefUtilsViewController.strings; sourceTree = "<group>"; };
+		EFB135452762C12A4A8D64F4 /* ISABlackBars.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISABlackBars.swift; sourceTree = "<group>"; };
 		F4C61DFA1E20423A00A43BCC /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/PrefUIViewController.strings; sourceTree = "<group>"; };
 		FB0119E821F8C03D00477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		FB0119E921F8C03D00477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/MainWindowController.strings; sourceTree = "<group>"; };
@@ -1842,7 +1847,7 @@
 				B4E446E825CB53920069F06E /* PromiseKit in Frameworks */,
 				B4E446F725CB54EF0069F06E /* Mustache in Frameworks */,
 				34FB40A63033F746007E0F72 /* libSvtAv1Enc.4.dylib in Frameworks */,
-				34AAF7CE302EAF6500E9835C /* libjxl.0.11.dylib in Frameworks */,
+				34AAF7CE302EAF6500E9835C /* libjxl.0.13.dylib in Frameworks */,
 				34AAF7CF302EAF6500E9835C /* libunibreak.7.dylib in Frameworks */,
 				34AAF7D0302EAF6500E9835C /* librubberband.3.dylib in Frameworks */,
 				34AAF7D1302EAF6500E9835C /* libavcodec.63.dylib in Frameworks */,
@@ -1872,11 +1877,11 @@
 				34AAF7E9302EAF6500E9835C /* libharfbuzz.0.dylib in Frameworks */,
 				34AAF7EA302EAF6500E9835C /* libuchardet.0.dylib in Frameworks */,
 				34AAF7EB302EAF6500E9835C /* libbrotlicommon.1.dylib in Frameworks */,
-				34AAF7EC302EAF6500E9835C /* libjxl_cms.0.11.dylib in Frameworks */,
-				34AAF7ED302EAF6500E9835C /* libjxl_threads.0.11.dylib in Frameworks */,
+				34AAF7EC302EAF6500E9835C /* libjxl_cms.0.13.dylib in Frameworks */,
+				34AAF7ED302EAF6500E9835C /* libjxl_threads.0.13.dylib in Frameworks */,
 				34AAF7EE302EAF6500E9835C /* liblz4.1.dylib in Frameworks */,
 				34AAF7EF302EAF6500E9835C /* libbluray.3.dylib in Frameworks */,
-				34AAF7F0302EAF6500E9835C /* libplacebo.360.dylib in Frameworks */,
+				34AAF7F0302EAF6500E9835C /* libplacebo.387.dylib in Frameworks */,
 				34AAF7F1302EAF6500E9835C /* libluajit-5.1.2.dylib in Frameworks */,
 				34AAF7F2302EAF6500E9835C /* libdav1d.7.dylib in Frameworks */,
 				34AAF7F4302EAF6500E9835C /* libspeex.1.dylib in Frameworks */,
@@ -2063,16 +2068,16 @@
 				34AAF7B1302EAF6500E9835C /* libfribidi.0.dylib */,
 				34AAF7B2302EAF6500E9835C /* libharfbuzz.0.dylib */,
 				34AAF7B3302EAF6500E9835C /* libjpeg.62.dylib */,
-				34AAF7B4302EAF6500E9835C /* libjxl_cms.0.11.dylib */,
-				34AAF7B5302EAF6500E9835C /* libjxl_threads.0.11.dylib */,
-				34AAF7B6302EAF6500E9835C /* libjxl.0.11.dylib */,
+				34AAF7B4302EAF6500E9835C /* libjxl_cms.0.13.dylib */,
+				34AAF7B5302EAF6500E9835C /* libjxl_threads.0.13.dylib */,
+				34AAF7B6302EAF6500E9835C /* libjxl.0.13.dylib */,
 				34AAF7B7302EAF6500E9835C /* liblcms2.2.dylib */,
 				34AAF7B8302EAF6500E9835C /* libluajit-5.1.2.dylib */,
 				34AAF7B9302EAF6500E9835C /* liblz4.1.dylib */,
 				34AAF7BA302EAF6500E9835C /* libmpv.2.dylib */,
 				34AAF7BB302EAF6500E9835C /* libmujs.dylib */,
 				34AAF7BC302EAF6500E9835C /* libogg.0.dylib */,
-				34AAF7BD302EAF6500E9835C /* libplacebo.360.dylib */,
+				34AAF7BD302EAF6500E9835C /* libplacebo.387.dylib */,
 				34AAF7BF302EAF6500E9835C /* librubberband.3.dylib */,
 				34AAF7C0302EAF6500E9835C /* libsharpyuv.0.dylib */,
 				34AAF7C1302EAF6500E9835C /* libsoxr.0.dylib */,
@@ -2214,6 +2219,9 @@
 				846121BC1F35FCA500ABB39C /* DraggingDetect.swift */,
 				5114FA932DC704CE00D02435 /* NowPlayingInfoManager.swift */,
 				51EDB4712E85EE10007E5018 /* DisplayController.swift */,
+				66118166751D8E8FF321FB43 /* ISABlackBarDetector.h */,
+				664873BAA7DC9E212A7A6E7A /* ISABlackBarDetector.m */,
+				EFB135452762C12A4A8D64F4 /* ISABlackBars.swift */,
 			);
 			name = Controllers;
 			sourceTree = "<group>";
@@ -2675,8 +2683,6 @@
 			dependencies = (
 			);
 			name = "iina-cli";
-			packageProductDependencies = (
-			);
 			productName = "iina-cli";
 			productReference = E3DE8DCA1FD8166A0021921C /* iina-cli */;
 			productType = "com.apple.product-type.tool";
@@ -2755,7 +2761,7 @@
 			mainGroup = 84EB1ECD1D2F51D3004FA5A1;
 			packageReferences = (
 				B4E446E625CB53920069F06E /* XCRemoteSwiftPackageReference "PromiseKit" */,
-				B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache" */,
+				B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache.swift" */,
 				B4E446FF25CE3F930069F06E /* XCRemoteSwiftPackageReference "Sparkle" */,
 				8451E6D72604AEFC009A15D7 /* XCRemoteSwiftPackageReference "Just" */,
 			);
@@ -3125,6 +3131,8 @@
 				842F55A51EA17E7E0081D475 /* IINACommand.swift in Sources */,
 				840D47981DFEEE6A000D9A64 /* KeyMapping.swift in Sources */,
 				84BEEC3F1DFEDE2F00F945CA /* PrefKeyBindingViewController.swift in Sources */,
+				F2772EA64A492551B0BD37AF /* ISABlackBarDetector.m in Sources */,
+				5EEF323AFCE99C3ABC6B38C5 /* ISABlackBars.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4802,7 +4810,7 @@
 				minimumVersion = 6.22.1;
 			};
 		};
-		B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache" */ = {
+		B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache.swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/groue/GRMustache.swift";
 			requirement = {
@@ -4833,7 +4841,7 @@
 		};
 		B4E446F625CB54EF0069F06E /* Mustache */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache" */;
+			package = B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache.swift" */;
 			productName = Mustache;
 		};
 		B4E4470025CE3F930069F06E /* Sparkle */ = {
@@ -4843,7 +4851,7 @@
 		};
 		E38558902A486E060083772D /* Mustache */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache" */;
+			package = B4E446F525CB54EF0069F06E /* XCRemoteSwiftPackageReference "GRMustache.swift" */;
 			productName = Mustache;
 		};
 /* End XCSwiftPackageProductDependency section */

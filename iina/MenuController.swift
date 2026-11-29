@@ -326,6 +326,7 @@ class MenuController: NSObject, NSMenuDelegate {
     }
     // Separate "Custom..." from other crop sizes.
     cropMenu.insertItem(NSMenuItem.separator(), at: 1 + AppData.aspects.count)
+    ISAMenuActions.install(in: videoMenu, after: cropMenu)
 
     // -- rotation
     let rotationTitles = AppData.rotations.map { "\($0)\(Constants.String.degree)" }
@@ -534,6 +535,7 @@ class MenuController: NSObject, NSMenuDelegate {
     pictureInPicture?.title = isInPIP ? Constants.String.exitPIP : Constants.String.pip
     miniPlayer.title = player.isInMiniPlayer ? Constants.String.exitMiniPlayer : Constants.String.miniPlayer
     delogo.state = isDelogo ? .on : .off
+    ISAMenuActions.updateStates()
   }
 
   private func updateAudioMenu() {
@@ -886,6 +888,7 @@ class MenuController: NSObject, NSMenuDelegate {
       (playlistPanel, true, [IINACommand.playlistPanel.rawValue], false, nil, nil),
       (chapterPanel, true, [IINACommand.chapterPanel.rawValue], false, nil, nil),
       (findOnlineSub, true, [IINACommand.findOnlineSubs.rawValue], false, nil, nil),
+      (ISAMenuActions.removeBlackBarsItem, true, [IINACommand.toggleBlackBars.rawValue], false, nil, nil),
       (saveDownloadedSub, true, [IINACommand.saveDownloadedSub.rawValue], false, nil, nil),
       (flip, true, [IINACommand.flip.rawValue], false, nil, nil),
       (mirror, true, [IINACommand.mirror.rawValue], false, nil, nil),

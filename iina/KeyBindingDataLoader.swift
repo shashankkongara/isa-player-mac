@@ -62,6 +62,7 @@ class KeyBindingDataLoader {
     KBI("delete-current-file-hard", type: .iinaCmd),
     KBI.separator(),
     KBI("find-online-subs", type: .iinaCmd),
+    KBI("toggle-black-bars", type: .iinaCmd),
     KBI("save-downloaded-sub", type: .iinaCmd),
     KBI.separator(),
     KBI("write-watch-later-config"),

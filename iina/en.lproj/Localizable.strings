@@ -434,6 +434,8 @@
 "osc_toolbar.screenshot" = "Take a screenshot";
 "osc_toolbar.plugins" = "Show plugins panel";
 "osc_toolbar.live_text" = "Toggle Live Text";
+"osc_toolbar.audio_track" = "Choose audio track";
+"osc_toolbar.black_bars" = "Remove black bars";
 
 "osc_pos.floating" = "Floating";
 "osc_pos.top" = "Top";

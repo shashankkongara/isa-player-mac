@@ -18,14 +18,17 @@ explains how the player works internally and every lesson learned.
 
 - First time in a checkout: `zsh isa-build/setup.sh` (IINA libraries + engine from source, ~5 min,
   cached in `~/Library/Caches/com.isaplayer.build/`).
-- Build: `zsh isa-build/build.sh` (log in `build.log`); `--install` copies to /Applications and quits
-  a running ISA Player – check first whether the user is watching something.
+- Build: `zsh isa-build/build.sh` (log in `build.log`) → `build.noindex/Build/Products/Release/`
+  (`.noindex` keeps it out of Spotlight). `--install` copies to /Applications without quitting an open
+  ISA Player (new version starts next launch). Test with the build copy, never quit the user's player.
 - New source files must be added to `iina.xcodeproj` (the `xcodeproj` Ruby gem works; run it with
   `LANG=en_US.UTF-8`).
 
 ## Testing
 
 - `zsh isa-build/tools/perftest.sh <file> [seconds]` – dropped frames, hwdec, shader errors.
+- `zsh isa-build/tools/subtest.sh <file> <start> <out> [crop]` – subtitles with bars removed, real window.
+- `zsh isa-build/tools/bbtest.sh <file>` – black bar detector result.
 - `python3 isa-build/tools/ipc.py '["get_property","frame-drop-count"]'` against an app started
   with `--mpv-input-ipc-server=/tmp/isa.sock`.
 - Don't ship a playback change without playing a real 4K HDR / Dolby Vision file.

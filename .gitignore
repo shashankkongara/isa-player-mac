@@ -121,3 +121,4 @@ deps/plugins
 /testmedia/
 /depbuild/
 /build.log
+/build.noindex/

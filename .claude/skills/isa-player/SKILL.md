@@ -36,10 +36,14 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
    images. The engine is rebuilt from source by `isa-build/setup.sh`.
 3. **Before quitting or reinstalling the player, check whether the user is watching something**:
    `ps -axo comm | grep -E "ISA Player|IINA|Movist|Infuse|VLC"`. Test with the *build* copy
-   (`build/Build/Products/Release/ISA Player.app`, opened with `open -n`) and only ever kill that
+   (`build.noindex/Build/Products/Release/ISA Player.app`, opened with `open -n`) and only ever kill that
    (`pkill -f "Release/ISA Player.app/Contents/MacOS"` – `perftest.sh`/`subtest.sh` do this). To install
    while the user's copy is open, `rm -rf` + `ditto` the bundle into /Applications without quitting it
-   (the running copy keeps its old files; the fix applies on next launch). `build.sh --install` quits it.
+   (the running copy keeps its old files; the fix applies on next launch) – `build.sh --install` does
+   exactly this and never quits the user's copy.
+9. **Build output lives in `build.noindex/`** (Xcode `-derivedDataPath build.noindex`). Spotlight skips
+   folders ending in `.noindex`; with the old `build/` folder Spotlight listed two "ISA Player" apps
+   (the build copy as "Release" and the installed one). Same trick as ISA Mount's `build/ISAMount.noindex`.
    Don't delete `~/Library/Application Support/com.isaplayer.app/watch_later` – it holds the user's resume
    positions (deleted once by mistake).
 4. **Never ship a playback change without playing a real 4K HDR / Dolby Vision file.** The first
@@ -268,7 +272,7 @@ does **not** trigger a redraw – tried).
 ### How to test subtitles (do this for any subtitle or crop change)
 
 `zsh isa-build/tools/subtest.sh "<movie>" <start-s> /tmp/out [crop]` – crop from
-`build/bbtest/bbtest <movie>` (the detector harness) or the B result. It opens a test copy full screen,
+`zsh isa-build/tools/bbtest.sh <movie>` (the detector harness, prints the `video-crop` B applies). It opens a test copy full screen,
 applies crop + panscan, pauses on the next line (`pause_on_sub.py`) and captures the **real window**
 (`screencapture -l`, window found by PID with `winid <pid>`). mpv's own `screenshot-to-file` renders
 separately and did **not** show the overlay bug – always check the real window. Test at least: one

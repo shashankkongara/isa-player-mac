@@ -5,10 +5,10 @@
 # the crop + panscan=1 that pressing B applies, pauses on the next subtitle line and captures
 # the window to <out-prefix>-paused.png, then plays 2 s and captures <out-prefix>-playing.png.
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-APP="$ROOT/build/Build/Products/Release/ISA Player.app"
+APP="$ROOT/build.noindex/Build/Products/Release/ISA Player.app"
 TOOLS=$ROOT/isa-build/tools
 VIDEO=$1; START=$2; OUT=$3; CROP=${4:-}
-[[ -x $ROOT/build/winid ]] || swiftc -O $TOOLS/winid.swift -o $ROOT/build/winid
+[[ -x $ROOT/build.noindex/winid ]] || swiftc -O $TOOLS/winid.swift -o $ROOT/build.noindex/winid
 rm -f /tmp/isa.sock
 open -n "$APP" --args --mpv-input-ipc-server=/tmp/isa.sock --mpv-mute=yes --mpv-start=$START "$VIDEO"
 for i in {1..30}; do [ -S /tmp/isa.sock ] && break; sleep 0.5; done
@@ -16,7 +16,7 @@ sleep 4
 PID=$(pgrep -f "Release/ISA Player.app/Contents/MacOS" | tail -1)
 python3 $TOOLS/ipc.py '["set_property","fullscreen",true]' > /dev/null
 sleep 4
-WIN=$($ROOT/build/winid $PID)
+WIN=$($ROOT/build.noindex/winid $PID)
 [[ -n $CROP ]] && python3 $TOOLS/ipc.py "[\"set_property\",\"video-crop\",\"$CROP\"]" > /dev/null
 python3 $TOOLS/ipc.py '["set_property","panscan",1]' > /dev/null
 python3 $TOOLS/pause_on_sub.py 60

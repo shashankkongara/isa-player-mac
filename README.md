@@ -369,7 +369,7 @@ isa-player-mac
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
 │   ├── libplacebo-rect-texture-fix.patch
 │   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
-│   └── tools/                         ★ perftest.sh, subtest.sh, ipc.py, pause_on_sub.py, winid.swift
+│   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
 └── docs/images/                       README drawings
 ```
@@ -412,6 +412,9 @@ flowchart LR
 
 - The repository holds only source and text; no compiled files. `setup.sh` downloads IINA's prebuilt
   libraries, verifies them, and builds the engine from source with pinned, checksummed sources.
+- Build output goes to `build.noindex/`; the `.noindex` name keeps Spotlight from listing the build
+  copy next to the installed app. `--install` doesn't quit an open ISA Player; the new version starts
+  the next time it's opened.
 - The app is ad-hoc signed for your own Mac and builds for arm64 only.
 - ISA Player uses its own bundle id (`com.isaplayer.app`) and settings, so it installs alongside IINA
   without touching it. IINA's auto-updater is disabled.

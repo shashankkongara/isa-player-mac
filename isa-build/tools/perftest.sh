@@ -2,7 +2,7 @@
 # Usage: perftest.sh <video> [seconds] [extra --mpv-... options]
 # Launches the built ISA Player, enters full screen, reports frame drops and shader errors.
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-APP="$ROOT/build/Build/Products/Release/ISA Player.app"
+APP="$ROOT/build.noindex/Build/Products/Release/ISA Player.app"
 IPC="$ROOT/isa-build/tools/ipc.py"
 VIDEO="$1"; SECS=${2:-20}
 pkill -f "Release/ISA Player.app/Contents/MacOS"; sleep 1

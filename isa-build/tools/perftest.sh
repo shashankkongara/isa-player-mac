@@ -5,7 +5,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 APP="$ROOT/build/Build/Products/Release/ISA Player.app"
 IPC="$ROOT/isa-build/tools/ipc.py"
 VIDEO="$1"; SECS=${2:-20}
-pkill -f "ISA Player.app/Contents/MacOS/ISA Player"; sleep 1
+pkill -f "Release/ISA Player.app/Contents/MacOS"; sleep 1
 rm -f /tmp/isa.sock /tmp/isa-mpv.log
 open -n "$APP" --args --mpv-input-ipc-server=/tmp/isa.sock --mpv-log-file=/tmp/isa-mpv.log --mpv-mute=yes "${@:3}" "$VIDEO"
 for i in {1..20}; do [ -S /tmp/isa.sock ] && break; sleep 0.5; done
@@ -18,4 +18,4 @@ a=$(get frame-drop-count); sleep $SECS; b=$(get frame-drop-count)
 echo "drops during ${SECS}s steady playback: $((b - a))"
 echo "decoder drops: $(get decoder-frame-drop-count)  delayed: $(get vo-delayed-frame-count)  hwdec: $(get hwdec-current)  fps: $(get container-fps)"
 echo "shader compile errors: $(grep -c 'Failed compiling' /tmp/isa-mpv.log)"
-pkill -f "ISA Player.app/Contents/MacOS/ISA Player"
+pkill -f "Release/ISA Player.app/Contents/MacOS"

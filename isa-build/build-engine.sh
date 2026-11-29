@@ -167,7 +167,9 @@ ninja -C $WORK/build-placebo -j$JOBS > $WORK/placebo-build.log
 ninja -C $WORK/build-placebo install > /dev/null
 
 # --- mpv --------------------------------------------------------------------------------------
-log "Building libmpv ($MPV_COMMIT)"
+log "Building libmpv ($MPV_COMMIT, with subtitle crop fix)"
+git -C $SRC/mpv checkout -q -- video/out/gpu_next/video.c
+patch -s -d $SRC/mpv -p1 < "$ROOT/isa-build/mpv-subtitle-crop-fix.patch"
 rm -rf $WORK/build-mpv
 meson setup $WORK/build-mpv $SRC/mpv --native-file $NATIVE --prefix=$PFX --buildtype=release \
   -Dlibmpv=true -Dcplayer=false -Dmacos-cocoa-cb=disabled -Dmacos-touchbar=disabled \

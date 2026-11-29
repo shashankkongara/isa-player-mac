@@ -646,6 +646,17 @@ class MPVController: NSObject {
     _ = command(rawString: "change-list watch-later-options remove video-crop")
     _ = command(rawString: "change-list watch-later-options remove panscan")
 
+    // ISA Player: draw subtitles into the video frame, like VLC and most players do. The gpu-next
+    // renderer's separate subtitle-overlay path in libmpv (new in mpv master, Nov 2026) shows
+    // subtitles late, not at all, or with letters from different lines mixed together. Blended
+    // subtitles are part of the frame, so they can never be out of step with it.
+    _ = setString(MPVOption.GPURendererOptions.blendSubtitles, "yes")
+    // Blended subtitles are placed inside the visible picture. "Subtitles in the black bar"
+    // (sub-use-margins) makes them land outside it once the picture is zoomed (black bar removal),
+    // so they vanish. Keep them in the picture, as VLC does.
+    _ = setString(MPVOption.Subtitles.subUseMargins, "no")
+    _ = setString(MPVOption.Subtitles.subAssForceMargins, "no")
+
     // ISA Player: keep compiled GPU shaders and ICC lookups between launches, so the gpu-next
     // renderer doesn't stutter while compiling them on the first frames or the first full screen.
     if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {

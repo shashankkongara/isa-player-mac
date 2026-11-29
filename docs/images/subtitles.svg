@@ -23,8 +23,8 @@
     <rect width="420" height="236" fill="#000"/>
     <rect y="22" width="420" height="176" fill="url(#p)"/>
     <g font-size="15" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="1.6" paint-order="stroke" filter="url(#sh)">
-      <text x="210" y="214">Come a little closer</text><text x="210" y="231">to me</text>
+      <text x="210" y="172">Come a little closer</text><text x="210" y="189">to me</text>
     </g>
-    <text x="0" y="-8" fill="#41e0ff" font-size="12">ISA Player · size 36 (≈5% of height), thin outline, in the bar</text>
+    <text x="0" y="-8" fill="#41e0ff" font-size="12">ISA Player · size 36 (≈5% of height), thin outline, in the picture</text>
   </g>
 </svg>

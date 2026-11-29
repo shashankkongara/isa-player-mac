@@ -24,8 +24,8 @@ if ! (cd deps/lib && shasum -a 256 -c --quiet "$ROOT/isa-build/iina-dylibs.sha25
   exit 1
 fi
 
-# The engine version is defined by the mpv commit, the libplacebo patch and the build script.
-KEY=$(cat isa-build/MPV_COMMIT isa-build/libplacebo-rect-texture-fix.patch isa-build/build-engine.sh | shasum -a 256 | cut -c1-16)
+# The engine version is defined by the mpv commit, the patches and the build script.
+KEY=$(cat isa-build/MPV_COMMIT isa-build/*.patch isa-build/build-engine.sh | shasum -a 256 | cut -c1-16)
 CACHE=$HOME/Library/Caches/com.isaplayer.build/engine-$KEY
 if [[ -f $CACHE/libmpv.2.dylib && -f $CACHE/libplacebo.387.dylib ]]; then
   log "Reusing cached engine build ($KEY)"

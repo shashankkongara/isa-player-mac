@@ -1,0 +1,31 @@
+#!/bin/zsh
+# Subtitle check with black bars removed, in the real full-screen window.
+# Usage: subtest.sh <video> <start-seconds> <out-prefix> [video-crop, e.g. 3840x1598+0+280]
+# Opens a separate copy of the built app (never touches a running /Applications copy), applies
+# the crop + panscan=1 that pressing B applies, pauses on the next subtitle line and captures
+# the window to <out-prefix>-paused.png, then plays 2 s and captures <out-prefix>-playing.png.
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+APP="$ROOT/build/Build/Products/Release/ISA Player.app"
+TOOLS=$ROOT/isa-build/tools
+VIDEO=$1; START=$2; OUT=$3; CROP=${4:-}
+[[ -x $ROOT/build/winid ]] || swiftc -O $TOOLS/winid.swift -o $ROOT/build/winid
+rm -f /tmp/isa.sock
+open -n "$APP" --args --mpv-input-ipc-server=/tmp/isa.sock --mpv-mute=yes --mpv-start=$START "$VIDEO"
+for i in {1..30}; do [ -S /tmp/isa.sock ] && break; sleep 0.5; done
+sleep 4
+PID=$(pgrep -f "Release/ISA Player.app/Contents/MacOS" | tail -1)
+python3 $TOOLS/ipc.py '["set_property","fullscreen",true]' > /dev/null
+sleep 4
+WIN=$($ROOT/build/winid $PID)
+[[ -n $CROP ]] && python3 $TOOLS/ipc.py "[\"set_property\",\"video-crop\",\"$CROP\"]" > /dev/null
+python3 $TOOLS/ipc.py '["set_property","panscan",1]' > /dev/null
+python3 $TOOLS/pause_on_sub.py 60
+sleep 1
+screencapture -x -o -l $WIN "$OUT-paused.png"
+python3 $TOOLS/ipc.py '["set_property","pause",false]' > /dev/null
+sleep 2
+python3 $TOOLS/ipc.py '["get_property","sub-text"]'
+screencapture -x -o -l $WIN "$OUT-playing.png"
+sips -Z 700 "$OUT-paused.png" --out "$OUT-paused-s.png" > /dev/null
+sips -Z 700 "$OUT-playing.png" --out "$OUT-playing-s.png" > /dev/null
+kill $PID

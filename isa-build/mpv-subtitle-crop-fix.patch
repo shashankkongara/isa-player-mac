@@ -1,0 +1,21 @@
+diff --git a/video/out/gpu_next/video.c b/video/out/gpu_next/video.c
+index 1f07c0e..64b01ba 100644
+--- a/video/out/gpu_next/video.c
++++ b/video/out/gpu_next/video.c
+@@ -1722,6 +1722,16 @@ bool mppl_video_render_frame(struct mppl_video *p, struct vo_frame *frame,
+                         .mb = (image->crop.y1 - p->image_params.h) * ry,
+                         .display_par = 1.0,
+                     };
++                    // ISA Player: when the video is cropped (video-crop, panscan), negative
++                    // margins would place subtitles relative to the uncropped frame, i.e. in
++                    // the part that was cut away, so they vanish. Lay them out in the visible
++                    // picture instead, like most players do.
++                    if (opts->blend_subs != BLEND_SUBS_VIDEO) {
++                        res.ml = MPMAX(res.ml, 0);
++                        res.mr = MPMAX(res.mr, 0);
++                        res.mt = MPMAX(res.mt, 0);
++                        res.mb = MPMAX(res.mb, 0);
++                    }
+                     enum pl_overlay_coords rel = opts->blend_subs == BLEND_SUBS_VIDEO
+                         ? PL_OVERLAY_COORDS_SRC_CROP : PL_OVERLAY_COORDS_DST_CROP;
+                     stats_time_start(p->stats, "osd-blend-update");

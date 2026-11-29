@@ -18,7 +18,7 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
 | Mac working copy | `~/Documents/Projects/ISAPlayer` – a git checkout tracking `origin/main`. Branch `backup/before-github` holds the pre-GitHub local history (it had the compiled libraries committed). |
 | Installed app | `/Applications/ISA Player.app`, bundle id `com.isaplayer.app`, prefs domain `com.isaplayer.app`. |
 | Base | IINA tag `v1.5.1` + upstream commit `171334e` (choppy full-screen animation fix, IINA #6634). |
-| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` (33b4c05…), libplacebo `v7.387.0` + `isa-build/libplacebo-rect-texture-fix.patch`. Everything else: IINA's prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …), pinned by `isa-build/iina-dylibs.sha256`. |
+| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` (33b4c05…) + `isa-build/mpv-subtitle-crop-fix.patch`, libplacebo `v7.387.0` + `isa-build/libplacebo-rect-texture-fix.patch`. Everything else: IINA's prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …), pinned by `isa-build/iina-dylibs.sha256`. |
 | Machine | MacBook Pro M5 Pro, 24 GB, macOS 27.2, Xcode 27.2, built-in display + a 6K monitor. |
 | Related | ISA Mount (skill `gdrive-stream-mount`, repo `isa-mount-mac`) streams the user's Google Drive into `~/ISA Mount`. Their movies live there (was `~/StreamMount`). Test DV file: `~/ISA Mount/The.Raja.Saab.2026.2160p…DV.H265-OlaM.mkv` (DV profile 5, 24 fps, 3 h, 24 GB). |
 
@@ -35,8 +35,13 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
    the cloud clone (only text passes through), so a repo that needs them can't be pushed. Use SVG for
    images. The engine is rebuilt from source by `isa-build/setup.sh`.
 3. **Before quitting or reinstalling the player, check whether the user is watching something**:
-   `ps -axo comm | grep -E "ISA Player|IINA|Movist|Infuse|VLC"`. `build.sh --install` and
-   `perftest.sh` kill ISA Player.
+   `ps -axo comm | grep -E "ISA Player|IINA|Movist|Infuse|VLC"`. Test with the *build* copy
+   (`build/Build/Products/Release/ISA Player.app`, opened with `open -n`) and only ever kill that
+   (`pkill -f "Release/ISA Player.app/Contents/MacOS"` – `perftest.sh`/`subtest.sh` do this). To install
+   while the user's copy is open, `rm -rf` + `ditto` the bundle into /Applications without quitting it
+   (the running copy keeps its old files; the fix applies on next launch). `build.sh --install` quits it.
+   Don't delete `~/Library/Application Support/com.isaplayer.app/watch_later` – it holds the user's resume
+   positions (deleted once by mistake).
 4. **Never ship a playback change without playing a real 4K HDR / Dolby Vision file.** The first
    version shipped with DV untested and showed a violet picture. The user was rightly upset.
 5. **Measure before and after** (`perftest.sh`, mpv log). Don't tune blindly.
@@ -107,8 +112,8 @@ sequenceDiagram
 ### The frame pipeline
 
 `file → FFmpeg demux → VideoToolbox decode (P010 GPU surface, wrapped as an OpenGL rectangle
-texture) → libplacebo: Dolby Vision reshape → video-crop → scale + panscan → tone/gamut map to the
-display (EDR on HDR screens) → libass subtitles → CAOpenGLLayer`. Everything ISA Player adds happens
+texture) → libplacebo: Dolby Vision reshape → video-crop → libass subtitles blended into the frame →
+scale + panscan → tone/gamut map to the display (EDR on HDR screens) → CAOpenGLLayer`. Everything ISA Player adds happens
 at render time through mpv properties, so **hardware decoding is never turned off**. (IINA's own Crop
 menu inserts an FFmpeg `crop` filter, which needs software decoding – avoid it for 4K.)
 
@@ -152,9 +157,10 @@ from matching sources. Gotchas, each one hit for real:
 | Xcode project referenced `libplacebo.360` and `libjxl.0.11` | `project.pbxproj` updated to `libplacebo.387.dylib`, `libjxl*.0.13.dylib`. |
 | `other/download_libs.sh` insisted the folder was named `iina` | Now finds the root as the parent of `other/`. |
 | IINA's download URL always serves its *latest* libraries | `setup.sh` checks them against `iina-dylibs.sha256` and stops with an explanation if IINA changed them. |
+| Subtitles vanished with black bars removed on files with built-in bars | `mpv-subtitle-crop-fix.patch` (see Subtitles). |
 
 Engine builds are cached in `~/Library/Caches/com.isaplayer.build/engine-<hash of MPV_COMMIT +
-patch + build-engine.sh>/`. A fresh clone → `setup.sh` → `build.sh` was verified end to end
+all isa-build/*.patch + build-engine.sh>/`. A fresh clone → `setup.sh` → `build.sh` was verified end to end
 (about 1 minute for the engine on the M5 Pro).
 
 ### The libplacebo patch (rectangle textures)
@@ -228,16 +234,46 @@ GPU time per 4K60 frame ≈ 7 ms of a 16.7 ms budget (`vo-passes` property). Def
 
 ## Subtitles
 
-Defaults in `Preference.swift`: font Helvetica Neue, `subTextSize` 36 (IINA: 55), outline 1.6
-(IINA: 3), shadow 0.6, bottom margin 30, `subScaleWithWindow` true, `displayInLetterBox` true
-(→ `sub-use-margins`, `sub-ass-force-margins`: subtitles sit in the black bar under the picture).
-mpv sizes subtitles against a 720-px-high reference scaled to the window, so 36 ≈ 5% of window height
-on any screen. The user said IINA's default looked "very big and bumpy". Changing defaults only
-affects users who never changed the setting (UserDefaults keeps explicit values).
+```mermaid
+flowchart LR
+    S["SRT / ASS cue at pts"] --> L["libass renders the text<br/>(coretext font fallback:<br/>Helvetica Neue → Kohinoor for Devanagari)"]
+    L --> B["blend-subtitles=yes:<br/>overlay attached to the video frame"]
+    B --> P["laid out in the visible picture<br/>(mpv-subtitle-crop-fix.patch)"]
+    P --> O["scaled with the frame → screen"]
+```
 
-Open observation: in one early screenshot a subtitle line appeared doubled (one bold, one plain). The
-file's SRT was clean and it never reproduced; if reported again, get the timestamp and check
-`secondary-sid` and embedded ASS styling.
+Settings (forced in `MPVController.mpvInit`, defaults in `Preference.swift`):
+
+| Setting | Value | Why |
+|---|---|---|
+| `blend-subtitles` | `yes` (forced) | The gpu-next **overlay** path in libmpv (new in mpv master, Nov 2026) is broken in ISA Player: real-window captures showed the subtitle from ~8 s earlier, over an old frame, with letters of two lines mixed ("come**m.**" + stray "F"/"A"), and at other moments no subtitle although `sub-text` was set. Blended subtitles are part of the frame – the way VLC works – and were correct in every test. |
+| `sub-use-margins`, `sub-ass-force-margins` | `no` (forced; `displayInLetterBox` default false) | With blending, "subtitles in the black bar" placed them outside the picture once it was zoomed, so they vanished. Subtitles now always sit at the bottom of the visible picture. |
+| font / size / outline / shadow / margin | Helvetica Neue / 36 (≈5% of window height) / 1.6 / 0.6 / 30 | IINA's 55/3 looked "very big and bumpy" to the user. |
+
+### The crop bug and its patch
+
+Black bar removal sets `video-crop`. mpv's blend path computes the subtitle canvas margins from the
+source crop (`mb = (crop.y1 - image_h) * ry` …). With a crop they go **negative**, so libass lays the
+subtitle out against the *uncropped* frame. On 16:9 files with **built-in bars** (Hridayapoorvam,
+The Raja Saab, Son of Sardaar 2) the subtitle sits at the bottom of that frame – inside the bar that the
+crop removes – so it was invisible after pressing B and came back when the bars were restored. Files
+stored without bars (Dhurandhar, 3840×1608) get no crop, only panscan, so they always worked.
+`isa-build/mpv-subtitle-crop-fix.patch` (in `video/out/gpu_next/video.c`, `mppl_video_render_frame`)
+clamps those margins at 0 for `blend-subtitles=yes`, so subtitles are laid out in the visible picture.
+
+When bars are toggled while **paused**, mpv reuses the cached frame and its old subtitle overlay, so
+`isaRedrawBlendedSubtitles()` does `seek 0 relative+exact` to redraw at once (toggling `sub-visibility`
+does **not** trigger a redraw – tried).
+
+### How to test subtitles (do this for any subtitle or crop change)
+
+`zsh isa-build/tools/subtest.sh "<movie>" <start-s> /tmp/out [crop]` – crop from
+`build/bbtest/bbtest <movie>` (the detector harness) or the B result. It opens a test copy full screen,
+applies crop + panscan, pauses on the next line (`pause_on_sub.py`) and captures the **real window**
+(`screencapture -l`, window found by PID with `winid <pid>`). mpv's own `screenshot-to-file` renders
+separately and did **not** show the overlay bug – always check the real window. Test at least: one
+movie with built-in bars, one without, one Dolby Vision, an Indic-script track (Dhurandhar has Hindi
+tracks 9/10).
 
 ## Audio / subtitle buttons and online subtitles
 
@@ -294,6 +330,9 @@ file's SRT was clean and it never reproduced; if reported again, get the timesta
 4. GitHub: first attempt committed 102 MB of dylibs + PNG screenshots on the Mac, which couldn't be
    pushed (Mac has no GitHub login usable by cloud sessions). Redone as a text-only repo pushed from
    the cloud clone; engine built from source by `setup.sh`; verified by a fresh-clone build.
+5. Subtitles: user reported mixed-up / missing subtitles. Root cause: libmpv gpu-next overlay path →
+   switched to blended subtitles. Then: subtitles vanished after pressing B on movies with built-in
+   bars → mpv patch laying subtitles out in the visible picture. User verified and approved.
 
 ## Ideas / open items
 

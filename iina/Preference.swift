@@ -1213,7 +1213,7 @@ struct Preference {
     .subLang: "en",
     .legacyOnlineSubSource: 1, /* openSub */
     .onlineSubProvider: OnlineSubtitle.Providers.openSub.id,
-    .displayInLetterBox: true,
+    .displayInLetterBox: false,
     .subScaleWithWindow: true,
     .openSubUsername: "",
     .assrtToken: "",

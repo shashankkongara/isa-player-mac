@@ -109,10 +109,10 @@ flowchart LR
     C --> D
     M --> D["libplacebo: Dolby Vision<br/>reshaping (IPTPQc2 → BT.2020 PQ)"]
     D --> E["video-crop<br/>(black bar removal)"]
-    E --> F["Scale to window<br/>+ panscan zoom"]
+    E --> H["Subtitles blended into the frame<br/>(libass, placed in the visible picture)"]
+    H --> F["Scale to window<br/>+ panscan zoom"]
     F --> G["Tone map / gamut map<br/>to this display (EDR or SDR)"]
-    G --> H["Subtitles drawn on top<br/>(libass)"]
-    H --> I["CAOpenGLLayer<br/>on screen"]
+    G --> I["CAOpenGLLayer<br/>on screen"]
 ```
 
 - **Decoding stays on the GPU.** Frames come out of VideoToolbox as GPU textures and are never copied
@@ -251,11 +251,41 @@ flowchart LR
 | Shadow | 0 | 0.6 |
 | Bottom margin | 22 | 30 |
 | Scale with window | yes | yes |
+| Drawn | on top of the video | **blended into the video frame** (`blend-subtitles=yes`) |
+| Position | in the black bar | **bottom of the visible picture**, like VLC |
 
 mpv measures subtitle size against a 720-pixel-tall reference and scales it with the window
 (`sub-scale-by-window`). Size 36 therefore means about 5% of the window height, whether that's a
-MacBook window or a 6K monitor in full screen. When the window has black bars, subtitles sit in the bar
-below the picture. All of this can still be changed in **Settings → Subtitles**.
+MacBook window or a 6K monitor in full screen. Size and font can still be changed in
+**Settings → Subtitles**.
+
+### Why subtitles are blended into the picture
+
+The gpu-next renderer's separate subtitle-overlay path in libmpv is brand new (mpv master,
+November 2026). In ISA Player it showed subtitles late, not at all, or with letters from two lines
+mixed together. Blending subtitles into the video frame, the way VLC and most players do, makes them
+part of the frame, so they can never be out of step with it.
+
+### Subtitles with black bars removed
+
+```mermaid
+flowchart LR
+    subgraph BEFORE["Before the fix"]
+        A1["16:9 file with built-in bars<br/>subtitle at the frame bottom<br/>(inside the bar)"] --> B1["B: video-crop cuts the bars"] --> C1["subtitle placed in the<br/>cut-away area → invisible"]
+    end
+    subgraph AFTER["After the fix"]
+        A2["same file"] --> B2["B: video-crop cuts the bars"] --> C2["subtitle placed at the bottom<br/>of the visible picture"]
+    end
+    style C1 fill:#5a1f5a,color:#fff
+    style C2 fill:#1f5a3a,color:#fff
+```
+
+Many web releases (Hridayapoorvam, The Raja Saab, Son of Sardaar 2) are 16:9 files with the black bars
+built into the picture; others (Dhurandhar) are stored without bars. mpv positioned blended subtitles
+against the whole source frame, so on files with built-in bars the subtitle landed in the bar that
+black bar removal crops away. [`isa-build/mpv-subtitle-crop-fix.patch`](isa-build/mpv-subtitle-crop-fix.patch)
+makes mpv lay subtitles out inside the visible picture instead. When bars are removed while paused,
+ISA Player re-draws the current frame (a zero-length exact seek) so the subtitle moves at once.
 
 ---
 
@@ -338,7 +368,8 @@ isa-player-mac
 │   ├── iina-dylibs.sha256             ★ Fingerprints of the tested IINA library set
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
 │   ├── libplacebo-rect-texture-fix.patch
-│   └── tools/                         ★ perftest.sh, ipc.py, winid.swift
+│   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
+│   └── tools/                         ★ perftest.sh, subtest.sh, ipc.py, pause_on_sub.py, winid.swift
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
 └── docs/images/                       README drawings
 ```
@@ -401,6 +432,14 @@ python3 isa-build/tools/ipc.py '["get_property","video-crop"]' '["get_property",
 ```
 
 Works with any ISA Player started with `--mpv-input-ipc-server=/tmp/isa.sock`.
+
+```bash
+zsh isa-build/tools/subtest.sh /path/to/movie.mkv 1800 /tmp/movie 3840x1598+0+280
+```
+
+Opens a separate copy of the built app full screen, applies the crop and zoom that pressing B applies,
+pauses on the next subtitle line and captures the window (paused and playing) for checking.
+The test tools only ever close that test copy, never the ISA Player you're watching in.
 
 ---
 

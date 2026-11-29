@@ -97,6 +97,16 @@ extension PlayerCore {
   private func resetBlackBarCrop() {
     _ = mpv.setString(MPVOption.Video.videoCrop, "")
     mpv.setDouble(MPVOption.Video.panscan, 0)
+    isaRedrawBlendedSubtitles()
+  }
+
+  /// Subtitles are blended into the video frame (see MPVController). While paused, mpv reuses the
+  /// frame with the subtitle it already drew for the old crop/zoom, which is now out of view.
+  /// A zero-length exact seek re-decodes the current frame and draws the subtitle again for the new
+  /// crop/zoom straight away (during playback every new frame does this by itself).
+  private func isaRedrawBlendedSubtitles() {
+    guard info.state.active, mpv.getFlag(MPVOption.PlaybackControl.pause) else { return }
+    _ = mpv.command(rawString: "seek 0 relative+exact")
   }
 
   private func applyBlackBarRemoval(showOSD: Bool) {
@@ -142,6 +152,7 @@ extension PlayerCore {
       message = keepWholePicture ? "No black bars in this video" : "Filling screen"
     }
     mpv.setDouble(MPVOption.Video.panscan, keepWholePicture ? 0 : 1)
+    isaRedrawBlendedSubtitles()
     if showOSD { sendOSD(.custom(message)) }
   }
 }

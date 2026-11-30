@@ -327,6 +327,7 @@ class MenuController: NSObject, NSMenuDelegate {
     // Separate "Custom..." from other crop sizes.
     cropMenu.insertItem(NSMenuItem.separator(), at: 1 + AppData.aspects.count)
     ISAMenuActions.install(in: videoMenu, after: cropMenu)
+    ISAMenuActions.installAutoSubtitles(in: subMenu)
 
     // -- rotation
     let rotationTitles = AppData.rotations.map { "\($0)\(Constants.String.degree)" }
@@ -577,6 +578,7 @@ class MenuController: NSObject, NSMenuDelegate {
 
   private func updateSubMenu() {
     let player = PlayerCore.active
+    ISAMenuActions.updateAutoSubtitlesStates()
     let isDisplayingSettings = player.mainWindow.sidebars.isShowing(.settings) &&
           player.mainWindow.sidebars.quickSettingView.currentTab == .sub
     quickSettingsSub?.title = isDisplayingSettings ? Constants.String.hideSubtitlesPanel :

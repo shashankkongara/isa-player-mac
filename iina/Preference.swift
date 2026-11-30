@@ -1211,6 +1211,7 @@ struct Preference {
     .subMarginY: Float(30),
     .subPos: Float(100),
     .subLang: "en",
+    .isaAutoSubtitlesForJapanese: false,
     .legacyOnlineSubSource: 1, /* openSub */
     .onlineSubProvider: OnlineSubtitle.Providers.openSub.id,
     .displayInLetterBox: false,

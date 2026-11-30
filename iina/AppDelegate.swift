@@ -360,6 +360,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
   func applicationDidFinishLaunching(_ aNotification: Notification) {
     Logger.log("App launched")
+    ISAStatusMenu.shared.install()
 
     if !isReady {
       getReady()

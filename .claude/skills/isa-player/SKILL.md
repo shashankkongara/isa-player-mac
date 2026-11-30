@@ -10,7 +10,7 @@ reasons written here. The README (`README.md`) has the same architecture with re
 the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detector.svg`,
 `subtitles.svg`, `icon.svg`).
 
-## Current state (2026-11-29)
+## Current state (2026-11-30)
 
 | | |
 |---|---|
@@ -284,12 +284,63 @@ tracks 9/10).
 - Control bar default (`controlBarToolbarButtons`): audioTrack, subTrack, blackBars, playlist,
   settings. Audio button → `showAudioChooseMenu` (pop-up of `info.audioTracks`); subtitle button →
   IINA's `showSubChooseMenu` + "Search Subtitles Online…" (`isaAddOnlineSearch`).
-- Keys: `a cycle audio`, `s cycle sub` in the default input config.
+- Keys (default input config): `a script-message isa-cycle-audio` → `isaCycleAudio()` (next audio
+  track, wraps, never off – mpv's `cycle audio` includes off); `v script-message isa-cycle-sub` →
+  `isaCycleSubtitles()` (next track, then off; turns `sub-visibility` back on and redraws the paused
+  frame); `s cycle sub`; `Ctrl+v cycle sub-visibility`. Both handlers are in `ISABlackBars.swift`, the
+  script-message dispatch in `MPVController` (`MPV_EVENT_CLIENT_MESSAGE`).
+- Subtitle button pop-up extras (`isaAddOnlineSearch`): Search Subtitles Online…, Subtitle Style…,
+  Get English Subtitles from Subtitlecat, Generate English Subtitles (Apple) / Stop Generating.
 - Online search is IINA's OpenSubtitles REST client (`OpenSubClient.swift`, `OpenSubSubtitle.swift`):
   hash (first/last 64 KB + size) + cleaned file name + languages; results shown in
   `SubChooseViewController` inside the player OSD; download → temp folder → `sub-add`. Default
   language changed to `en` (`subLang`), otherwise IINA asks first. Account login (Settings →
   Subtitles) raises the daily quota.
+
+### Generate English subtitles (`ISAAutoSubtitles.swift`, `ISAAutoSubtitleEngine.swift`, `ISAAudioExtractor.m`)
+
+Subtitles menu → Generate English Subtitles → Apple (fast) (also Stop Generating, Start Automatically
+for Japanese Audio; IPC `script-message isa-autosubs generate apple|cancel|clear-saved`). macOS 26.4+.
+- `ISAAudioExtractor` (FFmpeg + swresample) decodes the chosen audio stream to 16 kHz mono float.
+- `ISAAutoSubtitleEngine`: `SpeechTranscriber` (ja-JP, `audioTimeRange` attributes) via `SpeechAnalyzer`,
+  results split into lines (。？！, pauses > 0.6 s, > 6 s / 32 chars), translated with
+  `TranslationSession(.highFidelity)`. A prewarmed spare engine makes a restart after a seek fast.
+- **Timestamps must be whole samples and contiguous**: `feed()` stamps each buffer in samples of the
+  buffer actually fed and never before the previous end. Millisecond `CMTime`s overlapped by a
+  fraction and the analyzer stopped ("Audio input timestamp overlaps or precedes prior audio input").
+  A job that hit an error is never marked complete.
+- Whole-file job: from the playhead to the end, then the start; a seek into an undone part moves the
+  work there. Network files (non-apfs/hfs) stay ≤ 240 s ahead while playing. 5-min local clip ≈ 16 s.
+- Progress pill (`ISAProgressPill`) at the top of the window; lines near the playhead are written at
+  once (SRT + `sub-reload`), the rest batched. Diagnostics: `/tmp/isa-autosubs.log`.
+- Cache: `~/Library/Caches/com.isaplayer.app/auto-subtitles/<name-size>/apple/` (SRT + transcript.json).
+- Quality: good sentences; names translated literally (翼 Tsubasa → "wings"), pronouns per sentence.
+- Bake-off (`isa-lab/bakeoff/`, WhisperKit large-v3 / turbo vs Apple on 3 S.And.X clips, scored
+  against Netflix subs): Apple chosen for speed; Whisper engines deferred by the user. WhisperKit's
+  models were downloaded to `~/Documents/huggingface` for the bake-off – a sandbox-less app reading
+  ~/Documents triggers a TCC prompt, so put models under Application Support if Whisper is added.
+
+### Clear Saved Subtitles (`ISASubtitleCache.swift`)
+
+Subtitles menu item and a menu bar icon (`ISAStatusMenu`, SF Symbol `captions.bubble`, installed in
+`applicationDidFinishLaunching`) → deletes `auto-subtitles/` and `subtitlecat/` from the app's cache,
+stops any generation and forgets in-memory transcripts. The menu shows count and size.
+
+### Subtitlecat (`ISASubtitleCat.swift`)
+
+"Get English Subtitles from Subtitlecat" (subtitle button pop-up and Subtitles menu; IPC:
+`script-message isa-subcat search`). No API – it reads subtitlecat.com's HTML:
+- Search `index.php?search=<code>`; rows are `<td><a href="subs/<n>/<name>.html">title</a> (translated
+  from X)</td>` + download count. Result page: English is `href="/subs/<n>/<name>-en.srt"`; other
+  languages may be `translate_from_server_folder('xx', '<name>-orig.srt', '/subs/<n>/')` buttons –
+  with no English file the app downloads the orig and translates it with Apple Translation.
+- **Rule (from the user): only the exact code.** `bkd-322-4k.mp4` → `BKD-322`; the site's search is
+  fuzzy (returns BKD-194, BKD-117…) and those must never be offered or downloaded. Match on letters +
+  digits with no extra digit after (BKD-3221 ≠ BKD-322); suffixes like `BKD-322un`, `BKD-322-C`,
+  `BKD-322 eng` are the same video. Junk words (4k, 1080p, x265, HDR10…) are stripped first.
+- One match loads at once; several → sheet with a drop-down (a pop-up NSMenu closed itself when the
+  window lost focus). Files cached in `~/Library/Caches/<bundle id>/subtitlecat/`.
+- Works without Cloudflare/captcha as of Nov 2026. The cloud session can't reach the site; test from the Mac.
 
 ## Rebrand – what changed and what deliberately didn't
 
@@ -337,6 +388,10 @@ tracks 9/10).
 5. Subtitles: user reported mixed-up / missing subtitles. Root cause: libmpv gpu-next overlay path →
    switched to blended subtitles. Then: subtitles vanished after pressing B on movies with built-in
    bars → mpv patch laying subtitles out in the visible picture. User verified and approved.
+6. Nov 2026, built in a separate "ISA Player Beta" app (bundle `com.isaplayer.beta`, `build.sh --beta`)
+   and moved into the main app once the user approved; the Beta app, its data and the `--beta` option
+   were then removed: generate English subtitles (Apple), Subtitlecat (exact-code rule from the
+   user), Clear Saved Subtitles + menu bar icon, Subtitle Style panel (snap sliders), V/A keys.
 
 ## Ideas / open items
 
@@ -344,3 +399,35 @@ tracks 9/10).
 - Remember "Keep Whole Picture" per display.
 - Black bars for streams (detect from mpv's own frames via `screenshot-raw` instead of FFmpeg).
 - Track IINA releases: rebase onto a new tag, re-pin `iina-dylibs.sha256`, rebuild the engine.
+- Smooth live subtitle restyle while paused: needs a fix in the engine's paused redraw (see Subtitle
+  Style findings); now each slider point blinks once.
+- Large subtitles (≳ size 52) garble on the two-line MEYD-532 line at 0:29 – investigate libass/packer.
+- Whisper engines (large-v3, turbo + Apple Translation) for Generate English Subtitles.
+- Test media: `/Users/Shared/ISA Player test/` (bkd-322 and MEYD-532 5-minute clips; /Users/Shared
+  avoids the TCC Documents/Downloads prompt). Cut clips with `avconvert --preset PresetPassthrough
+  --start 0 --duration 300`.
+
+### Subtitle Style panel (`ISASubtitleStyle.swift`)
+
+Subtitle button / Subtitles menu → "Subtitle Style…" (IPC: `script-message isa-substyle show|preset <name>`).
+Writes IINA's own subtitle prefs (`subTextFont`, `subTextSize`, `subBorderSize`, `subBorderStyle`,
+`subShadowColorString` → `sub-back-color`, …) plus `isaSub*` keys; IINA's KVO observers push each change
+to mpv live and it is saved for every video. Background box = `sub-border-style=background-box` with
+`sub-back-color` (alpha = opacity); the outline size is then the box padding. While paused it redraws with
+`isaRedrawSubtitlesIfPaused()` (blend path needs a zero seek). Presets approximate Netflix / Prime /
+Apple TV+ / YouTube / Disney+ with fonts every Mac has (Netflix Sans, Amazon Ember, SF Pro, Roboto are
+not installed). A box is hard to see on dark scenes – judge styles on a bright one (bkd clip at 0:44).
+Captures: `isa-build/tools/stylecap.py <window-id> <sec> <out> "Netflix" "Prime" …`.
+
+**Live redraw findings (Nov 2026).** Recorded with `isa-build/tools/dragrec.py <window-id> <out>`
+(drives "isa-substyle set size N" 30→60→30 every 30 ms while `winrec.swift` records the window at 60 fps
+with ScreenCaptureKit – the window must be visible, a covered window is not redrawn). Paused frame:
+- `seek 0` redraw (shipped): clean frames, ~7–20 updates/s, occasionally one frame without subtitle.
+- mpv's own redraw on option change (no seek): every step shown but alternate frames blank / letters mixed.
+- `blend-subtitles=no` (overlay) while paused: every step shown, no blanks, but garbled at some sizes.
+- Always uploading / fresh OSD textures in gpu-next `upload_overlay_tex` did NOT help (tried, reverted).
+- Writing only the settings that changed (typed compare in `ISASubtitleStyle.save`) – a burst of ~12
+  option writes per slider step made it worse.
+- OPEN: at sizes ≳52 the two-line MEYD-532 line at 0:29 ("- Everyone, please give me some time. / - Yes.")
+  is garbled even on clean redraws and identical every time ("tim" cut, stray "- Y") – a layout/packing
+  problem in this engine (libass 0.17.5 / mpv master sub packer), not a timing one. Investigate next.

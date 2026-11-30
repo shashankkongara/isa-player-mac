@@ -18,6 +18,7 @@
 #import "ObjcUtils.h"
 #import "FFmpegController.h"
 #import "ISABlackBarDetector.h"
+#import "ISAAudioExtractor.h"
 
 #import <CommonCrypto/CommonCrypto.h>
 

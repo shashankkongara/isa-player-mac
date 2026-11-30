@@ -216,6 +216,9 @@ class PlayerCore: NSObject {
   }
 
   var mpv: MPVController!
+  /// ISA Player: English subtitles generated on this Mac, and from Subtitlecat.
+  lazy var isaAutoSubtitles = ISAAutoSubtitles(player: self)
+  lazy var isaSubtitleCat = ISASubtitleCat(player: self)
 
   var receivedEndFileWhileLoading: Bool = false
 
@@ -2174,6 +2177,7 @@ class PlayerCore: NSObject {
 
     info.state = .loaded
     isaBlackBarsFileLoaded()
+    isaAutoSubtitles.fileLoaded()
 
     // Must force drawing to cover the case where this player was previously used to play a video
     // and is now playing an audio file without an album cover and without using music mode.

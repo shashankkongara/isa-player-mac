@@ -1192,6 +1192,25 @@ class MPVController: NSObject {
         player.sendOSD(.seek(current, total, percentage))
       }
 
+    case MPV_EVENT_CLIENT_MESSAGE:
+      // ISA Player: "script-message isa-autosubs <generate apple|cancel>" does what the
+      // Subtitles menu does (used for testing and automation over mpv's IPC).
+      if let msg = UnsafeMutablePointer<mpv_event_client_message>(OpaquePointer(event.pointee.data)) {
+        let args = (0..<Int(msg.pointee.num_args)).compactMap { msg.pointee.args[$0].map { String(cString: $0) } }
+        isaAutoLog("client message \(args)")
+        if args.first == "isa-autosubs" {
+          DispatchQueue.main.async { [self] in player.isaAutoSubtitles.handleMessage(Array(args.dropFirst())) }
+        } else if args.first == "isa-cycle-sub" {
+          DispatchQueue.main.async { [self] in player.isaCycleSubtitles() }
+        } else if args.first == "isa-cycle-audio" {
+          DispatchQueue.main.async { [self] in player.isaCycleAudio() }
+        } else if args.first == "isa-substyle" {
+          DispatchQueue.main.async { ISASubtitleStylePanel.shared.handleMessage(Array(args.dropFirst())) }
+        } else if args.first == "isa-subcat" {
+          DispatchQueue.main.async { [self] in player.isaSubtitleCat.handleMessage(Array(args.dropFirst())) }
+        }
+      }
+
     case MPV_EVENT_PLAYBACK_RESTART:
       DispatchQueue.main.async { [self] in
         player.info.isSeeking = false

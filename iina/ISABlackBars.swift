@@ -94,6 +94,33 @@ extension PlayerCore {
     applyBlackBarRemoval(showOSD: true)
   }
 
+  /// "A" key (script-message isa-cycle-audio): next audio track, wrapping around, never "off"
+  /// (mpv's own `cycle audio` includes off). The usual track OSD shows the new track.
+  func isaCycleAudio() {
+    let tracks = info.audioTracks.sorted { $0.id < $1.id }
+    guard !tracks.isEmpty else { sendOSD(.custom("No audio tracks")); return }
+    let i = tracks.firstIndex { $0.id == info.aid } ?? -1
+    setTrack(tracks[(i + 1) % tracks.count].id, forType: .audio)
+  }
+
+  /// "V" key (script-message isa-cycle-sub): next subtitle track, then off, then the first again.
+  /// Makes subtitles visible (an earlier V / Ctrl+V may have hidden them) and redraws the paused
+  /// frame, so the new track's line appears at once instead of after pressing play.
+  func isaCycleSubtitles() {
+    let tracks = info.subTracks.sorted { $0.id < $1.id }
+    guard !tracks.isEmpty else { sendOSD(.custom("No subtitle tracks")); return }
+    let i = tracks.firstIndex { $0.id == info.sid } ?? -1
+    let next = i + 1 < tracks.count ? tracks[i + 1].id : 0     // 0 = off
+    if next != 0 && !mpv.getFlag(MPVOption.Subtitles.subVisibility) {
+      mpv.setFlag(MPVOption.Subtitles.subVisibility, true)
+    }
+    setTrack(next, forType: .sub)
+    isaRedrawBlendedSubtitles()
+  }
+
+  /// Used by the Subtitle Style panel so style changes show at once while paused.
+  func isaRedrawSubtitlesIfPaused() { isaRedrawBlendedSubtitles() }
+
   private func resetBlackBarCrop() {
     _ = mpv.setString(MPVOption.Video.videoCrop, "")
     mpv.setDouble(MPVOption.Video.panscan, 0)
@@ -203,6 +230,30 @@ extension MainWindowController {
                           action: #selector(isaSearchSubtitlesOnline(_:)), keyEquivalent: "")
     item.target = self
     menu.addItem(item)
+    let style = NSMenuItem(title: "Subtitle Style…", action: #selector(isaShowSubtitleStyle(_:)), keyEquivalent: "")
+    style.target = self
+    menu.addItem(style)
+    let cat = NSMenuItem(title: "Get English Subtitles from Subtitlecat",
+                         action: #selector(isaSubtitleCat(_:)), keyEquivalent: "")
+    cat.target = self
+    menu.addItem(cat)
+    let generating = player.isaAutoSubtitles.isRunning
+    let auto = NSMenuItem(title: generating ? "Stop Generating Subtitles" : "Generate English Subtitles (Apple)",
+                          action: #selector(isaToggleAutoSubtitles(_:)), keyEquivalent: "")
+    auto.target = self
+    menu.addItem(auto)
+  }
+
+  @objc func isaShowSubtitleStyle(_ sender: NSMenuItem) {
+    ISASubtitleStylePanel.shared.show()
+  }
+
+  @objc func isaSubtitleCat(_ sender: NSMenuItem) {
+    player.isaSubtitleCat.search()
+  }
+
+  @objc func isaToggleAutoSubtitles(_ sender: NSMenuItem) {
+    player.isaAutoSubtitles.toggle()
   }
 
   @objc func isaSearchSubtitlesOnline(_ sender: NSMenuItem) {

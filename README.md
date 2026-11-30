@@ -25,12 +25,14 @@
 6. [Smooth 4K and 60 fps playback](#smooth-4k-and-60-fps-playback)
 7. [Subtitles](#subtitles)
 8. [Online subtitle search](#online-subtitle-search)
-9. [Audio and subtitle track switching](#audio-and-subtitle-track-switching)
-10. [Keyboard shortcuts](#keyboard-shortcuts)
-11. [Where the code lives](#where-the-code-lives)
-12. [Building](#building)
-13. [Testing tools](#testing-tools)
-14. [Credits and license](#credits-and-license)
+9. [English subtitles for any video](#english-subtitles-for-any-video)
+10. [Subtitle style](#subtitle-style)
+11. [Audio and subtitle track switching](#audio-and-subtitle-track-switching)
+12. [Keyboard shortcuts](#keyboard-shortcuts)
+13. [Where the code lives](#where-the-code-lives)
+14. [Building](#building)
+15. [Testing tools](#testing-tools)
+16. [Credits and license](#credits-and-license)
 
 ---
 
@@ -41,8 +43,12 @@
 | **Dolby Vision** (including profile 5 web releases), HDR10, HLG | Just open the file. Correct colours, hardware decoded. |
 | **Smooth 4K / 60 fps** | 0 dropped frames measured on 4K60 HEVC 10-bit and 4K24 Dolby Vision, including entering full screen. |
 | **Remove black bars** | Press **B**, click the black-bars button, or **Video → Remove Black Bars**. Fills whichever screen the window is on. |
-| **Quick audio / subtitle switching** | Control-bar buttons with pop-up track lists, or **A** / **S** to cycle. |
+| **Quick audio / subtitle switching** | Control-bar buttons with pop-up track lists. **A** = next audio track (never off), **V** / **S** = next subtitle track, then off. |
 | **Online subtitles** | Subtitle button → **Search Subtitles Online…** (or ⌘D). Pick from the list; it downloads and plays. |
+| **Subtitlecat** | Subtitle button → **Get English Subtitles from Subtitlecat**. Finds the video's code in the file name (`bkd-322-4k.mp4` → BKD-322) and loads the English file; **Load All** adds every match as its own track. |
+| **Generate English subtitles** | Subtitles → **Generate English Subtitles → Apple (fast)**: Japanese speech is transcribed and translated on this Mac for the whole video, with a progress pill at the top. Cached, so seeking is instant. |
+| **Subtitle style** | Subtitle button → **Subtitle Style…**: streaming-app presets, fonts, size, outline, shadow, background box. Changes show on the video and are saved for every video. |
+| **Clear saved subtitles** | Subtitles menu or the captions icon in the menu bar → **Clear Saved Subtitles**. |
 | **Readable subtitles** | Cinema-style text that keeps the same proportion on a laptop or a 6K monitor. |
 
 <img src="docs/images/player-window.svg" alt="Player window before and after removing black bars">
@@ -315,6 +321,61 @@ sequenceDiagram
 
 ---
 
+## English subtitles for any video
+
+### Subtitlecat
+
+```mermaid
+flowchart LR
+    F["bkd-322-4k.mp4"] --> Q["code from the file name:<br/>BKD-322"]
+    Q --> S["subtitlecat.com search<br/>(fuzzy: also BKD-194, BKD-117…)"]
+    S --> M["keep only BKD-322<br/>(BKD-322un, BKD-322-C… are the same video)"]
+    M --> E["result page → English .srt"]
+    E --> L["saved to the cache, added as<br/>'English (Subtitlecat)' and selected"]
+```
+
+- One match loads at once; several open a small sheet: pick one, or **Load All** to add every
+  match as its own track and switch between them with **V**.
+- If a result has no English file, its original (e.g. Chinese) file is translated to English on
+  this Mac with Apple Translation.
+- The site has no API, so ISA Player reads its pages. If subtitlecat.com is redesigned, the
+  patterns in `iina/ISASubtitleCat.swift` need an update.
+
+### Generate English subtitles (Apple, on device)
+
+Subtitles → **Generate English Subtitles → Apple (fast)** (macOS 26.4+). ISA Player reads the audio
+track with FFmpeg, feeds it to Apple's `SpeechTranscriber` (Japanese) and translates each sentence
+with Apple Translation. It works through the whole video in the background – a 5-minute clip took
+about 16 s – while a pill at the top shows progress; lines appear as they are ready. The finished
+track is cached per video, so reopening or seeking is instant. "Start Automatically for Japanese
+Audio" in the same menu does this whenever such a file opens.
+
+### Where subtitles are kept
+
+Generated and Subtitlecat subtitles live in `~/Library/Caches/com.isaplayer.app/` (`auto-subtitles/`,
+`subtitlecat/`) – never next to your videos. **Clear Saved Subtitles** (Subtitles menu, or the
+captions icon in the menu bar) deletes them all; they can be generated or downloaded again.
+
+---
+
+## Subtitle style
+
+Subtitle button → **Subtitle Style…** opens a floating panel beside the video:
+
+- **Presets** modelled on Netflix, Prime Video, Apple TV+, YouTube and Disney+, plus Classic yellow
+  and Large & easy to read. (The services' own fonts aren't on a Mac, so the closest installed ones
+  are used.)
+- **Font** list with popular subtitle fonts first, each shown in its own face, then every font.
+- **Size, outline, shadow, opacity, position** sliders that snap to points, a text colour picker,
+  bold, and a background box with its own colour and opacity.
+- Every change is written to ISA Player's subtitle settings at once, so it is saved for every video.
+
+While playing, changes show on the next frame. While paused, each slider point redraws the current
+frame, and the subtitle blinks once per point – the engine's own redraw of a paused subtitle is
+unreliable (see the skill's notes), so this is the clean option for now.
+
+---
+
 ## Audio and subtitle track switching
 
 The control bar defaults to **Audio · Subtitles · Black Bars · Playlist · Quick Settings**.
@@ -322,7 +383,10 @@ The control bar defaults to **Audio · Subtitles · Black Bars · Playlist · Qu
 - **Audio button**: pop-up list of every audio track (language, codec, channels). Click one to switch.
 - **Subtitle button**: embedded subtitle tracks, matching external `.srt`/`.ass` files next to the
   movie, and **Search Subtitles Online…** at the bottom.
-- **A / S** cycle audio / subtitle tracks, with an on-screen message.
+- **A** goes to the next audio track and wraps around – it never turns audio off.
+- **V** (or **S**) goes to the next subtitle track, then off, then the first again. It turns subtitles
+  back on if they were hidden and shows the new line at once, even while paused. **Ctrl+V** hides or
+  shows subtitles.
 
 You can rearrange the buttons in Settings → UI (control bar toolbar).
 
@@ -333,8 +397,9 @@ You can rearrange the buttons in Settings → UI (control bar toolbar).
 | Key | Action |
 |---|---|
 | **B** | Remove / restore black bars |
-| **A** | Next audio track |
-| **S** | Next subtitle track |
+| **A** | Next audio track (never off) |
+| **V** / **S** | Next subtitle track, then off |
+| Ctrl+V | Hide / show subtitles |
 | ⌘D | Search subtitles online |
 | Space | Play / pause |
 | ← / → | Seek 5 s |
@@ -357,8 +422,14 @@ isa-player-mac
 │   ├── MainWindowController.swift     Window and control bar (★ new buttons wired here)
 │   ├── Preference.swift               Defaults (★ subtitle style, control bar layout)
 │   ├── OpenSubClient.swift, OpenSubSubtitle.swift   OpenSubtitles REST client
+│   ├── ISASubtitleCat.swift           ★ Subtitlecat search, Load All, translation fallback
+│   ├── ISAAutoSubtitles.swift         ★ Generate English subtitles: job, progress pill, cache, menus
+│   ├── ISAAutoSubtitleEngine.swift    ★ Apple SpeechTranscriber + Translation engine
+│   ├── ISAAudioExtractor.h/.m         ★ Audio track → 16 kHz mono for speech recognition (FFmpeg)
+│   ├── ISASubtitleStyle.swift         ★ Subtitle Style panel and presets
+│   ├── ISASubtitleCache.swift         ★ Clear Saved Subtitles, menu bar icon
 │   ├── iina.icon/                     ★ App icon (Icon Composer layers)
-│   └── config/iina-default-input.conf ★ A / S / B shortcuts
+│   └── config/iina-default-input.conf ★ A / V / S / B shortcuts
 ├── deps/include/mpv/                  ★ libmpv headers from mpv master
 ├── deps/lib/                          Libraries (not in git; created by isa-build/setup.sh)
 ├── isa-build/
@@ -369,7 +440,9 @@ isa-player-mac
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
 │   ├── libplacebo-rect-texture-fix.patch
 │   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
-│   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift
+│   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift,
+│                                        stylecap.py, keytest.py, dragrec.py + winrec.swift (window recording)
+├── isa-lab/bakeoff/                   ★ Speech engine comparison (WhisperKit vs Apple) used to pick Apple
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
 └── docs/images/                       README drawings
 ```

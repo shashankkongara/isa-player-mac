@@ -4,7 +4,7 @@ import CoreGraphics
 let pid = CommandLine.arguments.count > 1 ? Int(CommandLine.arguments[1]) : nil
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
 let wins = list.filter {
-  ($0[kCGWindowOwnerName as String] as? String) == "ISA Player" && ($0[kCGWindowLayer as String] as? Int) == 0
+  (($0[kCGWindowOwnerName as String] as? String) ?? "").hasPrefix("ISA Player") && ($0[kCGWindowLayer as String] as? Int) == 0
     && (pid == nil || ($0[kCGWindowOwnerPID as String] as? Int) == pid)
 }
 let best = wins.max { a, b in

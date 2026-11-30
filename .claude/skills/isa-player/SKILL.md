@@ -354,6 +354,15 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
   Advanced); settings: `defaults read com.isaplayer.app`.
 - If the Dock shows the old icon: remove from Dock and add again (icon cache).
 
+## Default video player
+
+`swift isa-build/tools/setdefault.swift` makes ISA Player the default app for every extension in its
+video document types (37 on Nov 2026: mkv, mp4, mov, avi, wmv, webm, ts/m2ts/mts, flv, vob, rmvb, …);
+audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
+`NSWorkspace.setDefaultApplication(at:toOpen:)` – no dialog was shown. The old
+`LSSetDefaultRoleHandlerForContentType` returns noErr on macOS 27 but changes nothing (tried). Done for
+the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF → Movist).
+
 ## Debugging recipes
 
 - **Drive the engine**: start the app with

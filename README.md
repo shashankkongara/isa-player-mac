@@ -471,6 +471,13 @@ zsh isa-build/setup.sh
 zsh isa-build/build.sh --install
 ```
 
+Make ISA Player the default app for every video type it plays (MKV, MP4, MOV, AVI, WMV, WebM,
+TS/M2TS, FLV, VOB, RMVB … 37 types; audio files keep their app). `--check` lists the current defaults.
+
+```bash
+swift isa-build/tools/setdefault.swift
+```
+
 ```mermaid
 flowchart LR
     S["setup.sh"] --> D["IINA's download script<br/>FFmpeg, libass … (42 dylibs)<br/>+ yt-dlp, plugins"]

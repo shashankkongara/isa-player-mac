@@ -486,3 +486,21 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
 - OPEN: at sizes ≳52 the two-line MEYD-532 line at 0:29 ("- Everyone, please give me some time. / - Yes.")
   is garbled even on clean redraws and identical every time ("tim" cut, stray "- Y") – a layout/packing
   problem in this engine (libass 0.17.5 / mpv master sub packer), not a timing one. Investigate next.
+
+### Smooth black bar zoom (Beta, 13 Dec 2026)
+
+- `PlayerCore.isaSetPictureGeometry(crop:panscan:animated:)` in `ISABlackBars.swift` is now the only
+  place that sets `video-crop`/`panscan` for black bars. Animated (user pressed the button / B /
+  menu; never on file load): sets the new crop at once with a `video-zoom` that cancels the size
+  change, then eases `video-zoom` back over 0.5 s on a 60 Hz main-thread timer. No decoder or
+  renderer change, hardware decoding stays on.
+- Windowed, IINA reshapes the window to the new picture shape (blocking the main thread), so the
+  picture is held still (panscan parked at 0 or 1, whichever matches the size on screen) until the
+  window has the new shape; the visible effect there is the window reshaping around a still picture.
+  The real zoom is seen in full screen.
+- `isaFinishPictureZoom()` is called before watch-later is written, so a cut-short animation's
+  `video-zoom` is never saved. Off switch: defaults key `isaSmoothZoom` = NO.
+- Checked with `isa-build/tools/zoomtrace.py` (picture size on screen every ~15 ms) on the DV P5
+  clip, windowed, both directions: steady picture, 0 dropped frames. NOT yet seen in full screen
+  (user was watching); full screen and "Keep whole picture" need his eyes.
+

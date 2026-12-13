@@ -665,6 +665,10 @@ class MPVController: NSObject {
     // so they vanish. Keep them in the picture, as VLC does.
     _ = setString(MPVOption.Subtitles.subUseMargins, "no")
     _ = setString(MPVOption.Subtitles.subAssForceMargins, "no")
+    // Many subtitle files leave a gap of one or two frames between two lines that follow each
+    // other, which shows as a blink between them. Keep the first line up until the next one
+    // starts when the gap is under 0.21 s (plain lines only; styled/positioned ones are left alone).
+    _ = setString(MPVOption.Subtitles.subFixTiming, "yes")
 
     // ISA Player: keep compiled GPU shaders and ICC lookups between launches, so the gpu-next
     // renderer doesn't stutter while compiling them on the first frames or the first full screen.

@@ -29,6 +29,8 @@ explains how the player works internally and every lesson learned.
 - `zsh isa-build/tools/perftest.sh <file> [seconds]` – dropped frames, hwdec, shader errors.
 - `zsh isa-build/tools/subtest.sh <file> <start> <out> [crop]` – subtitles with bars removed, real window.
 - `zsh isa-build/tools/bbtest.sh <file>` – black bar detector result.
+- Subtitle flicker: `uitest.sh <file>`, then `script-message isa-ui subprobe <out.bin>` / `off`, then
+  `python3 isa-build/tools/subflicker.py <out.bin>` (details in the skill, "The flicker bug").
 - `python3 isa-build/tools/ipc.py '["get_property","frame-drop-count"]'` against an app started
   with `--mpv-input-ipc-server=/tmp/isa.sock`.
 - Don't ship a playback change without playing a real 4K HDR / Dolby Vision file.

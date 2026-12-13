@@ -1059,6 +1059,14 @@ final class ISAControlBar: NSView {
       if args[1] == "off" { ViewLayer.isaProbeFlush(); ViewLayer.isaProbePath = nil } else { ViewLayer.isaProbePath = args[1] }
       return
     }
+    if args.first == "subprobe", args.count > 1 {
+      ViewLayer.isaSubProbe = nil
+      if args[1] != "off" {
+        FileManager.default.createFile(atPath: args[1], contents: nil)
+        ViewLayer.isaSubProbe = FileHandle(forWritingAtPath: args[1])
+      }
+      return
+    }
     if args.first == "occlusion", args.count > 1 {
       let visible = mainWindow.window?.occlusionState.contains(.visible) ?? false
       try? "visible=\(visible) async=\(mainWindow.videoView.videoLayer.isAsynchronous)".write(toFile: args[1], atomically: true, encoding: .utf8)

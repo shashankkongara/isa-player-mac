@@ -219,6 +219,7 @@ class ViewLayer: CAOpenGLLayer {
       }
       glFlush()
       if ViewLayer.isaProbePath != nil { isaProbe(width: Int(dims[2]), height: Int(dims[3])) }
+      if ViewLayer.isaSubProbe != nil { isaSubtitleProbe(width: Int(dims[2]), height: Int(dims[3])) }
 
       let handler = snapshotLock.withLock { () -> ((NSImage?) -> Void)? in
         let handler = pendingSnapshotHandler
@@ -276,6 +277,94 @@ class ViewLayer: CAOpenGLLayer {
     let hi = max(c1.1, c2.1)
     ViewLayer.isaProbeLines.append(String(format: "%.4f %d %d %d %d %d %d", CACurrentMediaTime(), width, height,
                                           lo, hi, r.0, r.1))
+  }
+
+  // MARK: - ISA Player subtitle probe (testing)
+
+  /// Set (`script-message isa-ui subprobe <file>` / `subprobe off`) to save, for every frame drawn,
+  /// the lower part of the picture exactly as rendered (grey, half size) with the playback time and
+  /// the subtitle text mpv reports. `isa-build/tools/subflicker.py` reads the file and finds frames
+  /// where a subtitle blinks, is missing or is drawn wrong.
+  static var isaSubProbe: FileHandle? {
+    get { isaSubProbeLock.withLock { isaSubProbeHandle } }
+    set { isaSubProbeLock.withLock { try? isaSubProbeHandle?.close(); isaSubProbeHandle = newValue } }
+  }
+  private static var isaSubProbeHandle: FileHandle?
+  private static let isaSubProbeLock = Lock()
+
+  private var isaOffscreenFBO: GLuint = 0
+  private var isaOffscreenTexture: GLuint = 0
+  private var isaOffscreenSize = (0, 0)
+
+  /// Renders the next frame into an offscreen buffer (same OpenGL context, same mpv call as
+  /// `draw`) and hands it to the subtitle probe. The OpenGL context is locked by the caller.
+  private func isaProbeOffscreen(_ context: OpaquePointer) {
+    let scale = contentsScale
+    let width = max(16, Int(bounds.width * scale)), height = max(16, Int(bounds.height * scale))
+    if isaOffscreenFBO == 0 || isaOffscreenSize != (width, height) {
+      if isaOffscreenFBO != 0 { glDeleteFramebuffers(1, &isaOffscreenFBO); glDeleteTextures(1, &isaOffscreenTexture) }
+      glGenTextures(1, &isaOffscreenTexture)
+      glBindTexture(GLenum(GL_TEXTURE_2D), isaOffscreenTexture)
+      glTexImage2D(GLenum(GL_TEXTURE_2D), 0, bufferDepth > 8 ? GL_RGBA16F : GL_RGBA8, GLsizei(width), GLsizei(height), 0,
+                   GLenum(GL_RGBA), GLenum(bufferDepth > 8 ? GL_FLOAT : GL_UNSIGNED_BYTE), nil)
+      glTexParameteri(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR)
+      glBindTexture(GLenum(GL_TEXTURE_2D), 0)
+      glGenFramebuffers(1, &isaOffscreenFBO)
+      glBindFramebuffer(GLenum(GL_FRAMEBUFFER), isaOffscreenFBO)
+      glFramebufferTexture2D(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), isaOffscreenTexture, 0)
+      isaOffscreenSize = (width, height)
+    }
+    glBindFramebuffer(GLenum(GL_FRAMEBUFFER), isaOffscreenFBO)
+    glViewport(0, 0, GLsizei(width), GLsizei(height))
+    var flip: CInt = 1
+    var data = mpv_opengl_fbo(fbo: Int32(isaOffscreenFBO), w: Int32(width), h: Int32(height), internal_format: 0)
+    withUnsafeMutablePointer(to: &flip) { flip in
+      withUnsafeMutablePointer(to: &data) { data in
+        withUnsafeMutablePointer(to: &bufferDepth) { bufferDepth in
+          var params: [mpv_render_param] = [
+            mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: .init(data)),
+            mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: .init(flip)),
+            mpv_render_param(type: MPV_RENDER_PARAM_DEPTH, data: .init(bufferDepth)),
+            mpv_render_param()
+          ]
+          mpv_render_context_render(context, &params)
+          ignoreGLError()
+        }
+      }
+    }
+    glFlush()
+    let shown = fbo
+    fbo = GLint(isaOffscreenFBO)
+    isaSubtitleProbe(width: width, height: height)
+    fbo = shown
+    glBindFramebuffer(GLenum(GL_FRAMEBUFFER), 0)
+  }
+
+  private func isaSubtitleProbe(width: Int, height: Int) {
+    guard width > 8, height > 8, ViewLayer.isaSubProbe != nil else { return }
+    glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), GLuint(fbo))
+    // The layer is drawn flipped; the picture's bottom is at the top of the framebuffer rows read here.
+    let bandHeight = height * 2 / 5
+    var pixels = [UInt8](repeating: 0, count: width * bandHeight * 4)
+    glPixelStorei(GLenum(GL_PACK_ALIGNMENT), 1)
+    glReadPixels(0, 0, GLsizei(width), GLsizei(bandHeight), GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), &pixels)
+    let w = width / 2, h = bandHeight / 2
+    var grey = [UInt8](repeating: 0, count: w * h)
+    for y in 0..<h {
+      for x in 0..<w {
+        let i = (y * 2 * width + x * 2) * 4
+        grey[y * w + x] = UInt8((Int(pixels[i]) + Int(pixels[i + 1]) * 2 + Int(pixels[i + 2])) / 4)
+      }
+    }
+    let mpv = videoView.player.mpv!
+    let text = (mpv.getString(MPVProperty.subText) ?? "").replacingOccurrences(of: "\n", with: " / ")
+    let header = String(format: "ISAF %.4f %.4f %d %d %d\n", CACurrentMediaTime(), mpv.getDouble(MPVProperty.timePos), w, h,
+                        text.utf8.count)
+    var data = Data(header.utf8)
+    data.append(Data(text.utf8))
+    data.append(Data(grey))
+    // Written under the lock, so the file can't be closed halfway by "subprobe off".
+    ViewLayer.isaSubProbeLock.withLock { try? ViewLayer.isaSubProbeHandle?.write(contentsOf: data) }
   }
 
   // MARK: - Snapshot
@@ -345,6 +434,13 @@ class ViewLayer: CAOpenGLLayer {
       // Neither canDraw nor draw(inCGLContext:) were called by AppKit, needs a skip render.
       // This can happen when IINA is playing in another space, as might occur when just playing
       // audio. See issue #5025.
+      if ViewLayer.isaSubProbe != nil, let renderContext = videoView.player.mpv.mpvRenderContext,
+         videoView.player.mpv.shouldRenderUpdateFrame() {
+        // Testing: the window is covered, so macOS did not ask for a picture. Draw this frame into
+        // an offscreen buffer the same way, so subtitle tests work without bringing the window up.
+        isaProbeOffscreen(renderContext)
+        return
+      }
       if let renderContext = videoView.player.mpv.mpvRenderContext,
          videoView.player.mpv.shouldRenderUpdateFrame() {
         var skip: CInt = 1

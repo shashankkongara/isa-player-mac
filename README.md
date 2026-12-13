@@ -298,6 +298,16 @@ black bar removal crops away. [`isa-build/mpv-subtitle-crop-fix.patch`](isa-buil
 makes mpv lay subtitles out inside the visible picture instead. When bars are removed while paused,
 ISA Player re-draws the current frame (a zero-length exact seek) so the subtitle moves at once.
 
+**No flicker when the line changes.** mpv's new renderer uploaded the subtitle picture to the graphics
+card in a way that, on macOS, only becomes visible one frame late. So for one frame at every line change
+the new line was drawn with the old line's letters (a quick smear), on every video.
+[`isa-build/mpv-subtitle-upload-fix.patch`](isa-build/mpv-subtitle-upload-fix.patch) uploads the
+subtitle picture directly, once per subtitle change, and shares it between video frames. ISA Player
+also turns on mpv's `sub-fix-timing`, which closes the one-frame holes many subtitle files leave
+between two lines. Measured on a 1080p TV episode: 47 bad frames in 170 seconds before, 0 after; the
+same on 4K 60 and Dolby Vision clips, with 0 dropped frames. Changing the subtitle style, also while
+paused, now redraws every step cleanly.
+
 ---
 
 ## Online subtitle search
@@ -451,9 +461,11 @@ isa-player-mac
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
 │   ├── libplacebo-rect-texture-fix.patch
 │   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
+│   ├── mpv-subtitle-upload-fix.patch  ★ No subtitle flicker when the line changes
 │   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift,
 │                                        stylecap.py, keytest.py, dragrec.py + winrec.swift (window recording),
-│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py
+│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py,
+│                                        subflicker.py (subtitle flicker check)
 ├── isa-lab/bakeoff/                   ★ Speech engine comparison (WhisperKit vs Apple) used to pick Apple
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
 └── docs/images/                       README drawings

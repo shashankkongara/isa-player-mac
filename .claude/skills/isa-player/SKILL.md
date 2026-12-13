@@ -18,7 +18,7 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
 | Mac working copy | `~/Documents/Projects/ISAPlayer` – a git checkout tracking `origin/main`. Branch `backup/before-github` holds the pre-GitHub local history (it had the compiled libraries committed). |
 | Installed app | `/Applications/ISA Player.app`, bundle id `com.isaplayer.app`, prefs domain `com.isaplayer.app`. |
 | Base | IINA tag `v1.5.1` + upstream commit `171334e` (choppy full-screen animation fix, IINA #6634). |
-| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` (33b4c05…) + `isa-build/mpv-subtitle-crop-fix.patch`, libplacebo `v7.387.0` + `isa-build/libplacebo-rect-texture-fix.patch`. Everything else: IINA's prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …), pinned by `isa-build/iina-dylibs.sha256`. |
+| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` (33b4c05…) + `isa-build/mpv-subtitle-crop-fix.patch` + `isa-build/mpv-subtitle-upload-fix.patch`, libplacebo `v7.387.0` + `isa-build/libplacebo-rect-texture-fix.patch`. Everything else: IINA's prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …), pinned by `isa-build/iina-dylibs.sha256`. |
 | Machine | MacBook Pro M5 Pro, 24 GB, macOS 27.2, Xcode 27.2, built-in display + a 6K monitor. |
 | Related | ISA Mount (skill `gdrive-stream-mount`, repo `isa-mount-mac`) streams the user's Google Drive into `~/ISA Mount`. Their movies live there (was `~/StreamMount`). Test DV file: `~/ISA Mount/The.Raja.Saab.2026.2160p…DV.H265-OlaM.mkv` (DV profile 5, 24 fps, 3 h, 24 GB). |
 
@@ -162,6 +162,7 @@ from matching sources. Gotchas, each one hit for real:
 | `other/download_libs.sh` insisted the folder was named `iina` | Now finds the root as the parent of `other/`. |
 | IINA's download URL always serves its *latest* libraries | `setup.sh` checks them against `iina-dylibs.sha256` and stops with an explanation if IINA changed them. |
 | Subtitles vanished with black bars removed on files with built-in bars | `mpv-subtitle-crop-fix.patch` (see Subtitles). |
+| Subtitles flickered on every line change (one frame of mixed letters) | `mpv-subtitle-upload-fix.patch` (see Subtitles → The flicker bug). |
 
 Engine builds are cached in `~/Library/Caches/com.isaplayer.build/engine-<hash of MPV_COMMIT +
 all isa-build/*.patch + build-engine.sh>/`. A fresh clone → `setup.sh` → `build.sh` was verified end to end
@@ -268,6 +269,48 @@ clamps those margins at 0 for `blend-subtitles=yes`, so subtitles are laid out i
 When bars are toggled while **paused**, mpv reuses the cached frame and its old subtitle overlay, so
 `isaRedrawBlendedSubtitles()` does `seek 0 relative+exact` to redraw at once (toggling `sub-visibility`
 does **not** trigger a redraw – tried).
+
+### The flicker bug and its patch (13 Dec 2026)
+
+User report: subtitles flicker when one line changes to the next, on every video, embedded or external.
+Measured on Suits S04E06 (1080p h264 remux, embedded SRT): 47 bad frames in 170 s; after the fix 0.
+
+**Cause 1 (engine).** mpv's gpu-next `upload_overlay_tex()` gave `pl_tex_upload` a completion
+*callback*. With a callback, libplacebo's OpenGL backend sends uploads ≥ 32 KiB through a temporary
+PBO, and on Apple's OpenGL that partial texture update only becomes visible **one frame late**. mpv
+re-uploaded the subtitle atlas for every video frame into one recycled texture, so a steady line looked
+fine, but the first frame of each new line was drawn with the new positions and the *previous* line's
+pixels (smeared, mixed letters; blank when the texture had just grown). The same thing produced the
+blank / mixed frames when restyling while paused and the "garbled at size ≥ 52" item – both gone now.
+(An earlier attempt, "fresh texture per upload", failed because it kept the callback.)
+
+`isa-build/mpv-subtitle-upload-fix.patch` (`video/out/gpu_next/video.c`):
+- no callback → plain synchronous `glTexSubImage2D`, pixels are there before the frame is drawn;
+- subtitle textures are **shared between frames**: keyed by (render index, `change_id`, packed size,
+  format) with a reference count, so the atlas is uploaded once per subtitle change (about 14 per
+  minute, 0.4–2 ms each) instead of once per video frame; a new line goes into the longest-idle
+  texture (≥ 4 in rotation) so frames still queued keep their own pixels;
+- frees the per-frame `parts` / `overlays` arrays in `unmap_frame` (upstream leaked them).
+The OSD path (`p->osd_state`) is unchanged apart from the missing callback.
+
+**Cause 2 (subtitle files).** Many SRT files leave a 1-frame hole between two lines (e.g. 94.059 →
+94.094), which shows as one frame without subtitle. `MPVController.mpvInit` sets
+`sub-fix-timing=yes` (mpv closes gaps < 210 ms on plain text lines).
+
+With the engine fixed, a paused frame redraws correctly by itself on every subtitle option change, so
+`ISASubtitleStyle` no longer does a zero seek per slider step (`scheduleRedraw` and
+`isaRedrawSubtitlesIfPaused` were removed). Bars / track cycling still use `isaRedrawBlendedSubtitles()`.
+
+**How to measure flicker** (works with the test window covered; it renders offscreen then):
+1. `zsh isa-build/tools/uitest.sh <video>`, select the track / `sub-add`, seek.
+2. `ipc.py /tmp/isat.sock '["script-message","isa-ui","subprobe","/path/out.bin"]'` – every rendered
+   frame's lower 40 % (grey, half size) + `time-pos` + `sub-text` is appended to the file
+   (`ViewLayer.isaSubtitleProbe`, test-only, costs frames at 4K60 – never judge drops with it on).
+   Stop with `subprobe off`.
+3. `python3 isa-build/tools/subflicker.py out.bin` lists per-frame text-edge counts and "suspect
+   frames" (two jumps within 3 frames next to a `sub-text` change); `… out.bin png <dir> <a> <b>`
+   writes those frames as PNG. **Look at every suspect** – bright moving film content is also flagged.
+Compare against the old engine by swapping `Contents/Frameworks/libmpv.2.dylib` in the *build copy*.
 
 ### How to test subtitles (do this for any subtitle or crop change)
 
@@ -407,6 +450,13 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
    `com.isaplayer.beta` data): seek-bar previews, the new control bar with styled panels, smooth
    black bar zoom, track defaults, streaming boost for network drives.
 
+8. 13 Dec 2026: subtitle flicker on line changes (user: "annoying me so much", named Suits S04E06).
+   Root cause = late PBO texture upload in gpu-next on Apple OpenGL → `mpv-subtitle-upload-fix.patch`
+   (shared subtitle textures, synchronous upload) + `sub-fix-timing=yes`. Lesson: the user's messages
+   in a thread are not always delivered – re-read the thread during long work; and a crash of the
+   *test copy* still shows him a "quit unexpectedly" dialog, so say so when it happens and show
+   before/after pictures from the file he named, not only numbers.
+
 ## Seek previews, control bar, track defaults, streaming (Dec 2026)
 
 - **Track defaults (`ISATrackDefaults.swift`)**: `isaApplyTrackDefaults()` runs in `PlayerCore.fileLoaded`:
@@ -452,11 +502,9 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 - Remember "Keep Whole Picture" per display.
 - Black bars for streams (detect from mpv's own frames via `screenshot-raw` instead of FFmpeg).
 - Track IINA releases: rebase onto a new tag, re-pin `iina-dylibs.sha256`, rebuild the engine.
-- Smooth live subtitle restyle while paused: needs a fix in the engine's paused redraw (see Subtitle
-  Style findings); now each slider point blinks once.
-- Large subtitles (≳ size 52) garble on the two-line MEYD-532 line at 0:29 – investigate libass/packer.
 - Whisper engines (large-v3, turbo + Apple Translation) for Generate English Subtitles.
-- Test media: `/Users/Shared/ISA Player test/` (bkd-322 and MEYD-532 5-minute clips; /Users/Shared
+- Test media: `/Users/Shared/ISA Player test/` (bkd-322 and MEYD-532 5-minute clips, `RajaSaab-DV-head.mkv`,
+  `Suits-S04E06-head.mkv` = first 900 MB of the ISA Mount files, cut with `head -c`; /Users/Shared
   avoids the TCC Documents/Downloads prompt). Cut clips with `avconvert --preset PresetPassthrough
   --start 0 --duration 300`.
 
@@ -466,13 +514,14 @@ Subtitle button / Subtitles menu → "Subtitle Style…" (IPC: `script-message i
 Writes IINA's own subtitle prefs (`subTextFont`, `subTextSize`, `subBorderSize`, `subBorderStyle`,
 `subShadowColorString` → `sub-back-color`, …) plus `isaSub*` keys; IINA's KVO observers push each change
 to mpv live and it is saved for every video. Background box = `sub-border-style=background-box` with
-`sub-back-color` (alpha = opacity); the outline size is then the box padding. While paused it redraws with
-`isaRedrawSubtitlesIfPaused()` (blend path needs a zero seek). Presets approximate Netflix / Prime /
+`sub-back-color` (alpha = opacity); the outline size is then the box padding. While paused the engine
+redraws the frame itself on each change (since the upload fix, 13 Dec 2026). Presets approximate Netflix / Prime /
 Apple TV+ / YouTube / Disney+ with fonts every Mac has (Netflix Sans, Amazon Ember, SF Pro, Roboto are
 not installed). A box is hard to see on dark scenes – judge styles on a bright one (bkd clip at 0:44).
 Captures: `isa-build/tools/stylecap.py <window-id> <sec> <out> "Netflix" "Prime" …`.
 
-**Live redraw findings (Nov 2026).** Recorded with `isa-build/tools/dragrec.py <window-id> <out>`
+**Live redraw findings (Nov 2026) – history; all of it was the late texture upload, fixed 13 Dec 2026
+(see Subtitles → The flicker bug). Style drag 30→60→30 now shows all 61 steps, none blank or mixed.** Recorded with `isa-build/tools/dragrec.py <window-id> <out>`
 (drives "isa-substyle set size N" 30→60→30 every 30 ms while `winrec.swift` records the window at 60 fps
 with ScreenCaptureKit – the window must be visible, a covered window is not redrawn). Paused frame:
 - `seek 0` redraw (shipped): clean frames, ~7–20 updates/s, occasionally one frame without subtitle.
@@ -481,9 +530,9 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
 - Always uploading / fresh OSD textures in gpu-next `upload_overlay_tex` did NOT help (tried, reverted).
 - Writing only the settings that changed (typed compare in `ISASubtitleStyle.save`) – a burst of ~12
   option writes per slider step made it worse.
-- OPEN: at sizes ≳52 the two-line MEYD-532 line at 0:29 ("- Everyone, please give me some time. / - Yes.")
+- (was OPEN, fixed by the upload patch) at sizes ≳52 the two-line MEYD-532 line at 0:29 ("- Everyone, please give me some time. / - Yes.")
   is garbled even on clean redraws and identical every time ("tim" cut, stray "- Y") – a layout/packing
-  problem in this engine (libass 0.17.5 / mpv master sub packer), not a timing one. Investigate next.
+  problem – it was the stale texture after the atlas grew.
 
 ### Smooth black bar zoom (13 Dec 2026)
 

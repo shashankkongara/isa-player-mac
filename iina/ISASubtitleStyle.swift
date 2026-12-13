@@ -434,25 +434,13 @@ final class ISASubtitleStylePanel: NSObject, NSWindowDelegate {
     apply()
   }
 
-  /// Save (→ mpv, live) and redraw paused frames so the change is visible at once.
-  /// mpv's own redraw of a blended subtitle on a paused frame is unreliable in this engine
-  /// (recordings: blank frames, mixed-up letters), so a paused frame is redrawn with "seek 0"
-  /// (clean, but at most ~7 times a second). See the skill's Subtitle Style notes.
+  /// Save (→ mpv, live). The engine redraws a paused frame by itself on every style change; that
+  /// used to show blank frames and mixed-up letters until the subtitle upload fix
+  /// (isa-build/mpv-subtitle-upload-fix.patch), so no extra redraw is needed here any more.
   private func apply() {
     updateLabels()
     style.save()
     Preference.set(presetPopup.titleOfSelectedItem ?? "Custom", for: .isaSubPreset)
-    scheduleRedraw()
-  }
-
-  private var redrawPending = false
-  private func scheduleRedraw() {
-    guard !redrawPending else { return }
-    redrawPending = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-      self?.redrawPending = false
-      PlayerCore.playerCores.filter { $0.info.state.active }.forEach { $0.isaRedrawSubtitlesIfPaused() }
-    }
   }
 
   /// Testing over IPC: "script-message isa-substyle preset <name>" / "show"
@@ -477,7 +465,6 @@ final class ISASubtitleStylePanel: NSObject, NSWindowDelegate {
         style = p.style
         if panel != nil { refreshControls() }
         style.save()
-        scheduleRedraw()
       }
     default: break
     }

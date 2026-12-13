@@ -127,9 +127,6 @@ extension PlayerCore {
     isaRedrawBlendedSubtitles()
   }
 
-  /// Used by the Subtitle Style panel so style changes show at once while paused.
-  func isaRedrawSubtitlesIfPaused() { isaRedrawBlendedSubtitles() }
-
   private func resetBlackBarCrop() {
     isaSetPictureGeometry(crop: "", panscan: 0, animated: false)
   }

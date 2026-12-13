@@ -1,0 +1,187 @@
+diff --git a/video/out/gpu_next/video.c b/video/out/gpu_next/video.c
+index 1f07c0e..69ff5aa 100644
+--- a/video/out/gpu_next/video.c
++++ b/video/out/gpu_next/video.c
+@@ -57,6 +57,18 @@ struct osd_entry {
+     struct pl_overlay_part *parts;
+     int num_parts;
+     int change_id;
++    int shared;     // ISA Player: index + 1 of the shared_sub_tex that owns `tex`, 0 if none
++};
++
++// ISA Player: a subtitle texture shared by all video frames that show the same subtitle
++// picture (blend-subtitles). See acquire_shared_sub_tex().
++struct shared_sub_tex {
++    pl_tex tex;
++    int render_index;
++    int change_id;  // sub_bitmaps.change_id of the content, 0 = no usable content
++    int w, h;       // packed size of the content
++    int refs;       // entries (of queued video frames) using it
++    uint64_t stamp; // last use, for picking the texture that was idle longest
+ };
+ 
+ struct overlay_state {
+@@ -127,8 +139,9 @@ struct mppl_video {
+     pl_renderer rr;
+     pl_queue queue;
+     pl_fmt osd_fmt[SUBBITMAP_COUNT];
+-    pl_tex *sub_tex;
++    struct shared_sub_tex *sub_tex;
+     int num_sub_tex;
++    uint64_t sub_tex_stamp;
+ 
+     struct mp_rect src, dst;
+     struct mp_osd_res osd_res;
+@@ -336,8 +349,6 @@ static bool upload_overlay_tex(struct mppl_video *p, struct osd_entry *entry,
+                                const struct sub_bitmaps *item)
+ {
+     pl_fmt tex_fmt = p->osd_fmt[item->format];
+-    if (!entry->tex)
+-        MP_TARRAY_POP(p->sub_tex, p->num_sub_tex, &entry->tex);
+     // pl_tex_recreate() invalidates the texture even when it keeps it, so
+     // only call it when the size or format has to change. Textures only
+     // ever grow, so a size mismatch means the texture is too small.
+@@ -366,11 +377,12 @@ static bool upload_overlay_tex(struct mppl_video *p, struct osd_entry *entry,
+         .row_pitch  = item->packed->stride[0],
+         .ptr        = item->packed->planes[0],
+     };
+-    // Keep the image alive until it's fully read.
+-    if (p->gpu->limits.callbacks) {
+-        upload_params.callback = talloc_free;
+-        upload_params.priv = mp_image_new_ref(item->packed);
+-    }
++    // ISA Player: always upload right here, straight from the packed image. Asking for a
++    // completion callback makes libplacebo's OpenGL backend send uploads of 32 KiB and more
++    // through a temporary pixel buffer object. On macOS such an update of part of a texture only
++    // becomes visible a frame later, so the first frame of every new subtitle was drawn with
++    // the new line's layout but the previous line's pixels (mixed-up letters) or, after the
++    // texture had grown, with nothing at all - the flicker between subtitle lines.
+     if (!pl_tex_upload(p->gpu, &upload_params)) {
+         MP_ERR(p, "Failed uploading OSD texture!\n");
+         talloc_free(upload_params.priv);
+@@ -381,6 +393,77 @@ static bool upload_overlay_tex(struct mppl_video *p, struct osd_entry *entry,
+     return true;
+ }
+ 
++// ISA Player: subtitle textures for blend-subtitles, shared between video frames.
++//
++// mpv gave every queued video frame its own subtitle texture, taken from a small pool, and
++// uploaded the whole subtitle picture again for every frame - into a texture the GPU had drawn
++// from a frame earlier. Together with the late uploads described in upload_overlay_tex() that
++// made subtitles flicker. Uploading at once into a texture that is still in use is correct but
++// makes the driver wait for the GPU on every frame (dropped frames at 4K60).
++//
++// Instead, frames that show the same subtitle picture (same sub_bitmaps.change_id) share one
++// texture: it is uploaded once, when the subtitle changes, into the texture that has been idle
++// the longest, and stays untouched while any frame uses it.
++#define MIN_SHARED_SUB_TEX 4
++
++static void release_shared_sub_tex(struct mppl_video *p, struct osd_entry *entry)
++{
++    if (entry->shared) {
++        p->sub_tex[entry->shared - 1].refs--;
++        entry->shared = 0;
++        entry->tex = NULL;
++    }
++}
++
++static bool acquire_shared_sub_tex(struct mppl_video *p, struct osd_entry *entry,
++                                   const struct sub_bitmaps *item)
++{
++    release_shared_sub_tex(p, entry);
++
++    int found = -1, idle = -1;
++    for (int i = 0; i < p->num_sub_tex; i++) {
++        struct shared_sub_tex *st = &p->sub_tex[i];
++        if (st->change_id && st->change_id == item->change_id &&
++            st->render_index == item->render_index && st->tex &&
++            st->tex->params.format == p->osd_fmt[item->format] &&
++            st->w == item->packed_w && st->h == item->packed_h)
++        {
++            found = i;
++            break;
++        }
++        if (!st->refs && (idle < 0 || st->stamp < p->sub_tex[idle].stamp))
++            idle = i;
++    }
++
++    if (found < 0) {
++        // Keep a few textures in rotation, so the one written to was last drawn from
++        // several subtitle changes ago.
++        if (idle < 0 || p->num_sub_tex < MIN_SHARED_SUB_TEX) {
++            MP_TARRAY_APPEND(p, p->sub_tex, p->num_sub_tex, (struct shared_sub_tex){0});
++            idle = p->num_sub_tex - 1;
++        }
++        struct shared_sub_tex *st = &p->sub_tex[idle];
++        struct osd_entry tmp = { .tex = st->tex };
++        st->change_id = 0;
++        bool ok = upload_overlay_tex(p, &tmp, item);
++        st->tex = tmp.tex;
++        if (!ok)
++            return false;
++        st->render_index = item->render_index;
++        st->change_id = item->change_id;
++        st->w = item->packed_w;
++        st->h = item->packed_h;
++        found = idle;
++    }
++
++    struct shared_sub_tex *st = &p->sub_tex[found];
++    st->refs++;
++    st->stamp = ++p->sub_tex_stamp;
++    entry->tex = st->tex;
++    entry->shared = found + 1;
++    return true;
++}
++
+ // Duplicate overlay parts for each eye in stereo 3D modes
+ static void dup_stereo_parts(struct mppl_video *p, struct osd_entry *entry, int start,
+                              struct mp_osd_res res, const int div[2])
+@@ -534,7 +617,10 @@ static void update_overlays(struct mppl_video *p, struct mp_osd_res res,
+         if (!item->num_parts || !item->packed)
+             continue;
+         struct osd_entry *entry = &state->entries[item->render_index];
+-        if (!upload_overlay_tex(p, entry, item))
++        // Per-frame states (blended subtitles) share their textures, see above.
++        bool ok = state == &p->osd_state ? upload_overlay_tex(p, entry, item)
++                                         : acquire_shared_sub_tex(p, entry, item);
++        if (!ok)
+             break;
+ 
+         MP_TARRAY_GROW(p, entry->parts, item->num_parts * div[0] * div[1]);
+@@ -1082,10 +1168,11 @@ static void unmap_frame(pl_gpu gpu, struct pl_frame *frame,
+     struct frame_priv *fp = mpi->priv;
+     struct mppl_video *p = fp->p;
+     for (int i = 0; i < MP_ARRAY_SIZE(fp->subs.entries); i++) {
+-        pl_tex tex = fp->subs.entries[i].tex;
+-        if (tex)
+-            MP_TARRAY_APPEND(p, p->sub_tex, p->num_sub_tex, tex);
++        release_shared_sub_tex(p, &fp->subs.entries[i]);
++        // These belong to this frame only (they were never freed before).
++        talloc_free(fp->subs.entries[i].parts);
+     }
++    talloc_free(fp->subs.overlays);
+     for (int i = 0; i < MP_ARRAY_SIZE(fp->el_tex); i++) {
+         if (fp->el_tex[i])
+             pl_tex_destroy(gpu, &fp->el_tex[i]);
+@@ -2370,7 +2467,7 @@ void mppl_video_uninit(struct mppl_video *p)
+     for (int i = 0; i < MP_ARRAY_SIZE(p->osd_state.entries); i++)
+         pl_tex_destroy(p->gpu, &p->osd_state.entries[i].tex);
+     for (int i = 0; i < p->num_sub_tex; i++)
+-        pl_tex_destroy(p->gpu, &p->sub_tex[i]);
++        pl_tex_destroy(p->gpu, &p->sub_tex[i].tex);
+     for (int i = 0; i < p->num_user_hooks; i++)
+         pl_mpv_user_shader_destroy(&p->user_hooks[i].hook);
+ 
+@@ -2450,6 +2547,11 @@ void mppl_video_init_hwdecs(struct mppl_video *p, struct mp_hwdec_devices *devs,
+ 
+ void mppl_video_set_osd_source(struct mppl_video *p, struct osd_state *osd)
+ {
++    // Change ids of another OSD source mean something else: forget shared subtitle content.
++    if (osd != p->osd) {
++        for (int i = 0; i < p->num_sub_tex; i++)
++            p->sub_tex[i].change_id = 0;
++    }
+     p->osd = osd;
+ }
+ 

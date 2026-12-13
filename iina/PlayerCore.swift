@@ -2005,6 +2005,8 @@ class PlayerCore: NSObject {
   }
 
   func savePlaybackPosition() {
+    // ISA Player: a zoom animation cut short must not be remembered as the film's zoom.
+    isaFinishPictureZoom()
     guard mpv.getFlag(MPVOption.WatchLater.savePositionOnQuit) else { return }
 
     // The player must be active to be able to save the watch later configuration.

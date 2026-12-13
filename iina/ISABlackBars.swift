@@ -29,6 +29,10 @@ final class ISABlackBarState {
   var generation = 0
   /// Detection results per file path; `nil` value means "detected, no usable result".
   var cache: [String: ISABlackBarResult?] = [:]
+  /// Smooth zoom in progress, and the `video-zoom` to return to when it ends.
+  var zoomTimer: Timer?
+  var restZoom: Double?
+  var finalPanscan: Double?
 }
 
 private let detectionQueue = DispatchQueue(label: "com.isaplayer.blackbars", qos: .userInitiated)
@@ -48,8 +52,13 @@ extension PlayerCore {
     if enabled {
       applyBlackBarRemoval(showOSD: showOSD)
     } else {
-      resetBlackBarCrop()
-      if showOSD { sendOSD(.custom("Black bars: Off")) }
+      if showOSD {
+        // Asked for by the user while watching: zoom back out smoothly.
+        isaSetPictureGeometry(crop: "", panscan: 0, animated: true)
+        sendOSD(.custom("Black bars: Off"))
+      } else {
+        resetBlackBarCrop()
+      }
     }
     mainWindow.isaUpdateBlackBarsButton()
   }
@@ -122,9 +131,144 @@ extension PlayerCore {
   func isaRedrawSubtitlesIfPaused() { isaRedrawBlendedSubtitles() }
 
   private func resetBlackBarCrop() {
-    _ = mpv.setString(MPVOption.Video.videoCrop, "")
-    mpv.setDouble(MPVOption.Video.panscan, 0)
-    isaRedrawBlendedSubtitles()
+    isaSetPictureGeometry(crop: "", panscan: 0, animated: false)
+  }
+
+  // MARK: Smooth zoom
+
+  /// End a running zoom animation at once, at its final size.
+  func isaFinishPictureZoom() {
+    let zoomState = info.isaBlackBars
+    guard let timer = zoomState.zoomTimer else { return }
+    timer.invalidate()
+    zoomState.zoomTimer = nil
+    if let final = zoomState.finalPanscan { mpv.setDouble(MPVOption.Video.panscan, final) }
+    if let rest = zoomState.restZoom { mpv.setDouble(MPVOption.Video.videoZoom, rest) }
+    zoomState.restZoom = nil
+    zoomState.finalPanscan = nil
+  }
+
+  /// Scale (window pixels per video pixel) mpv draws a `w`×`h` picture at in a `W`×`H` window:
+  /// fitted for panscan 0, filling for panscan 1, linear in between.
+  private static func isaScale(_ w: Double, _ h: Double, in W: Double, _ H: Double, panscan: Double) -> Double {
+    let fit = min(W / w, H / h), fill = max(W / w, H / h)
+    return fit + (fill - fit) * panscan
+  }
+
+  /// Parse mpv's "WxH+X+Y".
+  private static func isaCropSize(_ spec: String) -> (w: Double, h: Double)? {
+    let parts = spec.split(whereSeparator: { "x+".contains($0) }).compactMap { Double($0) }
+    return parts.count >= 2 && parts[0] > 0 && parts[1] > 0 ? (parts[0], parts[1]) : nil
+  }
+
+  /// Switch the picture to a new crop and fill setting.
+  ///
+  /// Animated, the picture grows (or shrinks) from the size it has on screen now to its new size
+  /// over about half a second, like a camera zoom, instead of jumping. How: the new crop and
+  /// panscan are set at once together with a `video-zoom` that cancels the size change, so that
+  /// frame looks exactly as before (the bars being cut are black, as is the window behind them);
+  /// then the zoom is eased back to where it was. The size is worked out again on every step from
+  /// the window's current size, so it stays right while the window itself changes shape (windowed,
+  /// the window follows the new picture shape at the same time).
+  func isaSetPictureGeometry(crop: String, panscan: Double, animated: Bool) {
+    let zoomState = info.isaBlackBars
+    zoomState.zoomTimer?.invalidate()
+    zoomState.zoomTimer = nil
+    // An animation that was cut short leaves its zoom behind: start from the size on screen.
+    let restZoom = zoomState.restZoom ?? mpv.getDouble(MPVOption.Video.videoZoom)
+    zoomState.restZoom = restZoom
+
+    func applyNow() {
+      _ = mpv.setString(MPVOption.Video.videoCrop, crop)
+      mpv.setDouble(MPVOption.Video.panscan, panscan)
+      mpv.setDouble(MPVOption.Video.videoZoom, restZoom)
+      zoomState.restZoom = nil
+      isaRedrawBlendedSubtitles()
+    }
+
+    // Full frame in display pixels (non-square pixels and rotated video: no animation).
+    let fw = Double(mpv.getInt(MPVProperty.width)), fh = Double(mpv.getInt(MPVProperty.height))
+    let par = mpv.getDouble("video-params/par")
+    let W = Double(mpv.getInt(MPVProperty.osdWidth)), H = Double(mpv.getInt(MPVProperty.osdHeight))
+    guard animated, info.state.active, mainWindow.loaded, !isInMiniPlayer,
+          UserDefaults.standard.object(forKey: "isaSmoothZoom") as? Bool ?? true,
+          fw > 0, fh > 0, W > 0, H > 0, abs(par - 1) < 0.01 || par == 0,
+          mpv.getInt(MPVProperty.videoParamsRotate) == 0 else {
+      applyNow()
+      return
+    }
+
+    let oldCrop = mpv.getString(MPVOption.Video.videoCrop) ?? ""
+    let oldSize = PlayerCore.isaCropSize(oldCrop) ?? (fw, fh)
+    let newSize = PlayerCore.isaCropSize(crop) ?? (fw, fh)
+    let oldPanscan = mpv.getDouble(MPVOption.Video.panscan)
+    let currentZoom = mpv.getDouble(MPVOption.Video.videoZoom)
+    let startScale = PlayerCore.isaScale(oldSize.w, oldSize.h, in: W, H, panscan: oldPanscan) * pow(2, currentZoom - restZoom)
+    let endScale = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: panscan)
+    guard oldCrop != crop || abs(startScale - endScale) / endScale > 0.002 else {
+      applyNow()
+      return
+    }
+
+    // While animating, panscan is held at 0 or 1 - whichever already draws the new picture closest
+    // to its size on screen now - and `video-zoom` makes up the difference. Windowed, that choice
+    // keeps the picture still while the window changes to the new shape (that resize blocks
+    // this thread, so no step can run during it): going to a wider picture the width stays and
+    // "fit" follows it; going back to the full frame "fill" does.
+    let fitScale = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: 0)
+    let fillScale = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: 1)
+    let holdPanscan: Double = abs(log2(startScale / fitScale)) <= abs(log2(startScale / fillScale)) ? 0 : 1
+    let holdScale = holdPanscan == 0 ? fitScale : fillScale
+
+    // One step with the renderer held, so no frame is drawn with only some of the settings.
+    mpv.lockAndSetOpenGLContext()
+    _ = mpv.setString(MPVOption.Video.videoCrop, crop, level: .verbose)
+    mpv.setDouble(MPVOption.Video.panscan, holdPanscan, level: .verbose)
+    mpv.setDouble(MPVOption.Video.videoZoom, restZoom + log2(startScale / holdScale), level: .verbose)
+    mpv.unlockOpenGLContext()
+
+    let duration = 0.5
+    var started: Double?
+    let begun = CACurrentMediaTime()
+    var from = startScale
+    let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+      guard let self, self.info.state.active, zoomState.zoomTimer === timer else { timer.invalidate(); return }
+      let W = Double(self.mpv.getInt(MPVProperty.osdWidth)), H = Double(self.mpv.getInt(MPVProperty.osdHeight))
+      guard W > 0, H > 0 else { return }
+      let hold = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: holdPanscan)
+      let target = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: panscan)
+      if started == nil, !self.mainWindow.fsState.isFullscreen,
+         abs(W / H - newSize.w / newSize.h) > 0.01 * (newSize.w / newSize.h),
+         CACurrentMediaTime() - begun < 0.8 {
+        // Windowed, the window is about to take the new picture's shape (the picture itself
+        // stays as it is): wait for that before moving anything.
+        return
+      }
+      if started == nil {
+        // The clock starts at the first step, after any window resize, from the size on screen then.
+        started = CACurrentMediaTime()
+        from = hold * pow(2, self.mpv.getDouble(MPVOption.Video.videoZoom) - restZoom)
+      }
+      let t = min(1, (CACurrentMediaTime() - started!) / duration)
+      if t >= 1 || abs(from - target) / target < 0.002 {
+        timer.invalidate()
+        zoomState.zoomTimer = nil
+        zoomState.restZoom = nil
+        self.mpv.lockAndSetOpenGLContext()
+        self.mpv.setDouble(MPVOption.Video.panscan, panscan, level: .verbose)
+        self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom, level: .verbose)
+        self.mpv.unlockOpenGLContext()
+        self.isaRedrawBlendedSubtitles()
+        return
+      }
+      // Ease in and out.
+      let e = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+      let scale = from + (target - from) * e
+      self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom + log2(scale / hold), level: .verbose)
+    }
+    zoomState.zoomTimer = timer
+    zoomState.finalPanscan = panscan
+    RunLoop.main.add(timer, forMode: .common)
   }
 
   /// Subtitles are blended into the video frame (see MPVController). While paused, mpv reuses the
@@ -171,15 +315,17 @@ extension PlayerCore {
   private func applyBlackBarResult(_ result: ISABlackBarResult?, showOSD: Bool) {
     let keepWholePicture = Preference.bool(for: .isaBlackBarsKeepWholePicture)
     let message: String
+    let crop: String
     if let result, result.hasBars {
-      _ = mpv.setString(MPVOption.Video.videoCrop, "\(result.width)x\(result.height)+\(result.x)+\(result.y)")
+      crop = "\(result.width)x\(result.height)+\(result.x)+\(result.y)"
       message = keepWholePicture ? "Black bars removed" : "Black bars removed · Filling screen"
     } else {
-      _ = mpv.setString(MPVOption.Video.videoCrop, "")
+      crop = ""
       message = keepWholePicture ? "No black bars in this video" : "Filling screen"
     }
-    mpv.setDouble(MPVOption.Video.panscan, keepWholePicture ? 0 : 1)
-    isaRedrawBlendedSubtitles()
+    // `showOSD` is true when the user asked for it while watching (button, B, menu): zoom in
+    // smoothly. When a file opens the picture simply starts in its final shape.
+    isaSetPictureGeometry(crop: crop, panscan: keepWholePicture ? 0 : 1, animated: showOSD)
     if showOSD { sendOSD(.custom(message)) }
   }
 }

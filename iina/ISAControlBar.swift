@@ -92,7 +92,7 @@ final class ISABarSlider: NSView {
   /// The track thickens and shows a knob under the mouse.
   var growsOnHover = true
   private(set) var hoverFraction: Double? { didSet { needsDisplay = true } }
-  private(set) var isDragging = false
+  private(set) var isDragging = false { didSet { needsDisplay = true } }
 
   /// Mouse over the bar (fraction) or gone (nil).
   var onHover: ((Double?) -> Void)?
@@ -101,7 +101,101 @@ final class ISABarSlider: NSView {
   /// Click, or the end of a drag.
   var onCommit: ((Double) -> Void)?
 
-  private let inset: CGFloat = 1
+  /// Room around the bar, inside this view, for the knob's glow and ring to draw into. The mouse
+  /// only counts inside `band`.
+  var bleed: CGFloat = 0 { didSet { if bleed != oldValue { needsDisplay = true; updateTrackingAreas() } } }
+  private var inset: CGFloat { 1 + bleed }
+  var band: NSRect { bounds.insetBy(dx: bleed, dy: bleed) }
+  /// `band` in the superview's coordinates.
+  var bandFrame: NSRect { frame.insetBy(dx: bleed, dy: bleed) }
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard let hit = super.hitTest(point) else { return nil }
+    return hit === self && !band.contains(convert(point, from: superview)) ? nil : hit
+  }
+
+  // Animation. Everything the bar draws eases toward its target instead of jumping: the track
+  // thickening and the knob appearing (`grow`), the knob swelling with a glow while held
+  // (`press`), the filled part gliding to a new position (`shown`), and a ring that spreads from
+  // the knob when a new position is chosen (`ripple`). A timer runs only while something moves.
+  private var grow: CGFloat = 0
+  private var press: CGFloat = 0
+  private var shown: Double = 0
+  private var ripple: CGFloat?
+  private var animator: Timer?
+  private var lastTick: CFTimeInterval = 0
+  static var animationsOn: Bool { UserDefaults.standard.object(forKey: "isaBarAnimations") as? Bool ?? true }
+
+  private var growTarget: CGFloat { growsOnHover && (hoverFraction != nil || isDragging) ? 1 : 0 }
+  private var shownTarget: Double { isDragging ? (hoverFraction ?? value) : value }
+
+  /// For tests without a mouse (`isa-ui hover` / `press` / `release`).
+  func simulate(hover: Double?, pressed: Bool) {
+    let wasPressed = isDragging
+    hoverFraction = hover
+    isDragging = pressed && hover != nil
+    if wasPressed, !isDragging, let hover { value = hover; pulse() }
+  }
+
+  /// Start the ring that spreads from the knob (a new position was chosen).
+  func pulse() {
+    guard ISABarSlider.animationsOn else { return }
+    ripple = 0
+    needsDisplay = true
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window == nil { animator?.invalidate(); animator = nil }
+  }
+
+  /// Move every animated value one step toward its target; true while anything is still moving.
+  private func step(_ dt: CGFloat) -> Bool {
+    guard ISABarSlider.animationsOn, window != nil else {
+      grow = growTarget; press = isDragging ? 1 : 0; shown = shownTarget; ripple = nil
+      return false
+    }
+    var moving = false
+    func ease(_ v: inout CGFloat, to target: CGFloat, time: CGFloat) {
+      guard v != target else { return }
+      v += (target - v) * (1 - exp(-dt / time))
+      if abs(target - v) < 0.004 { v = target } else { moving = true }
+    }
+    ease(&grow, to: growTarget, time: growTarget > grow ? 0.045 : 0.09)
+    ease(&press, to: isDragging ? 1 : 0, time: 0.06)
+    let target = shownTarget
+    if isDragging || abs(target - shown) < 0.0015 {
+      // Under the pointer, and during normal playback: no lag.
+      shown = target
+    } else {
+      shown += (target - shown) * Double(1 - exp(-dt / 0.07))
+      moving = true
+    }
+    if let r = ripple {
+      let next = r + dt / 0.55
+      ripple = next >= 1 ? nil : next
+      moving = moving || next < 1
+    }
+    return moving
+  }
+
+  private func animate() {
+    let now = CACurrentMediaTime()
+    let dt = animator == nil ? 1.0 / 60 : min(0.05, now - lastTick)
+    lastTick = now
+    let moving = step(CGFloat(dt))
+    if moving, animator == nil {
+      let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+        guard let self else { return }
+        self.needsDisplay = true
+      }
+      animator = timer
+      RunLoop.main.add(timer, forMode: .common)
+    } else if !moving {
+      animator?.invalidate()
+      animator = nil
+    }
+  }
 
   func fraction(atWindowPoint p: NSPoint) -> Double {
     let x = convert(p, from: nil).x
@@ -114,7 +208,7 @@ final class ISABarSlider: NSView {
 
   override func updateTrackingAreas() {
     trackingAreas.forEach(removeTrackingArea)
-    addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+    addTrackingArea(NSTrackingArea(rect: band, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways],
                                    owner: self, userInfo: nil))
   }
 
@@ -140,16 +234,25 @@ final class ISABarSlider: NSView {
     var f = fraction(atWindowPoint: event.locationInWindow)
     hoverFraction = f
     onDrag?(f)
-    while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+    // `.periodic` events keep the animation moving while the mouse is held still.
+    NSEvent.startPeriodicEvents(afterDelay: 0, withPeriod: 1.0 / 60)
+    while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged, .periodic]) {
+      if e.type == .periodic {
+        if animator != nil { needsDisplay = true; displayIfNeeded() }
+        continue
+      }
       f = fraction(atWindowPoint: e.locationInWindow)
       hoverFraction = f
       if e.type == .leftMouseUp { break }
       onDrag?(f)
     }
+    NSEvent.stopPeriodicEvents()
     isDragging = false
+    needsDisplay = true
+    pulse()
     onCommit?(f)
     // The mouse may have been released outside the bar.
-    if let w = window, !bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) {
+    if let w = window, !band.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) {
       hoverFraction = nil
       onHover?(nil)
     }
@@ -161,22 +264,34 @@ final class ISABarSlider: NSView {
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    let active = growsOnHover && (hoverFraction != nil || isDragging)
-    let h = active ? trackHeight * 1.75 : trackHeight
+    animate()
+    let h = trackHeight * (1 + 0.75 * grow)
     let track = NSRect(x: inset, y: (bounds.height - h) / 2, width: bounds.width - 2 * inset, height: h)
     let radius = h / 2
-    func bar(_ fraction: Double, _ color: NSColor) {
-      guard fraction > 0 else { return }
+    func rect(_ fraction: Double) -> NSRect {
       var r = track
       r.size.width = max(h, track.width * CGFloat(min(1, fraction)))
+      return r
+    }
+    func bar(_ fraction: Double, _ color: NSColor) {
+      guard fraction > 0 else { return }
       color.setFill()
-      NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
+      NSBezierPath(roundedRect: rect(fraction), xRadius: radius, yRadius: radius).fill()
     }
     bar(1, NSColor(white: 1, alpha: 0.28))
     bar(secondary, NSColor(white: 1, alpha: 0.30))
-    if growsOnHover, let hf = hoverFraction, !isDragging, hf > value { bar(hf, NSColor(white: 1, alpha: 0.25)) }
-    let shown = isDragging ? (hoverFraction ?? value) : value
-    bar(shown, ISAControlBar.accent)
+    if growsOnHover, let hf = hoverFraction, !isDragging, hf > shown { bar(hf, NSColor(white: 1, alpha: 0.25 * grow)) }
+    let position = min(1, max(0, shown))
+    if position > 0 {
+      // The played part warms up toward the knob.
+      let path = NSBezierPath(roundedRect: rect(position), xRadius: radius, yRadius: radius)
+      if growsOnHover, let gradient = NSGradient(starting: ISAControlBar.accent, ending: ISAControlBar.accentHot) {
+        gradient.draw(in: path, angle: 0)
+      } else {
+        ISAControlBar.accent.setFill()
+        path.fill()
+      }
+    }
 
     if !marks.isEmpty {
       NSColor(white: 0, alpha: 0.55).setFill()
@@ -184,19 +299,41 @@ final class ISABarSlider: NSView {
         NSRect(x: track.minX + track.width * CGFloat(m) - 1, y: track.minY, width: 2, height: track.height).fill()
       }
     }
-    // Knob: always for the volume slider, on hover for the seek bar.
-    if active || !growsOnHover {
-      let d = growsOnHover ? h * 2.3 : trackHeight * 3
-      let x = track.minX + track.width * CGFloat(min(1, max(0, shown)))
-      let knob = NSRect(x: min(max(x - d / 2, 0), bounds.width - d), y: (bounds.height - d) / 2, width: d, height: d)
-      NSGraphicsContext.saveGraphicsState()
-      let shadow = NSShadow()
-      shadow.shadowColor = NSColor(white: 0, alpha: 0.5)
-      shadow.shadowBlurRadius = 3
-      shadow.set()
-      (growsOnHover ? ISAControlBar.accent : NSColor.white).setFill()
-      NSBezierPath(ovalIn: knob).fill()
-      NSGraphicsContext.restoreGraphicsState()
+
+    let x = track.minX + track.width * CGFloat(position)
+    let midY = bounds.midY
+    func circle(_ diameter: CGFloat) -> NSBezierPath {
+      NSBezierPath(ovalIn: NSRect(x: x - diameter / 2, y: midY - diameter / 2, width: diameter, height: diameter))
+    }
+    // Knob: always for the volume slider, growing in on hover for the seek bar.
+    let base = growsOnHover ? trackHeight * 1.75 * 2.3 * grow : trackHeight * 3
+    let d = base * (1 + 0.3 * press)
+    // Ring spreading out after a new position is chosen.
+    if let r = ripple, growsOnHover {
+      let eased = 1 - pow(1 - r, 3)
+      let ring = circle(max(d, trackHeight * 4) * (1 + 2.2 * eased))
+      ring.lineWidth = max(1, trackHeight * 0.6 * (1 - eased))
+      ISAControlBar.accentHot.withAlphaComponent(0.75 * (1 - r)).setStroke()
+      ring.stroke()
+    }
+    guard d > 0.5 else { return }
+    // Glow while the knob is held.
+    if press > 0.01 {
+      ISAControlBar.accentHot.withAlphaComponent(0.28 * press).setFill()
+      circle(d * (1 + 0.9 * press)).fill()
+    }
+    NSGraphicsContext.saveGraphicsState()
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor(white: 0, alpha: 0.5)
+    shadow.shadowBlurRadius = 3
+    shadow.set()
+    (growsOnHover ? ISAControlBar.accentHot : NSColor.white).setFill()
+    circle(d).fill()
+    NSGraphicsContext.restoreGraphicsState()
+    if growsOnHover, press > 0.01 {
+      // A bright centre while held.
+      NSColor(white: 1, alpha: 0.9 * press).setFill()
+      circle(d * 0.36).fill()
     }
   }
 }
@@ -279,6 +416,8 @@ final class ISAControlBar: NSView {
   static var enabled: Bool = UserDefaults.standard.object(forKey: "isaModernControls") as? Bool ?? true
   /// Played part of the seek bar and its knob.
   static let accent = NSColor(srgbRed: 1.0, green: 0.42, blue: 0.21, alpha: 1)
+  /// The warmer end of the played part of the seek bar, and its knob.
+  static let accentHot = NSColor(srgbRed: 1.0, green: 0.27, blue: 0.36, alpha: 1)
 
   unowned let mainWindow: MainWindowController
   private var player: PlayerCore { mainWindow.player }
@@ -511,7 +650,9 @@ final class ISAControlBar: NSView {
     elapsedLabel.frame = NSRect(x: margin, y: labelY, width: timeWidth, height: labelHeight)
     remainingLabel.frame = NSRect(x: bounds.width - margin - timeWidth, y: labelY, width: timeWidth, height: labelHeight)
     let barX = margin + timeWidth + round(10 * s)
+    seekBar.bleed = min(barX - 2, seekY - 1, round(14 * s))
     seekBar.frame = NSRect(x: barX, y: seekY, width: max(40, bounds.width - 2 * barX), height: seekRow)
+      .insetBy(dx: -seekBar.bleed, dy: -seekBar.bleed)
     seekBar.trackHeight = max(3, round(4 * s))
 
     // Buttons. Fewer of them when the window is narrow.
@@ -572,8 +713,9 @@ final class ISAControlBar: NSView {
     }
     if args.first == "bars" { player.toggleBlackBars(); return }
     mainWindow.showUI()
-    if args.first == "hover", args.count > 1, let f = Double(args[1]) {
+    if ["hover", "press", "release"].contains(args.first ?? ""), args.count > 1, let f = Double(args[1]) {
       hoverFraction = f
+      seekBar.simulate(hover: f, pressed: args.first == "press")
       updatePreview()
     } else if args.first == "hide" {
       mainWindow.hideUI(force: true)
@@ -619,7 +761,7 @@ final class ISAControlBar: NSView {
                      hasPicture: hasPicture)
     let centre = host.convert(NSPoint(x: seekBar.xInWindow(for: f), y: 0), from: nil).x
     let x = min(max(centre - previewView.frame.width / 2, 12 * s), host.bounds.width - previewView.frame.width - 12 * s)
-    let seekTop = convert(seekBar.frame, to: host).maxY
+    let seekTop = convert(seekBar.bandFrame, to: host).maxY
     previewView.setFrameOrigin(NSPoint(x: round(x), y: round(seekTop + 4 * s)))
     previewView.isHidden = false
   }

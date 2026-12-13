@@ -504,3 +504,15 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   clip, windowed, both directions: steady picture, 0 dropped frames. NOT yet seen in full screen
   (user was watching); full screen and "Keep whole picture" need his eyes.
 
+
+### Seek bar animation (Beta, 13 Dec 2026)
+
+- `ISABarSlider` eases everything it draws (`grow`, `press`, `shown`, `ripple`) on a 60 Hz timer that
+  runs only while something moves: track thickens and knob grows in on hover, knob swells with a
+  glow and bright centre while held, the played part (orange to warm pink gradient,
+  `ISAControlBar.accentHot`) glides to a new position, and a ring spreads from the knob on release.
+  The drag loop uses periodic events so it keeps animating while the mouse is held still.
+- The slider's frame is larger than the bar by `bleed` so the glow and ring are not clipped; the
+  mouse only counts inside `band` (hitTest + tracking area). Off switch: `isaBarAnimations` = NO.
+- Test hooks: `isa-ui hover|press|release <fraction>`. Seen in window captures only; real mouse
+  feel needs the user.

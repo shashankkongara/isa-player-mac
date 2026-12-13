@@ -238,6 +238,7 @@ extension PlayerCore {
       let hold = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: holdPanscan)
       let target = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: panscan)
       if started == nil, !self.mainWindow.fsState.isFullscreen,
+         !UserDefaults.standard.bool(forKey: "isaTestFixedWindow"),
          abs(W / H - newSize.w / newSize.h) > 0.01 * (newSize.w / newSize.h),
          CACurrentMediaTime() - begun < 0.8 {
         // Windowed, the window is about to take the new picture's shape (the picture itself
@@ -265,6 +266,9 @@ extension PlayerCore {
       let e = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
       let scale = from + (target - from) * e
       self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom + log2(scale / hold), level: .verbose)
+      // A 24 fps film only redraws 24 times a second; redraw on every step of the screen instead,
+      // so the zoom moves at the screen's own rate (60 or 120 Hz).
+      self.mainWindow.videoView.videoLayer.update(force: true)
     }
     zoomState.zoomTimer = timer
     zoomState.finalPanscan = panscan

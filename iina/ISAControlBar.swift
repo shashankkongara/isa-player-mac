@@ -5,7 +5,7 @@
 //  The on-screen playback controls: one bar over the bottom of the picture.
 //
 //      0:42:10  ━━━━━━━━━━━●────────────────────────────────  -1:31:05
-//      ▶  ↺10  ↻10  🔊━━          Film title            ♪  CC  ▭  ≡  ⚙  ⛶
+//      ▶  ↺10  ↻10  🔊━━          Film title            ♪  CC  ▭  ⏲  ⚙  ⛶
 //
 //  Moving the mouse along the seek bar shows a large picture of that moment (ISAPreviews); a
 //  click jumps there. Every size is worked out from the window's width, so the bar is compact in
@@ -19,15 +19,28 @@ import Cocoa
 // MARK: - Button
 
 final class ISABarButton: NSControl {
-  var symbols: [String] = [] { didSet { needsDisplay = true } }
+  var symbols: [String] = [] {
+    didSet { if symbols != oldValue { crossFade(); needsDisplay = true } }
+  }
+  /// Shown instead of the icon when set (e.g. "1.5×" on the speed button).
+  var text: String? { didSet { if text != oldValue { crossFade(); needsDisplay = true } } }
   /// Icon height in points (set by the bar for the current scale).
   var iconSize: CGFloat = 20 { didSet { needsDisplay = true } }
-  var isOn = false { didSet { needsDisplay = true } }
-  private var hovering = false { didSet { needsDisplay = true } }
-  private var pressed = false { didSet { needsDisplay = true } }
+  /// Highlighted (feature on, or its panel open).
+  var isOn = false { didSet { if isOn != oldValue { animate() } } }
+  private var hovering = false { didSet { animate() } }
+  private var pressed = false { didSet { animate() } }
+
+  // Eased 0...1 values, so hover, press and "on" fade instead of snapping.
+  private var hoverAmount: CGFloat = 0
+  private var pressAmount: CGFloat = 0
+  private var onAmount: CGFloat = 0
+  private var timer: Timer?
+  private var lastTick: CFTimeInterval = 0
 
   init(symbols: [String], tag: Int = 0, toolTip: String) {
     super.init(frame: .zero)
+    wantsLayer = true
     self.symbols = symbols
     self.tag = tag
     self.toolTip = toolTip
@@ -36,6 +49,42 @@ final class ISABarButton: NSControl {
   }
 
   required init?(coder: NSCoder) { fatalError() }
+
+  private func crossFade() {
+    guard window != nil, let layer else { return }
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = 0.16
+    layer.add(fade, forKey: "isa.symbol")
+  }
+
+  private func animate() {
+    guard timer == nil else { return }
+    lastTick = CACurrentMediaTime()
+    let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+      guard let self else { timer.invalidate(); return }
+      if !self.step() { timer.invalidate(); self.timer = nil }
+      self.needsDisplay = true
+    }
+    timer = t
+    RunLoop.main.add(t, forMode: .common)
+  }
+
+  /// One animation step; false when everything has arrived.
+  private func step() -> Bool {
+    let now = CACurrentMediaTime()
+    let dt = CGFloat(min(0.05, now - lastTick))
+    lastTick = now
+    var moving = false
+    func ease(_ v: inout CGFloat, _ target: CGFloat, _ time: CGFloat) {
+      v += (target - v) * (1 - exp(-dt / time))
+      if abs(target - v) < 0.005 { v = target } else { moving = true }
+    }
+    ease(&hoverAmount, hovering ? 1 : 0, hovering ? 0.05 : 0.12)
+    ease(&pressAmount, pressed ? 1 : 0, pressed ? 0.03 : 0.09)
+    ease(&onAmount, isOn ? 1 : 0, 0.08)
+    return moving
+  }
 
   override func updateTrackingAreas() {
     trackingAreas.forEach(removeTrackingArea)
@@ -62,12 +111,28 @@ final class ISABarButton: NSControl {
   }
 
   override func draw(_ dirtyRect: NSRect) {
-    let size = iconSize * (hovering && !pressed ? 1.16 : 1)
-    let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+    // Soft round backdrop on hover / when on.
+    let backdrop = max(hoverAmount * 0.14, onAmount * 0.2)
+    if backdrop > 0.005 {
+      let d = min(bounds.width, bounds.height) * (0.86 + 0.06 * hoverAmount - 0.06 * pressAmount)
+      NSColor(white: 1, alpha: backdrop).setFill()
+      NSBezierPath(ovalIn: NSRect(x: (bounds.width - d) / 2, y: (bounds.height - d) / 2, width: d, height: d)).fill()
+    }
+    let grow = 1 + 0.1 * hoverAmount - 0.14 * pressAmount
+    let alpha = 0.86 + 0.14 * max(hoverAmount, onAmount) - 0.3 * pressAmount
+
+    if let text {
+      let font = NSFont.monospacedDigitSystemFont(ofSize: round(iconSize * 0.72 * grow), weight: .bold)
+      let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor(white: 1, alpha: alpha)]
+      let size = (text as NSString).size(withAttributes: attributes)
+      (text as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2),
+                              withAttributes: attributes)
+      return
+    }
+    let config = NSImage.SymbolConfiguration(pointSize: iconSize * grow, weight: .semibold)
     guard let image = NSImage.sf(symbols, withConfiguration: config) else { return }
     let s = image.size
     let rect = NSRect(x: (bounds.width - s.width) / 2, y: (bounds.height - s.height) / 2, width: s.width, height: s.height)
-    let alpha: CGFloat = pressed ? 0.6 : (hovering || isOn ? 1 : 0.88)
     // Tint the template symbol white.
     let tinted = NSImage(size: s, flipped: false) { r in
       image.draw(in: r)
@@ -127,14 +192,20 @@ final class ISABarSlider: NSView {
   static var animationsOn: Bool { UserDefaults.standard.object(forKey: "isaBarAnimations") as? Bool ?? true }
 
   private var growTarget: CGFloat { growsOnHover && (hoverFraction != nil || isDragging) ? 1 : 0 }
-  private var shownTarget: Double { isDragging ? (hoverFraction ?? value) : value }
+  /// Pointer held down and actually moved: the knob follows it directly. A plain click instead
+  /// glides the knob from where it was to the clicked spot.
+  private var dragMoved = false
+  private var dragStartX: CGFloat = 0
+  private var shownTarget: Double { isDragging && dragMoved ? (hoverFraction ?? value) : value }
+  private var glide: (from: Double, to: Double, start: CFTimeInterval, duration: CFTimeInterval)?
 
   /// For tests without a mouse (`isa-ui hover` / `press` / `release`).
   func simulate(hover: Double?, pressed: Bool) {
     let wasPressed = isDragging
     hoverFraction = hover
     isDragging = pressed && hover != nil
-    if wasPressed, !isDragging, let hover { value = hover; pulse() }
+    if wasPressed, !isDragging, let hover { pulse(); onCommit?(hover) }
+    dragMoved = false
   }
 
   /// Start the ring that spreads from the knob (a new position was chosen).
@@ -164,12 +235,25 @@ final class ISABarSlider: NSView {
     ease(&grow, to: growTarget, time: growTarget > grow ? 0.045 : 0.09)
     ease(&press, to: isDragging ? 1 : 0, time: 0.06)
     let target = shownTarget
-    if isDragging || abs(target - shown) < 0.0015 {
-      // Under the pointer, and during normal playback: no lag.
+    let now = CACurrentMediaTime()
+    if isDragging && dragMoved {
+      // Under the pointer: no lag.
       shown = target
-    } else {
-      shown += (target - shown) * Double(1 - exp(-dt / 0.07))
-      moving = true
+      glide = nil
+    } else if abs(target - (glide?.to ?? shown)) > 0.002 {
+      // A jump (click, arrow keys, chapter): glide there. Longer jumps take a little longer.
+      let distance = abs(target - shown) * Double(max(1, bounds.width - 2 * inset))
+      glide = (shown, target, now, min(0.55, 0.28 + distance / 4000))
+    } else if glide == nil {
+      // Normal playback: tiny steps, follow directly.
+      shown = target
+    }
+    if let g = glide {
+      let t = min(1, (now - g.start) / g.duration)
+      // Ease out with a soft start: quick off the mark, settling gently on the spot.
+      let e = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+      shown = g.from + (g.to - g.from) * e
+      if t >= 1 { shown = g.to; glide = nil } else { moving = true }
     }
     if let r = ripple {
       let next = r + dt / 0.55
@@ -231,6 +315,8 @@ final class ISABarSlider: NSView {
 
   override func mouseDown(with event: NSEvent) {
     isDragging = true
+    dragMoved = false
+    dragStartX = event.locationInWindow.x
     var f = fraction(atWindowPoint: event.locationInWindow)
     hoverFraction = f
     onDrag?(f)
@@ -244,6 +330,7 @@ final class ISABarSlider: NSView {
       f = fraction(atWindowPoint: e.locationInWindow)
       hoverFraction = f
       if e.type == .leftMouseUp { break }
+      if abs(e.locationInWindow.x - dragStartX) > 4 { dragMoved = true }
       onDrag?(f)
     }
     NSEvent.stopPeriodicEvents()
@@ -251,6 +338,7 @@ final class ISABarSlider: NSView {
     needsDisplay = true
     pulse()
     onCommit?(f)
+    dragMoved = false
     // The mouse may have been released outside the bar.
     if let w = window, !band.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) {
       hoverFraction = nil
@@ -265,6 +353,7 @@ final class ISABarSlider: NSView {
 
   override func draw(_ dirtyRect: NSRect) {
     animate()
+    if growsOnHover, ViewLayer.isaProbePath != nil { ViewLayer.isaProbeNote(String(format: "S %.4f", shown)) }
     let h = trackHeight * (1 + 0.75 * grow)
     let track = NSRect(x: inset, y: (bounds.height - h) / 2, width: bounds.width - 2 * inset, height: h)
     let radius = h / 2
@@ -441,8 +530,6 @@ final class ISAControlBar: NSView {
   private let barsButton = ISABarButton(symbols: ["rectangle.expand.vertical", "arrow.up.and.down.square"],
                                         tag: Preference.ToolBarButton.blackBars.rawValue, toolTip: "Remove black bars (B)")
   private let speedButton = ISABarButton(symbols: ["gauge.with.dots.needle.67percent", "speedometer"], toolTip: "Playback speed")
-  private let playlistButton = ISABarButton(symbols: ["list.bullet"],
-                                            tag: Preference.ToolBarButton.playlist.rawValue, toolTip: "Playlist")
   private let settingsButton = ISABarButton(symbols: ["slider.horizontal.3"],
                                             tag: Preference.ToolBarButton.settings.rawValue, toolTip: "Video, audio and subtitle settings")
   private let fullScreenButton = ISABarButton(symbols: ["arrow.up.left.and.arrow.down.right"],
@@ -450,6 +537,7 @@ final class ISAControlBar: NSView {
 
   private(set) var scale: CGFloat = 1
   private var hoverFraction: Double?
+  private var pendingSeek: (fraction: Double, at: CFTimeInterval)?
   private var showRemaining = UserDefaults.standard.object(forKey: "isaShowRemainingTime") as? Bool ?? true
 
   /// Height for a window `width` points wide.
@@ -486,6 +574,7 @@ final class ISAControlBar: NSView {
     seekBar.onCommit = { [unowned self] f in
       guard player.info.state.active, let duration = player.info.videoDuration?.second, duration > 0 else { return }
       seekBar.value = f
+      pendingSeek = (f, CACurrentMediaTime())
       // Key frame seek: instant, also on a network drive. (Arrow keys still step exactly.)
       player.mpv.command(.seek, args: [String(format: "%.3f", duration * f), "absolute"], checkError: false)
       updatePreview()
@@ -497,7 +586,7 @@ final class ISAControlBar: NSView {
     addSubview(volumeSlider)
 
     for b in [playButton, backButton, forwardButton, muteButton, audioButton, subButton, barsButton,
-              speedButton, playlistButton, settingsButton, fullScreenButton] {
+              speedButton, settingsButton, fullScreenButton] {
       b.target = self
       addSubview(b)
     }
@@ -505,8 +594,10 @@ final class ISAControlBar: NSView {
     backButton.action = #selector(back10)
     forwardButton.action = #selector(forward10)
     muteButton.action = #selector(mute)
-    speedButton.action = #selector(showSpeedMenu)
-    for b in [audioButton, subButton, barsButton, playlistButton, settingsButton, fullScreenButton] {
+    speedButton.action = #selector(showSpeedPanel)
+    audioButton.action = #selector(showAudioPanel)
+    subButton.action = #selector(showSubtitlePanel)
+    for b in [barsButton, settingsButton, fullScreenButton] {
       b.action = #selector(toolbar(_:))
     }
 
@@ -555,22 +646,110 @@ final class ISAControlBar: NSView {
     updateTimes()
   }
 
-  @objc private func showSpeedMenu() {
-    let menu = NSMenu()
-    let current = player.mpv.getDouble(MPVOption.PlaybackControl.speed)
-    for speed in [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0] {
-      let item = NSMenuItem(title: speed == 1 ? "Normal" : "\(speed)×".replacingOccurrences(of: ".0×", with: "×"),
-                            action: #selector(setSpeed(_:)), keyEquivalent: "")
-      item.target = self
-      item.representedObject = speed
-      item.state = abs(current - speed) < 0.01 ? .on : .off
-      menu.addItem(item)
+  // MARK: Panels (audio, subtitles, speed)
+
+  private(set) var panel: ISAMenuPanel?
+  var isPanelOpen: Bool { panel.map { !$0.isClosing } ?? false }
+
+  func closePanel(animated: Bool = true) { panel?.close(animated: animated) }
+
+  private func open(_ title: String, _ sections: [ISAMenuPanel.Section], from button: ISABarButton) {
+    let wasSame = panel?.anchor === button && isPanelOpen
+    closePanel(animated: !wasSame)
+    guard !wasSame, let host = superview else { return }
+    let p = ISAMenuPanel(title: title, sections: sections, scale: scale)
+    p.onClose = { [weak self, weak p] in
+      guard let self, self.panel === p else { return }
+      self.panel = nil
+      button.isOn = false
+      self.refresh()
     }
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: speedButton.bounds.height + 6), in: speedButton)
+    panel = p
+    button.isOn = true
+    hidePreview()
+    p.show(in: host, above: button, floor: convert(bounds, to: host).minY + seekBar.frame.maxY - seekBar.bleed)
   }
 
-  @objc private func setSpeed(_ sender: NSMenuItem) {
-    if let speed = sender.representedObject as? Double { player.setSpeed(speed) }
+  /// A track's name for the panels: its language (or title), and the details under it.
+  private func describe(_ track: MPVTrack) -> (String, String?) {
+    var main = track.readableLanguage.flatMap { track.lang == "und" ? nil : $0 } ?? ""
+    var details: [String] = []
+    if let title = track.title, !title.isEmpty {
+      if main.isEmpty { main = title } else if title.lowercased() != main.lowercased() { details.append(title) }
+    }
+    if main.isEmpty { main = "Track \(track.id)" }
+    if let codec = track.codec {
+      let names = ["subrip": "SRT", "hdmv_pgs_subtitle": "PGS", "dvd_subtitle": "DVD", "webvtt": "WebVTT",
+                   "mov_text": "Text", "eac3": "Dolby Digital Plus", "ac3": "Dolby Digital", "truehd": "Dolby TrueHD",
+                   "dts": "DTS", "aac": "AAC", "opus": "Opus", "flac": "FLAC", "mp3": "MP3", "pcm_s16le": "PCM",
+                   "pcm_s24le": "PCM"]
+      details.append(names[codec.lowercased()] ?? codec.uppercased())
+    }
+    if track.type == .audio, let ch = track.demuxChannelCount {
+      details.append([1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1"][ch] ?? "\(ch) ch")
+    }
+    if track.isForced { details.append("Forced") }
+    if track.isExternal { details.append("File") }
+    return (main, details.isEmpty ? nil : details.joined(separator: " · "))
+  }
+
+  @objc private func showAudioPanel() {
+    let tracks = player.info.audioTracks
+    let items: [ISAMenuPanel.Item] = tracks.map { track in
+      let (title, detail) = describe(track)
+      return .init(title: title, detail: detail, checked: track.id == player.info.aid) { [weak self] in
+        self?.player.setTrack(track.id, forType: .audio)
+      }
+    }
+    let empty = [ISAMenuPanel.Item(title: "No audio tracks", action: {})]
+    open("Audio", [.init(items: items.isEmpty ? empty : items)], from: audioButton)
+  }
+
+  @objc private func showSubtitlePanel() {
+    let info = player.info
+    var tracks: [ISAMenuPanel.Item] = [.init(title: "Off", checked: info.sid == 0) { [weak self] in
+      self?.player.setTrack(0, forType: .sub)
+    }]
+    for track in info.subTracks {
+      let (title, detail) = describe(track)
+      tracks.append(.init(title: title, detail: detail, checked: track.id == info.sid) { [weak self] in
+        self?.player.setTrack(track.id, forType: .sub)
+      })
+    }
+    // Subtitle files in the film's folder that aren't loaded yet.
+    let loaded = Set(info.subTracks.compactMap { $0.externalFilename })
+    let files = info.currentSubsInfo.filter { !loaded.contains($0.path) }
+      .sorted { $0.filename.localizedStandardCompare($1.filename) == .orderedAscending }
+      .map { file in ISAMenuPanel.Item(title: "\(file.filename).\(file.ext)", symbol: "doc.text") { [weak self] in
+        self?.player.loadExternalSubFile(file.url)
+      } }
+    let w = mainWindow
+    let generating = player.isaAutoSubtitles.isRunning
+    let more: [ISAMenuPanel.Item] = [
+      .init(title: "English from SubtitleCat", symbol: "globe") { [weak self] in self?.player.isaSubtitleCat.search() },
+      .init(title: generating ? "Stop generating subtitles" : "Generate English subtitles",
+            detail: generating ? nil : "Made on this Mac from the audio", symbol: generating ? "stop.circle" : "waveform") { [weak self] in
+        self?.player.isaAutoSubtitles.toggle()
+      },
+      .init(title: "Search online…", symbol: "magnifyingglass") { w.isaSearchSubtitlesOnline(NSMenuItem()) },
+      .init(title: "Load a subtitle file…", symbol: "folder") { w.menuActionHandler.menuLoadExternalSub(NSMenuItem()) },
+      .init(title: "Subtitle style…", symbol: "textformat.size") { w.isaShowSubtitleStyle(NSMenuItem()) },
+    ]
+    open("Subtitles", [.init(items: tracks), .init(title: "In this folder", items: files), .init(title: "More", items: more)],
+         from: subButton)
+  }
+
+  @objc private func showSpeedPanel() {
+    let current = player.mpv.getDouble(MPVOption.PlaybackControl.speed)
+    let items: [ISAMenuPanel.Item] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map { speed in
+      .init(title: speed == 1 ? "Normal" : ISAControlBar.speedText(speed),
+            checked: abs(current - speed) < 0.01) { [weak self] in self?.player.setSpeed(speed) }
+    }
+    open("Playback speed", [.init(items: items)], from: speedButton)
+  }
+
+  static func speedText(_ speed: Double) -> String {
+    (String(format: "%.2f", speed).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)) + "×"
   }
 
   // MARK: State
@@ -580,7 +759,13 @@ final class ISAControlBar: NSView {
     let info = player.info
     let duration = info.videoDuration?.second ?? 0
     let position = info.videoPosition?.second ?? 0
-    if !seekBar.isDragging {
+    if let pending = pendingSeek, duration > 0,
+       abs(position / duration - pending.fraction) * duration < 8 || CACurrentMediaTime() - pending.at > 4 {
+      pendingSeek = nil
+    }
+    if !seekBar.isDragging, pendingSeek == nil {
+      // Until the player reaches a spot that was just clicked, the knob stays there instead of
+      // jumping back to the old position for a moment.
       seekBar.value = duration > 0 ? min(1, max(0, position / duration)) : 0
     }
     seekBar.secondary = duration > 0 && info.cacheTime > 0 ? min(1, Double(info.cacheTime) / duration) : 0
@@ -597,6 +782,8 @@ final class ISAControlBar: NSView {
     barsButton.symbols = info.isaBlackBars.enabled ? ["rectangle.inset.filled", "arrow.up.and.down.square.fill"]
                                                    : ["rectangle.expand.vertical", "arrow.up.and.down.square"]
     subButton.symbols = [info.sid != 0 ? "captions.bubble.fill" : "captions.bubble"]
+    let speed = info.playSpeed
+    speedButton.text = abs(speed - 1) < 0.001 ? nil : ISAControlBar.speedText(speed)
     fullScreenButton.symbols = mainWindow.fsState.isFullscreen ? ["arrow.down.right.and.arrow.up.left"]
                                                                : ["arrow.up.left.and.arrow.down.right"]
     if seekBar.marks.count != info.chapters.count { chaptersChanged() }
@@ -659,7 +846,6 @@ final class ISAControlBar: NSView {
     let narrow = bounds.width < 620, tiny = bounds.width < 470
     speedButton.isHidden = narrow
     settingsButton.isHidden = narrow
-    playlistButton.isHidden = tiny
     backButton.isHidden = tiny
     volumeSlider.isHidden = narrow
 
@@ -680,7 +866,7 @@ final class ISAControlBar: NSView {
     let leftEnd = x
 
     var rx = bounds.width - margin + round(8 * s)
-    for b in [fullScreenButton, settingsButton, playlistButton, speedButton, barsButton, subButton, audioButton] where !b.isHidden {
+    for b in [fullScreenButton, settingsButton, speedButton, barsButton, subButton, audioButton] where !b.isHidden {
       b.iconSize = 20 * s
       rx -= box
       b.frame = NSRect(x: rx, y: bottomPad, width: box, height: box)
@@ -712,6 +898,26 @@ final class ISAControlBar: NSView {
       return
     }
     if args.first == "bars" { player.toggleBlackBars(); return }
+    if args.first == "probe", args.count > 1 {
+      if args[1] == "off" { ViewLayer.isaProbeFlush(); ViewLayer.isaProbePath = nil } else { ViewLayer.isaProbePath = args[1] }
+      return
+    }
+    if args.first == "occlusion", args.count > 1 {
+      let visible = mainWindow.window?.occlusionState.contains(.visible) ?? false
+      try? "visible=\(visible) async=\(mainWindow.videoView.videoLayer.isAsynchronous)".write(toFile: args[1], atomically: true, encoding: .utf8)
+      return
+    }
+    if args.first == "panel", args.count > 1 {
+      mainWindow.showUI()
+      switch args[1] {
+      case "audio": showAudioPanel()
+      case "subs": showSubtitlePanel()
+      case "speed": showSpeedPanel()
+      default: closePanel()
+      }
+      return
+    }
+    if args.first == "fullscreen" { mainWindow.toggleWindowFullScreen(); return }
     mainWindow.showUI()
     if ["hover", "press", "release"].contains(args.first ?? ""), args.count > 1, let f = Double(args[1]) {
       hoverFraction = f
@@ -814,5 +1020,6 @@ extension MainWindowController {
     let h = isaControlBarHeight
     if isaControlBarHeightConstraint?.constant != h { isaControlBarHeightConstraint?.constant = h }
     bar.needsLayout = true
+    bar.closePanel(animated: false)
   }
 }

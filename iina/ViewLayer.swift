@@ -218,6 +218,7 @@ class ViewLayer: CAOpenGLLayer {
         }
       }
       glFlush()
+      if ViewLayer.isaProbePath != nil { isaProbe(width: Int(dims[2]), height: Int(dims[3])) }
 
       let handler = snapshotLock.withLock { () -> ((NSImage?) -> Void)? in
         let handler = pendingSnapshotHandler
@@ -229,6 +230,52 @@ class ViewLayer: CAOpenGLLayer {
         handler(image)
       }
     }
+  }
+
+  // MARK: - ISA Player frame probe (testing)
+
+  /// Set (`script-message isa-ui probe <file>` / `probe off`) to log, for every frame drawn, where
+  /// the picture's edges are on screen. Used to check that zoom animations move evenly and never
+  /// show a wrong-sized or black frame.
+  static var isaProbePath: String?
+  private static var isaProbeLines: [String] = []
+
+  static func isaProbeFlush() {
+    guard let path = isaProbePath else { return }
+    try? isaProbeLines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+    try? isaProbeNotes.joined(separator: "\n").write(toFile: path + ".notes", atomically: true, encoding: .utf8)
+    isaProbeLines = []
+    isaProbeNotes = []
+  }
+
+  static func isaProbeNote(_ text: String) {
+    isaProbeLock.withLock { isaProbeNotes.append(String(format: "%.4f ", CACurrentMediaTime()) + text) }
+  }
+  private static let isaProbeLock = Lock()
+  static var isaProbeNotes: [String] = []
+
+  private func isaProbe(width: Int, height: Int) {
+    guard width > 8, height > 8 else { return }
+    glBindFramebuffer(GLenum(GL_READ_FRAMEBUFFER), GLuint(fbo))
+    func edges(x: Int, y: Int, w: Int, h: Int) -> (Int, Int) {
+      var pixels = [UInt8](repeating: 0, count: w * h * 4)
+      glReadPixels(GLint(x), GLint(y), GLsizei(w), GLsizei(h), GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), &pixels)
+      let count = w * h
+      var first = -1, last = -1
+      for i in 0..<count where Int(pixels[i * 4]) + Int(pixels[i * 4 + 1]) + Int(pixels[i * 4 + 2]) > 24 {
+        if first < 0 { first = i }
+        last = i
+      }
+      return (first, last)
+    }
+    // Two columns and one row, so a dark patch in the scene can't hide an edge.
+    let c1 = edges(x: width / 2, y: 0, w: 1, h: height)
+    let c2 = edges(x: width / 3, y: 0, w: 1, h: height)
+    let r = edges(x: 0, y: height / 2, w: width, h: 1)
+    let lo = [c1.0, c2.0].filter { $0 >= 0 }.min() ?? -1
+    let hi = max(c1.1, c2.1)
+    ViewLayer.isaProbeLines.append(String(format: "%.4f %d %d %d %d %d %d", CACurrentMediaTime(), width, height,
+                                          lo, hi, r.0, r.1))
   }
 
   // MARK: - Snapshot

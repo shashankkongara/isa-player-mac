@@ -2120,6 +2120,9 @@ class MainWindowController: PlayerWindowController {
     }
     // Don't hide UI when auto hide control bar is disabled
     guard force || Preference.bool(for: .enableControlBarAutoHide) else { return }
+    // ISA Player: keep the controls up while an audio / subtitle / speed panel is open.
+    if !force, isaControlBar?.isPanelOpen == true { return }
+    isaControlBar?.closePanel(animated: false)
 
     animationState = .willHide
     isaControlBar?.hidePreview()
@@ -2502,6 +2505,8 @@ class MainWindowController: PlayerWindowController {
   /** Set window size when info available, or video size changed. */
   func handleVideoSizeChange(keepWindowSize: Bool) {
     guard loaded, let window else { return }
+    // ISA Player test hook: keep the window's shape fixed, like full screen, without going full screen.
+    if UserDefaults.standard.bool(forKey: "isaTestFixedWindow"), !player.info.justStartedFile { return }
 
     // When starting to play the file try and find the screen the window was previously on.
     let screen = player.info.justStartedFile ? determineScreenToUse(window) : window.selectDefaultScreen()

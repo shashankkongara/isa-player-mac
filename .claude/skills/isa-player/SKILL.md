@@ -516,3 +516,23 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   mouse only counts inside `band` (hitTest + tracking area). Off switch: `isaBarAnimations` = NO.
 - Test hooks: `isa-ui hover|press|release <fraction>`. Seen in window captures only; real mouse
   feel needs the user.
+
+### Bar polish round 2 (Beta, 13 Dec 2026)
+
+- Black bar zoom: in full screen, turning bars on used to freeze 0.8 s (it waited for a window
+  reshape that never comes in full screen) and then jump; now it only waits when windowed. During
+  the zoom the video layer is redrawn on each timer step (`videoLayer.update(force: true)`).
+  Measured with `isa-build/tools/zoomprobe.py` (reads the picture's edges from every drawn frame
+  via `isa-ui probe <file>`): 0 black or wrong-size frames, ~30 drawn frames/s in a background test
+  window (it follows the film's 24 fps there; may be higher on screen, not verified).
+  `isaTestFixedWindow` = YES keeps the window shape fixed (stands in for full screen in tests).
+- Seek bar: a click glides the knob from the old spot to the new one (0.28-0.55 s, ease in/out,
+  60 fps); dragging still follows the pointer directly. The control bar holds the clicked spot
+  (`pendingSeek`) until the player gets there, so the knob never snaps back first.
+- Playlist button removed from the bar. Audio, subtitles and speed open `ISAMenuPanel`
+  (ISAMenuPanel.swift): dark translucent panel in the bar's style, scales with the bar, springs
+  out of the button, closes on pick / outside click / Esc / window resize; controls stay up while
+  open (`hideUI` guard). Subtitles panel also lists unloaded subtitle files in the folder and the
+  actions (SubtitleCat, generate English, search online, load file, style).
+- Buttons ease hover / press / "on" with a round backdrop; icons cross-fade; speed button shows
+  "1.5×" when not normal. Test hooks: `isa-ui panel audio|subs|speed|close`.

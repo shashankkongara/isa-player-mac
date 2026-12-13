@@ -55,6 +55,10 @@ final class ISAPreviews {
     let step: Double
     let remote: Bool
     let renderer: ISAPreviewRenderer
+    /// A second engine only for the spot under the mouse, so pointing never waits behind a
+    /// background picture (on a network drive one picture can take a second).
+    let hoverRenderer: ISAPreviewRenderer
+    var hoverBusy = false
     var available = IndexSet()
     var urgent: Int?
     var background: [Int] = []
@@ -74,6 +78,7 @@ final class ISAPreviews {
     init(path: String, folder: URL, duration: Double, step: Double, remote: Bool) {
       self.path = path; self.folder = folder; self.duration = duration; self.step = step; self.remote = remote
       renderer = ISAPreviewRenderer(path: path, width: ISAPreviews.pictureWidth)
+      hoverRenderer = ISAPreviewRenderer(path: path, width: ISAPreviews.pictureWidth)
       decoded.countLimit = 40
     }
 
@@ -141,8 +146,7 @@ final class ISAPreviews {
     guard let s = session else { return }
     session = nil
     s.closed = true
-    let renderer = s.renderer
-    renderer.queue.async { renderer.shutdown() }
+    for renderer in [s.renderer, s.hoverRenderer] { renderer.queue.async { renderer.shutdown() } }
   }
 
   /// Playback jumped: give it the connection for a few seconds.
@@ -176,6 +180,16 @@ final class ISAPreviews {
     return Preview(image: image, time: Double(nearest) * s.step, exact: false)
   }
 
+  /// Where a click at `seconds` should land: the moment its preview picture shows, when that
+  /// picture is ready. The bytes there were just read for the picture, so on a network drive the
+  /// jump starts from data already on the Mac, and the film resumes on exactly the frame shown.
+  func landingTime(for seconds: Double) -> Double? {
+    guard let s = session else { return nil }
+    let slot = min(s.maxSlot, max(0, Int((seconds / s.step).rounded(.down))))
+    guard s.available.contains(slot) else { return nil }
+    return Double(slot) * s.step
+  }
+
   /// Picture shape (width / height) once known, for laying out the preview before a picture exists.
   var savedCount: Int { session?.available.count ?? 0 }
 
@@ -193,44 +207,47 @@ final class ISAPreviews {
   // MARK: - Fetching
 
   private func pump() {
-    guard let s = session, !s.busy, !s.closed else { return }
+    guard let s = session, !s.closed else { return }
+
+    // The spot under the mouse: its own engine, right away.
+    if let urgent = s.urgent, !s.hoverBusy {
+      s.urgent = nil
+      if !s.available.contains(urgent), !s.failedSlots.contains(urgent) {
+        s.hoverBusy = true
+        fetch(urgent, in: s, renderer: s.hoverRenderer, isBackground: false)
+      }
+    }
+
+    guard !s.busy else { return }
     retry?.invalidate(); retry = nil
     idle?.invalidate(); idle = nil
 
-    var slot: Int?
-    var isBackground = false
-    if let urgent = s.urgent {
-      s.urgent = nil
-      if !s.available.contains(urgent), !s.failedSlots.contains(urgent) { slot = urgent }
+    while s.backgroundCursor < s.background.count,
+          s.available.contains(s.background[s.backgroundCursor]) || s.failedSlots.contains(s.background[s.backgroundCursor]) {
+      s.backgroundCursor += 1
     }
-    if slot == nil {
-      while s.backgroundCursor < s.background.count,
-            s.available.contains(s.background[s.backgroundCursor]) || s.failedSlots.contains(s.background[s.backgroundCursor]) {
-        s.backgroundCursor += 1
+    // Several failures in a row (file cut short, drive gone) stop the background pass; a spot
+    // the user points at is still tried.
+    guard s.backgroundCursor < s.background.count, s.failures < 6 else {
+      // Nothing left to fetch: after two quiet minutes free the engines (memory, decoder
+      // sessions). They start again by themselves for the next spot pointed at.
+      guard !s.hoverBusy else { return }
+      let renderers = [s.renderer, s.hoverRenderer]
+      idle = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in
+        for renderer in renderers { renderer.queue.async { renderer.shutdown() } }
       }
-      // Several failures in a row (file cut short, drive gone) stop the background pass; a spot
-      // the user points at is still tried.
-      guard s.backgroundCursor < s.background.count, s.failures < 6 else {
-        // Nothing left to fetch: after two quiet minutes free the second engine (memory, a
-        // decoder session). It starts again by itself for the next spot pointed at.
-        let renderer = s.renderer
-        idle = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in
-          renderer.queue.async { renderer.shutdown() }
-        }
-        return
-      }
-      guard backgroundAllowed(s) else {
-        retry = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.pump() }
-        return
-      }
-      slot = s.background[s.backgroundCursor]
-      isBackground = true
+      return
     }
-    guard let slot else { return }
-
+    guard backgroundAllowed(s) else {
+      retry = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.pump() }
+      return
+    }
     s.busy = true
+    fetch(s.background[s.backgroundCursor], in: s, renderer: s.renderer, isBackground: true)
+  }
+
+  private func fetch(_ slot: Int, in s: Session, renderer: ISAPreviewRenderer, isBackground: Bool) {
     let time = Double(slot) * s.step
-    let renderer = s.renderer
     let file = s.file(slot)
     renderer.queue.async { [weak self] in
       guard !s.closed else { return }
@@ -245,7 +262,7 @@ final class ISAPreviews {
       if let frame { saved = ISAPreviews.writeJPEG(frame.image, to: file) }
       DispatchQueue.main.async {
         guard let self, self.session === s else { return }
-        s.busy = false
+        if isBackground { s.busy = false } else { s.hoverBusy = false }
         if let frame, saved {
           s.failures = 0
           s.fetched += 1
@@ -253,15 +270,16 @@ final class ISAPreviews {
           s.decoded.setObject(frame.image, forKey: NSNumber(value: slot))
           self.onUpdate?()
         } else {
-          s.failures += 1
+          if isBackground { s.failures += 1 }
           s.failedSlots.insert(slot)
           isaPreviewLog("slot \(slot) failed (\(s.failures))")
         }
-        if s.urgent != nil || !isBackground {
+        if !isBackground || s.urgent != nil {
           self.pump()
         } else {
-          // Leave gaps between background reads: longer on a network drive.
-          let gap = s.remote ? 1.5 : 0.02
+          // Leave gaps between background reads on a network drive, shorter once playback has
+          // a long buffer in hand.
+          let gap = !s.remote ? 0.02 : (self.player.mpv.getDouble("demuxer-cache-duration") > 90 ? 0.3 : 1.5)
           self.retry = Timer.scheduledTimer(withTimeInterval: gap, repeats: false) { [weak self] _ in self?.pump() }
         }
       }

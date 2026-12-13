@@ -3,9 +3,6 @@
 #   zsh isa-build/build.sh                    build.noindex/Build/Products/Release/ISA Player.app
 #   zsh isa-build/build.sh --install          also copy it to /Applications. An open ISA Player keeps
 #                                             running the old version; the new one starts next launch.
-#   zsh isa-build/build.sh --beta [--install] a separate "ISA Player Beta" app (own bundle id, settings,
-#                                             caches and build folder) for trying features. It never
-#                                             touches ISA Player.
 # Output goes to build.noindex/ so Spotlight doesn't list build copies next to installed apps.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,7 +12,6 @@ NAME="ISA Player"; BUNDLE_ID=com.isaplayer.app; DERIVED=build.noindex; INSTALL=0
 for arg in "$@"; do
   case $arg in
     --install) INSTALL=1 ;;
-    --beta) NAME="ISA Player Beta"; BUNDLE_ID=com.isaplayer.beta; DERIVED=build-beta.noindex ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done

@@ -1,7 +1,7 @@
 import json, socket, sys, time
-# Trace the black bar zoom: toggles bars in a running Beta (betatest.sh) and prints, every ~15 ms,
+# Trace the black bar zoom: toggles bars in a running test copy (uitest.sh) and prints, every ~15 ms,
 # the picture's size on screen. Usage: python3 zoomtrace.py [seconds]
-s = socket.socket(socket.AF_UNIX); s.connect("/tmp/isab.sock"); f = s.makefile("rwb")
+s = socket.socket(socket.AF_UNIX); s.connect("/tmp/isat.sock"); f = s.makefile("rwb")
 def cmd(*a):
     f.write((json.dumps({"command": list(a)}) + "\n").encode()); f.flush()
     while True:

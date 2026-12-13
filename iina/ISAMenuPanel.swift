@@ -21,7 +21,11 @@ final class ISAMenuPanel: NSView {
     var symbol: String? = nil
     /// Keep the panel open after this item is picked.
     var staysOpen = false
-    var action: () -> Void
+    /// Shown on the right (e.g. "100%" or "+0.2 s").
+    var value: String? = nil
+    /// − and + buttons on the right instead of a click on the row. Both keep the panel open.
+    var stepper: (minus: () -> Void, plus: () -> Void)? = nil
+    var action: () -> Void = {}
   }
 
   struct Section {
@@ -40,6 +44,9 @@ final class ISAMenuPanel: NSView {
   private let scale: CGFloat
   private var monitor: Any?
   private(set) var isClosing = false
+
+  /// Rebuilds the sections after a choice that keeps the panel open (to show the new state).
+  var rebuild: (() -> [Section])?
 
   init(title: String, sections: [Section], scale: CGFloat) {
     self.scale = scale
@@ -110,7 +117,9 @@ final class ISAMenuPanel: NSView {
         y += round(24 * scale)
       }
       for item in section.items {
-        let row = ISAMenuRow(item: item, scale: scale) { [weak self] row in self?.picked(row) }
+        let row = ISAMenuRow(item: item, scale: scale,
+                             onPick: { [weak self] row in self?.picked(row) },
+                             onStep: { [weak self] in self?.reload() })
         row.frame = NSRect(x: pad, y: y, width: 0, height: row.preferredHeight)
         row.autoresizingMask = [.width]
         content.addSubview(row)
@@ -127,7 +136,28 @@ final class ISAMenuPanel: NSView {
   private func picked(_ row: ISAMenuRow) {
     guard !isClosing else { return }
     row.item.action()
-    if !row.item.staysOpen { close() }
+    if row.item.staysOpen { reload() } else { close() }
+  }
+
+  /// Show the panel's current state again (after a stepper or a toggle).
+  func reload() {
+    guard let rebuild, !isClosing else { return }
+    // Let the player apply the change first.
+    DispatchQueue.main.async { [weak self] in
+      guard let self, !self.isClosing else { return }
+      let scrollY = self.scroll.contentView.bounds.origin.y
+      self.content.subviews.forEach { $0.removeFromSuperview() }
+      self.rows = []
+      self.build(rebuild())
+      self.layoutContent()
+      self.scroll.contentView.scroll(to: NSPoint(x: 0, y: scrollY))
+    }
+  }
+
+  private func layoutContent() {
+    let width = bounds.width
+    content.frame = NSRect(x: 0, y: 0, width: width, height: max(contentHeight, scroll.frame.height))
+    for view in content.subviews { view.frame.size.width = width - 2 * pad - (view is NSBox ? 8 * scale : 0) }
   }
 
   // MARK: Placement
@@ -148,8 +178,7 @@ final class ISAMenuPanel: NSView {
     heading.frame = NSRect(x: round(18 * scale), y: height - headingHeight + round(12 * scale),
                            width: width - round(36 * scale), height: round(22 * scale))
     scroll.frame = NSRect(x: 0, y: pad / 2, width: width, height: height - headingHeight - pad / 2)
-    content.frame = NSRect(x: 0, y: 0, width: width, height: max(contentHeight, scroll.frame.height))
-    for view in content.subviews { view.frame.size.width = width - 2 * pad - (view is NSBox ? 8 * scale : 0) }
+    layoutContent()
     host.addSubview(self, positioned: .above, relativeTo: nil)
     // Bring the checked row into view.
     if let checked = rows.first(where: { $0.item.checked }) {
@@ -246,14 +275,23 @@ final class ISAMenuRow: NSView {
   private let titleLabel: NSTextField
   private let detailLabel: NSTextField?
   private let mark = NSImageView()
+  private let valueLabel: NSTextField?
+  private var stepButtons: [ISAStepButton] = []
 
   var preferredHeight: CGFloat { round((detailLabel == nil ? 36 : 50) * scale) }
   var preferredWidth: CGFloat {
     let text = max(titleLabel.intrinsicContentSize.width, detailLabel?.intrinsicContentSize.width ?? 0)
-    return ceil(text) + round(58 * scale)
+    return ceil(text) + round(58 * scale) + trailingWidth
   }
 
-  init(item: ISAMenuPanel.Item, scale: CGFloat, onPick: @escaping (ISAMenuRow) -> Void) {
+  private var trailingWidth: CGFloat {
+    var w: CGFloat = 0
+    if let valueLabel { w += ceil(valueLabel.intrinsicContentSize.width) + round(12 * scale) }
+    if !stepButtons.isEmpty { w += round(2 * 30 * scale + 6 * scale) }
+    return w
+  }
+
+  init(item: ISAMenuPanel.Item, scale: CGFloat, onPick: @escaping (ISAMenuRow) -> Void, onStep: @escaping () -> Void) {
     self.item = item
     self.scale = scale
     self.onPick = onPick
@@ -270,7 +308,24 @@ final class ISAMenuRow: NSView {
     } else {
       detailLabel = nil
     }
+    if let value = item.value {
+      let label = NSTextField(labelWithString: value)
+      label.font = .monospacedDigitSystemFont(ofSize: round(13 * scale), weight: .medium)
+      label.textColor = NSColor(white: 1, alpha: 0.8)
+      label.alignment = .right
+      valueLabel = label
+    } else {
+      valueLabel = nil
+    }
     super.init(frame: .zero)
+    if let valueLabel { addSubview(valueLabel) }
+    if let stepper = item.stepper {
+      for (symbol, act) in [("minus", stepper.minus), ("plus", stepper.plus)] {
+        let b = ISAStepButton(symbol: symbol, scale: scale) { act(); onStep() }
+        addSubview(b)
+        stepButtons.append(b)
+      }
+    }
     wantsLayer = true
     layer?.cornerRadius = 8 * scale
     addSubview(titleLabel)
@@ -294,7 +349,22 @@ final class ISAMenuRow: NSView {
   override func layout() {
     super.layout()
     let left = round(36 * scale)
-    let width = bounds.width - left - round(12 * scale)
+    // Right side: steppers, then the value to their left.
+    var right = bounds.width - round(8 * scale)
+    let bs = round(30 * scale)
+    for b in stepButtons.reversed() {
+      right -= bs
+      b.frame = NSRect(x: right, y: (bounds.height - bs) / 2, width: bs, height: bs)
+      right -= round(6 * scale)
+    }
+    if let valueLabel {
+      let w = ceil(valueLabel.intrinsicContentSize.width) + 2
+      let h = ceil(valueLabel.intrinsicContentSize.height)
+      right -= w
+      valueLabel.frame = NSRect(x: right, y: (bounds.height - h) / 2, width: w, height: h)
+      right -= round(10 * scale)
+    }
+    let width = right - left
     let titleHeight = ceil(titleLabel.intrinsicContentSize.height)
     if let detailLabel {
       let detailHeight = ceil(detailLabel.intrinsicContentSize.height)
@@ -323,11 +393,12 @@ final class ISAMenuRow: NSView {
     }
   }
 
-  override func mouseEntered(with event: NSEvent) { highlight(0.12, duration: 0.08) }
+  override func mouseEntered(with event: NSEvent) { if item.stepper == nil { highlight(0.12, duration: 0.08) } }
   override func mouseExited(with event: NSEvent) { highlight(0, duration: 0.18) }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func mouseDown(with event: NSEvent) {
+    guard item.stepper == nil else { return }
     highlight(0.2, duration: 0.05)
     while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       let inside = bounds.contains(convert(e.locationInWindow, from: nil))
@@ -337,6 +408,58 @@ final class ISAMenuRow: NSView {
         return
       }
       highlight(inside ? 0.2 : 0, duration: 0.05)
+    }
+  }
+}
+
+// MARK: - − / + button
+
+final class ISAStepButton: NSView {
+  private let action: () -> Void
+  private let image: NSImageView
+
+  init(symbol: String, scale: CGFloat, action: @escaping () -> Void) {
+    self.action = action
+    let config = NSImage.SymbolConfiguration(pointSize: round(12 * scale), weight: .bold)
+    image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?.withSymbolConfiguration(config) ?? NSImage())
+    image.contentTintColor = .white
+    super.init(frame: .zero)
+    wantsLayer = true
+    layer?.backgroundColor = NSColor(white: 1, alpha: 0.14).cgColor
+    addSubview(image)
+    setAccessibilityRole(.button)
+    setAccessibilityLabel(symbol == "plus" ? "More" : "Less")
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func layout() {
+    super.layout()
+    layer?.cornerRadius = bounds.height / 2
+    let s = image.intrinsicContentSize
+    image.frame = NSRect(x: (bounds.width - s.width) / 2, y: (bounds.height - s.height) / 2, width: s.width, height: s.height)
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  private func tint(_ alpha: CGFloat) {
+    NSAnimationContext.runAnimationGroup { c in
+      c.duration = 0.08
+      c.allowsImplicitAnimation = true
+      layer?.backgroundColor = NSColor(white: 1, alpha: alpha).cgColor
+    }
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    tint(0.32)
+    while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+      let inside = bounds.contains(convert(e.locationInWindow, from: nil))
+      if e.type == .leftMouseUp {
+        tint(0.14)
+        if inside { action() }
+        return
+      }
+      tint(inside ? 0.32 : 0.14)
     }
   }
 }

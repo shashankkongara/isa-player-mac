@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		06B5138742F736C4D60A214B /* ISAStreamBoost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227C1A0C0B0B5EF929107CC0 /* ISAStreamBoost.swift */; };
 		1326717E20852D0D000FA7E2 /* SubChooseViewController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 1326718020852D0D000FA7E2 /* SubChooseViewController.xib */; };
 		1A283164440FF027186DB0D5 /* ISAPreviewRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC18078439EEBC184D44334 /* ISAPreviewRenderer.swift */; };
 		297431757974322B76AF499B /* ISASubtitleCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0C4D130A0CA5BF0214B528A /* ISASubtitleCache.swift */; };
@@ -596,6 +597,7 @@
 		134C1370205FB181002C7BE4 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/PrefOSCToolbarSettingsSheetController.strings; sourceTree = "<group>"; };
 		13B82A33218D4A3B00F515A1 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/MiniPlayerWindowController.strings; sourceTree = "<group>"; };
 		13D77DE01F85A2980076990A /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/FilterPresets.strings; sourceTree = "<group>"; };
+		227C1A0C0B0B5EF929107CC0 /* ISAStreamBoost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAStreamBoost.swift; sourceTree = "<group>"; };
 		2FE1FC961F98D3D8004C4D6B /* sk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sk; path = sk.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		2FE1FC971F98D3D8004C4D6B /* sk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sk; path = sk.lproj/MainWindowController.strings; sourceTree = "<group>"; };
 		2FE1FC9A1F98D3D8004C4D6B /* sk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sk; path = sk.lproj/InspectorWindowController.strings; sourceTree = "<group>"; };
@@ -2257,6 +2259,7 @@
 				67B88B016BE3A26F28906676 /* ISAPreviews.swift */,
 				74853ECD73F0A34B2143A620 /* ISAControlBar.swift */,
 				E0934F8FDDC35AA0DB2D2E97 /* ISAMenuPanel.swift */,
+				227C1A0C0B0B5EF929107CC0 /* ISAStreamBoost.swift */,
 			);
 			name = Controllers;
 			sourceTree = "<group>";
@@ -3179,6 +3182,7 @@
 				39D4FBCB0153A58097D28504 /* ISAPreviews.swift in Sources */,
 				FFE1A70C6481280EBE2276CE /* ISAControlBar.swift in Sources */,
 				CAE9FEEF3318E03A8880BD45 /* ISAMenuPanel.swift in Sources */,
+				06B5138742F736C4D60A214B /* ISAStreamBoost.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

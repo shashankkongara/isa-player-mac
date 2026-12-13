@@ -402,15 +402,12 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
    were then removed: generate English subtitles (Apple), Subtitlecat (exact-code rule from the
    user), Clear Saved Subtitles + menu bar icon, Subtitle Style panel (snap sliders), V/A keys.
 
-## IN PROGRESS (Dec 2026): Beta with seek previews, new control bar, track defaults
+7. Dec 2026, again built in a separate Beta app first, then merged into main on the user's word
+   (13 Dec) and every Beta trace removed (`--beta`, `build-beta.noindex`, the Beta app and its
+   `com.isaplayer.beta` data): seek-bar previews, the new control bar with styled panels, smooth
+   black bar zoom, track defaults, streaming boost for network drives.
 
-Local branch `beta/controls` (not pushed, not merged – the user tests the Beta first, then says when to
-merge and push). Plan doc for the user: https://claude.ai/artifact/MdxeTHDX5akkJpj9f8Z7sp.
-`zsh isa-build/build.sh --beta [--install]` → "ISA Player Beta", bundle `com.isaplayer.beta`, build folder
-`build-beta.noindex/`, installed at `/Applications/ISA Player Beta.app`; its prefs were copied once from the
-main app (`defaults export com.isaplayer.app - | defaults import com.isaplayer.beta -`). When merged: remove
-`--beta`, `build-beta.noindex`, the app, `~/Library/{Preferences,Caches,Application Support,Logs}/com.isaplayer.beta*`,
-`isa-build/tools/betatest.sh`, and move this section into the main text + README.
+## Seek previews, control bar, track defaults, streaming (Dec 2026)
 
 - **Track defaults (`ISATrackDefaults.swift`)**: `isaApplyTrackDefaults()` runs in `PlayerCore.fileLoaded`:
   `sid=no` (V turns subtitles on), audio = first match of Telugu → Hindi → English by language code
@@ -431,20 +428,21 @@ main app (`defaults export com.isaplayer.app - | defaults import com.isaplayer.b
   `isaPreviews`, `isaPreviewBackgroundOnNetwork`, `isaPreviewCacheMB`, `isaPreviewLog` (→ /tmp/isa-preview.log),
   `isaPreviewHwdec`.
 - **Control bar (`ISAControlBar.swift`)**: one bar over the bottom of the picture (seek bar with times; play,
-  ±10 s, volume; title; audio, subtitles, black bars, speed, playlist, settings, full screen). All sizes =
+  ±10 s, volume; title; audio, subtitles, black bars, speed, settings, full screen). All sizes =
   `scale = clamp(window width / 1150, 0.8, 2.0)`, recomputed in `layout()`/`windowDidResize`. Registered in
-  `fadeableViews`, `currentControlBar` points at it, IINA's OSC views are forced hidden. Seek bar click = key
-  frame seek (`seek <t> absolute`); dragging shows the preview and seeks on release. Preview is ~25 % of the
+  `fadeableViews`, `currentControlBar` points at it, IINA's OSC views are forced hidden. Seek bar click =
+  async key frame seek (`seek <t> absolute+keyframes`); dragging shows the preview and seeks on release. Preview is ~25 % of the
   window width, cropped like the picture when black bars are removed. `isaModernControls -bool NO` brings
   IINA's floating panel back.
-- **Testing without the mouse / without disturbing the user**: `zsh isa-build/tools/betatest.sh <file> [--mpv-…]`
-  starts the Beta build muted with `open -g` (no focus); `ipc.py /tmp/isab.sock '["script-message","isa-ui","hover","0.4"]'`
+- **Testing without the mouse / without disturbing the user**: `zsh isa-build/tools/uitest.sh <file> [--mpv-…]`
+  starts the build copy (build.noindex) as a second instance, muted, with `open -n -g` (no focus);
+  `ipc.py /tmp/isat.sock '["script-message","isa-ui","hover","0.4"]'`
   shows the controls with the preview at 40 % (`isa-ui show|hide|bars|winid <file>`,
-  `isa-preview dump <sec> <jpg>|stats`); `betatest.sh --shot out.png` captures the window even on another Space;
+  `isa-preview dump <sec> <jpg>|stats`); `uitest.sh --shot out.png` captures the window even on another Space;
   `--quit` stops it. NOT tested by Claude: real mouse hover/click/drag and full screen (the user was watching a
   film) – the user tests these.
-- **Found while testing**: the main app's prefs have `hardwareDecoder = 0` (hardware decoding OFF, unknown
-  since when; default is 1 = auto). Reported to the user; the Beta's copy is set to 1.
+- **Found while testing**: the main app's prefs had `hardwareDecoder = 0` (hardware decoding OFF, unknown
+  since when). Set to 1 (auto) with the user's OK on 13 Dec 2026.
 - Test clip: `/Users/Shared/ISA Player test/RajaSaab-DV-head.mkv` = first 640 MB of the DV P5 film (header says
   3 h, data ends at ~5 min; previews past that fail by design).
 
@@ -487,7 +485,7 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   is garbled even on clean redraws and identical every time ("tim" cut, stray "- Y") – a layout/packing
   problem in this engine (libass 0.17.5 / mpv master sub packer), not a timing one. Investigate next.
 
-### Smooth black bar zoom (Beta, 13 Dec 2026)
+### Smooth black bar zoom (13 Dec 2026)
 
 - `PlayerCore.isaSetPictureGeometry(crop:panscan:animated:)` in `ISABlackBars.swift` is now the only
   place that sets `video-crop`/`panscan` for black bars. Animated (user pressed the button / B /
@@ -505,7 +503,7 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   (user was watching); full screen and "Keep whole picture" need his eyes.
 
 
-### Seek bar animation (Beta, 13 Dec 2026)
+### Seek bar animation (13 Dec 2026)
 
 - `ISABarSlider` eases everything it draws (`grow`, `press`, `shown`, `ripple`) on a 60 Hz timer that
   runs only while something moves: track thickens and knob grows in on hover, knob swells with a
@@ -517,7 +515,7 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
 - Test hooks: `isa-ui hover|press|release <fraction>`. Seen in window captures only; real mouse
   feel needs the user.
 
-### Bar polish round 2 (Beta, 13 Dec 2026)
+### Bar polish round 2 (13 Dec 2026)
 
 - Black bar zoom: in full screen, turning bars on used to freeze 0.8 s (it waited for a window
   reshape that never comes in full screen) and then jump; now it only waits when windowed. During
@@ -536,3 +534,29 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   actions (SubtitleCat, generate English, search online, load file, style).
 - Buttons ease hover / press / "on" with a round backdrop; icons cross-fade; speed button shows
   "1.5×" when not normal. Test hooks: `isa-ui panel audio|subs|speed|close`.
+
+### Round 3 (13 Dec 2026): seek bar on Core Animation, Settings panel, streaming boost
+
+- User video showed the knob freezing halfway on ISA Mount: the timer-drawn glide ran on the main
+  thread, which a synchronous `seek` (waiting on the network) held up. Now `ISABarSlider` is all
+  CALayers with CABasicAnimation glides (compositor-driven, survive a busy main thread), the bar's
+  seek is async, and the knob sets off on mouse down (nothing lights up at the old spot). Small
+  landing corrections finish after the glide instead of re-aiming it. `isa-ui knobtrace <file> <s>`
+  logs the knob's on-screen position at 120 Hz.
+- Clicks land on the previewed frame when its picture exists (`ISAPreviews.landingTime`): those
+  bytes are already in ISA Mount's cache; measured first frame 0.09 s after the click.
+- Settings button opens an `ISAMenuPanel` (black bar toggles, subtitle size/timing and audio timing
+  steppers, keep on top, PiP, screenshot, "All settings…" = old sidebar). Panels support
+  `staysOpen` items, steppers and `rebuild` (refresh in place).
+- `ISAStreamBoost.swift`, non-local volumes only (normal values restored for local files): demuxer
+  2 GiB ahead / 512 MiB back, `cache-pause-wait=2`, `cache-pause-initial=yes` (hold the first frame
+  until ~2 s are buffered instead of play-freeze-play after every seek), and a prefetcher reading
+  4 MB chunks 6 in parallel up to 384 MB ahead of `stream-pos` right after a jump or while the
+  buffer is under 60 s. Off switch `isaStreamBoost` = NO.
+- Measured on the 81 GB 4K60 Dhurandhar from ISA Mount (`isa-build/tools/streamtest.py`): before,
+  150 MB cap (≈25 s ahead), seeks 0.3-6 s and a 0.4-0.9 s stall right after nearly every seek.
+  After: 60 s+ ahead and growing, 0 stalls in play, seek = first frame 0.6-1.1 s then one ~1 s
+  hold, then smooth.
+- Hover previews have their own renderer (`hoverRenderer`), so pointing never waits behind a
+  background picture; 0.5-1.2 s per new spot on ISA Mount (one block from Google). Background gap
+  0.3 s once playback has 90 s buffered.

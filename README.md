@@ -43,6 +43,11 @@
 | **Dolby Vision** (including profile 5 web releases), HDR10, HLG | Just open the file. Correct colours, hardware decoded. |
 | **Smooth 4K / 60 fps** | 0 dropped frames measured on 4K60 HEVC 10-bit and 4K24 Dolby Vision, including entering full screen. |
 | **Remove black bars** | Press **B**, click the black-bars button, or **Video → Remove Black Bars**. Fills whichever screen the window is on. |
+| **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, ±10 s, volume, title, audio, subtitles, black bars, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
+| **Seek bar previews** | Hover the seek bar to see a large picture of that moment (Dolby Vision and HDR look right). A click glides the knob to the spot; clicking a previewed spot lands on exactly that frame. |
+| **Smooth black bar zoom** | Removing or restoring black bars zooms smoothly instead of jumping. |
+| **Audio and subtitle defaults** | Subtitles start off (V turns them on). Audio picks Telugu, then Hindi, then English, else the file's default. |
+| **Fast streaming from network drives** | Files on ISA Mount or another network drive get a 2 GB read-ahead buffer, parallel fetching after a jump, and no stutter right after seeking. |
 | **Quick audio / subtitle switching** | Control-bar buttons with pop-up track lists. **A** = next audio track (never off), **V** / **S** = next subtitle track, then off. |
 | **Online subtitles** | Subtitle button → **Search Subtitles Online…** (or ⌘D). Pick from the list; it downloads and plays. |
 | **Subtitlecat** | Subtitle button → **Get English Subtitles from Subtitlecat**. Finds the video's code in the file name (`bkd-322-4k.mp4` → BKD-322) and loads the English file; **Load All** adds every match as its own track. |
@@ -428,6 +433,12 @@ isa-player-mac
 │   ├── ISAAudioExtractor.h/.m         ★ Audio track → 16 kHz mono for speech recognition (FFmpeg)
 │   ├── ISASubtitleStyle.swift         ★ Subtitle Style panel and presets
 │   ├── ISASubtitleCache.swift         ★ Clear Saved Subtitles, menu bar icon
+│   ├── ISAControlBar.swift            ★ The control bar, animated seek bar, panels' contents
+│   ├── ISAMenuPanel.swift             ★ Dark panels for audio, subtitles, speed, settings
+│   ├── ISAPreviews.swift              ★ Seek bar preview scheduling and disk cache
+│   ├── ISAPreviewRenderer.swift       ★ Second small mpv engine that renders preview pictures
+│   ├── ISATrackDefaults.swift         ★ Subtitles off, Telugu → Hindi → English audio
+│   ├── ISAStreamBoost.swift           ★ Bigger buffer and read-ahead for network drives
 │   ├── iina.icon/                     ★ App icon (Icon Composer layers)
 │   └── config/iina-default-input.conf ★ A / V / S / B shortcuts
 ├── deps/include/mpv/                  ★ libmpv headers from mpv master
@@ -441,7 +452,8 @@ isa-player-mac
 │   ├── libplacebo-rect-texture-fix.patch
 │   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
 │   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift,
-│                                        stylecap.py, keytest.py, dragrec.py + winrec.swift (window recording)
+│                                        stylecap.py, keytest.py, dragrec.py + winrec.swift (window recording),
+│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py
 ├── isa-lab/bakeoff/                   ★ Speech engine comparison (WhisperKit vs Apple) used to pick Apple
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
 └── docs/images/                       README drawings
@@ -522,6 +534,15 @@ zsh isa-build/tools/subtest.sh /path/to/movie.mkv 1800 /tmp/movie 3840x1598+0+28
 
 Opens a separate copy of the built app full screen, applies the crop and zoom that pressing B applies,
 pauses on the next subtitle line and captures the window (paused and playing) for checking.
+```bash
+zsh isa-build/tools/uitest.sh /path/to/movie.mkv
+```
+
+Starts the built copy muted in the background, next to any open ISA Player, so the control bar can be
+driven without the mouse (`python3 isa-build/tools/ipc.py /tmp/isat.sock '["script-message","isa-ui","hover","0.4"]'`).
+`streamtest.py` measures stalls and seek times on network files; `zoomprobe.py` checks every frame of
+the black bar zoom.
+
 The test tools only ever close that test copy, never the ISA Player you're watching in.
 
 ---

@@ -1,14 +1,14 @@
-# Frame-by-frame check of the black bar zoom in a running Beta (betatest.sh).
+# Frame-by-frame check of the black bar zoom in a running test copy (uitest.sh).
 # Usage: python3 zoomprobe.py [seconds]   -> toggles bars once and prints every drawn frame's
 # picture height/width on screen, flagging frames that jump or go black.
 import json, socket, sys, time
-s = socket.socket(socket.AF_UNIX); s.connect("/tmp/isab.sock"); f = s.makefile("rwb")
+s = socket.socket(socket.AF_UNIX); s.connect("/tmp/isat.sock"); f = s.makefile("rwb")
 def cmd(*a):
     f.write((json.dumps({"command": list(a)}) + "\n").encode()); f.flush()
     while True:
         r = json.loads(f.readline())
         if "event" not in r: return r.get("data")
-path = "/tmp/isab-probe.txt"
+path = "/tmp/isat-probe.txt"
 cmd("script-message", "isa-ui", "probe", path); time.sleep(0.3)
 cmd("script-message", "isa-ui", "bars")
 time.sleep(float(sys.argv[1]) if len(sys.argv) > 1 else 3)

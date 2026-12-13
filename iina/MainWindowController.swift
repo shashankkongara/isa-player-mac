@@ -83,6 +83,10 @@ class MainWindowController: PlayerWindowController {
 
   var currentControlBar: NSView?
 
+  /// ISA Player: the bar along the bottom that replaces IINA's on-screen controller.
+  var isaControlBar: ISAControlBar?
+  var isaControlBarHeightConstraint: NSLayoutConstraint?
+
   var oscPlayControlView: NSStackView!
   var oscPlayControlMiddleView: NSStackView!
   var leftArrowButton: NSButton!
@@ -504,6 +508,7 @@ class MainWindowController: PlayerWindowController {
     cv.addSubview(oscBottomView)
     oscFloatingView = OSCFloatingView(mainWindow: self)
     cv.addSubview(oscFloatingView)
+    isaInstallControlBar(in: cv)
     osdView = OSDView(mainWindow: self)
     cv.addSubview(osdView)
     additionalInfoView = AdditionalInfoView(mainWindow: self)
@@ -675,8 +680,14 @@ class MainWindowController: PlayerWindowController {
       }
     }
 
+    if let isaControlBar {
+      fadeableViews.add(isaControlBar) { .auto }
+    }
+
     fadeableViews.add(oscBottomView) { [unowned self] in
-      if oscPosition == .bottom {
+      if isaControlBar != nil {
+        .alwaysHidden
+      } else if oscPosition == .bottom {
         Preference.isDocked ? .alwaysShown : .auto
       } else {
         .alwaysHidden
@@ -684,8 +695,9 @@ class MainWindowController: PlayerWindowController {
     }
 
     fadeableViews.add(oscFloatingView) { [unowned self] in
-      oscPosition == .floating ? .auto : .alwaysHidden
+      isaControlBar == nil && oscPosition == .floating ? .auto : .alwaysHidden
     }
+    if let isaControlBar { currentControlBar = isaControlBar }
 
     fadeableViews.update()
 
@@ -1001,6 +1013,7 @@ class MainWindowController: PlayerWindowController {
     oscPosition = newPosition
 
     // add fragment views
+    defer { if let isaControlBar { currentControlBar = isaControlBar; [oscFloatingView, oscBottomView].forEach { $0?.isHidden = true } } }
     switch oscPosition {
     case .floating:
       currentControlBar = oscFloatingView
@@ -1948,6 +1961,7 @@ class MainWindowController: PlayerWindowController {
 
   func windowDidResize(_ notification: Notification) {
     guard loaded, let window else { return }
+    isaControlBarWindowChanged()
     if !window.inLiveResize {
       liveText.requestAnalysis()
     }
@@ -2108,6 +2122,7 @@ class MainWindowController: PlayerWindowController {
     guard force || Preference.bool(for: .enableControlBarAutoHide) else { return }
 
     animationState = .willHide
+    isaControlBar?.hidePreview()
     player.refreshSyncUITimer()
     fadeableViews.forEach { (v) in
       v.isHidden = false
@@ -2142,6 +2157,7 @@ class MainWindowController: PlayerWindowController {
     fadeableViews.forEach { (v) in
       v.isHidden = false
     }
+    isaControlBar?.refresh()
     // The OSC may not have been updated while it was hidden to avoid wasting energy. Make sure it
     // is up to date.
     player.refreshSyncUITimer()

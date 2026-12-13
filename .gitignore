@@ -122,3 +122,4 @@ deps/plugins
 /depbuild/
 /build.log
 /build.noindex/
+/build-beta.noindex/

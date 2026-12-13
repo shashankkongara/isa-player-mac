@@ -645,6 +645,15 @@ class MPVController: NSObject {
     // ISA Player: black bar removal sets these per file, so don't restore them from watch later.
     _ = command(rawString: "change-list watch-later-options remove video-crop")
     _ = command(rawString: "change-list watch-later-options remove panscan")
+    // ISA Player: every open starts with subtitles off and the audio track picked by language
+    // (ISATrackDefaults), so a resumed film doesn't bring back old track choices.
+    if ISATrackDefaults.subtitlesOff {
+      _ = command(rawString: "change-list watch-later-options remove sid")
+      _ = command(rawString: "change-list watch-later-options remove secondary-sid")
+    }
+    if !ISATrackDefaults.preferredAudio.isEmpty {
+      _ = command(rawString: "change-list watch-later-options remove aid")
+    }
 
     // ISA Player: draw subtitles into the video frame, like VLC and most players do. The gpu-next
     // renderer's separate subtitle-overlay path in libmpv (new in mpv master, Nov 2026) shows
@@ -1204,6 +1213,10 @@ class MPVController: NSObject {
           DispatchQueue.main.async { [self] in player.isaCycleSubtitles() }
         } else if args.first == "isa-cycle-audio" {
           DispatchQueue.main.async { [self] in player.isaCycleAudio() }
+        } else if args.first == "isa-preview" {
+          DispatchQueue.main.async { [self] in player.isaPreviews.handleMessage(Array(args.dropFirst())) }
+        } else if args.first == "isa-ui" {
+          DispatchQueue.main.async { [self] in player.mainWindow.isaControlBar?.handleMessage(Array(args.dropFirst())) }
         } else if args.first == "isa-substyle" {
           DispatchQueue.main.async { ISASubtitleStylePanel.shared.handleMessage(Array(args.dropFirst())) }
         } else if args.first == "isa-subcat" {

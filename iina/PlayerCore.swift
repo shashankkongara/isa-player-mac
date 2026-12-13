@@ -219,6 +219,7 @@ class PlayerCore: NSObject {
   /// ISA Player: English subtitles generated on this Mac, and from Subtitlecat.
   lazy var isaAutoSubtitles = ISAAutoSubtitles(player: self)
   lazy var isaSubtitleCat = ISASubtitleCat(player: self)
+  lazy var isaPreviews = ISAPreviews(player: self)
 
   var receivedEndFileWhileLoading: Bool = false
 
@@ -955,6 +956,7 @@ class PlayerCore: NSObject {
   ///     running when the mpv core is shutdown it may call into mpv triggering a crash.
   func stop() {
     guard info.state != .shutDown else { return }
+    isaPreviews.close()
     savePlaybackPosition()
 
     // The player may already be stopped in which case the state must not be set to stopping.
@@ -1454,7 +1456,7 @@ class PlayerCore: NSObject {
     mpv.setFlag(MPVOption.Subtitles.secondarySubVisibility, newState)
   }
 
-  func loadExternalSubFile(_ url: URL, delay: Bool = false, suppressError: Bool = false) {
+  func loadExternalSubFile(_ url: URL, delay: Bool = false, suppressError: Bool = false, select: Bool = true) {
     var track: MPVTrack?
     info.$subTracks.withLock { track = $0.first(where: { $0.externalFilename == url.mpvStr }) }
     if let track {
@@ -1462,7 +1464,7 @@ class PlayerCore: NSObject {
       return
     }
 
-    mpv.command(.subAdd, args: [url.mpvStr], checkError: false, level: .verbose) { code in
+    mpv.command(.subAdd, args: select ? [url.mpvStr] : [url.mpvStr, "auto"], checkError: false, level: .verbose) { code in
       if code < 0 {
         self.log("Unsupported sub: \(url.mpvStr)", level: .error)
         // only show alert when the subtitle is added manually
@@ -2134,11 +2136,12 @@ class PlayerCore: NSObject {
             guard !loadedSubs.contains(sub) else { continue }
             loadedSubs.insert(sub)
             try checkTicket(currentTicket)
-            loadExternalSubFile(sub, suppressError: true)
+            loadExternalSubFile(sub, suppressError: true, select: !ISATrackDefaults.subtitlesOff)
           }
           // set sub to the first one
           try checkTicket(currentTicket)
-          setTrack(1, forType: .sub)
+          // ISA Player: subtitles stay off until the user turns them on (V).
+          if !ISATrackDefaults.subtitlesOff { setTrack(1, forType: .sub) }
         }
         autoSearchOnlineSub()
       } catch TicketExpiredError.ticketExpired {
@@ -2177,7 +2180,9 @@ class PlayerCore: NSObject {
 
     info.state = .loaded
     isaBlackBarsFileLoaded()
+    isaApplyTrackDefaults()
     isaAutoSubtitles.fileLoaded()
+    isaPreviews.fileLoaded()
 
     // Must force drawing to cover the case where this player was previously used to play a video
     // and is now playing an audio file without an album cover and without using music mode.
@@ -2439,6 +2444,7 @@ class PlayerCore: NSObject {
 
   func playbackRestarted() {
     log("Playback restarted")
+    isaPreviews.playbackSeeked()
 
     // Important to synchronize the time as mpv may slightly alter the playback position during a
     // restart even while paused. See issue #5337.

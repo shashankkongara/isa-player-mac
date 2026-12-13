@@ -189,6 +189,7 @@ extension PlayerCore {
 extension MainWindowController {
 
   func isaUpdateBlackBarsButton() {
+    isaControlBar?.refresh()
     let type = Preference.ToolBarButton.blackBars
     guard let button = oscToolbarView.subviews.compactMap({ $0 as? NSButton })
       .first(where: { $0.tag == type.rawValue }) else { return }

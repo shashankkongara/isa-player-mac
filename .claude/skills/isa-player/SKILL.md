@@ -402,6 +402,52 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
    were then removed: generate English subtitles (Apple), Subtitlecat (exact-code rule from the
    user), Clear Saved Subtitles + menu bar icon, Subtitle Style panel (snap sliders), V/A keys.
 
+## IN PROGRESS (Dec 2026): Beta with seek previews, new control bar, track defaults
+
+Local branch `beta/controls` (not pushed, not merged – the user tests the Beta first, then says when to
+merge and push). Plan doc for the user: https://claude.ai/artifact/MdxeTHDX5akkJpj9f8Z7sp.
+`zsh isa-build/build.sh --beta [--install]` → "ISA Player Beta", bundle `com.isaplayer.beta`, build folder
+`build-beta.noindex/`, installed at `/Applications/ISA Player Beta.app`; its prefs were copied once from the
+main app (`defaults export com.isaplayer.app - | defaults import com.isaplayer.beta -`). When merged: remove
+`--beta`, `build-beta.noindex`, the app, `~/Library/{Preferences,Caches,Application Support,Logs}/com.isaplayer.beta*`,
+`isa-build/tools/betatest.sh`, and move this section into the main text + README.
+
+- **Track defaults (`ISATrackDefaults.swift`)**: `isaApplyTrackDefaults()` runs in `PlayerCore.fileLoaded`:
+  `sid=no` (V turns subtitles on), audio = first match of Telugu → Hindi → English by language code
+  (`te/tel`, also `te-IN`) or the word anywhere in the track title; file default wins among equals; no match →
+  file's choice. `aid`/`sid` removed from `watch-later-options` so resuming doesn't restore old tracks. IINA's
+  auto-loaded external subs and saved generated subs are added without being selected. Settings (defaults
+  only): `isaSubtitlesOffByDefault`, `isaPreferredAudio` ("telugu,hindi,english").
+- **Seek previews (`ISAPreviewRenderer.swift`, `ISAPreviews.swift`)**: a second small mpv instance (vo=libmpv,
+  own offscreen CGL context + FBO, `hr-seek=no`, no audio/subs, `cache=no`, 8 MiB demuxer) seeks to a key frame
+  and renders 1024 px wide through gpu-next → Dolby Vision P5 / HDR look right (verified on The Raja Saab DV).
+  Timeline in 10 s slots; the slot under the mouse is fetched first (newest wins), a background pass fills
+  every 5 min → 2.5 min → 1 min (local files: every slot). On a non-local volume (ISA Mount is NFS/FUSE-T) the
+  background pass runs only ≥ 8 s after open, ≥ 6 s after a seek, with `demuxer-cache-duration` ≥ 15 s, not
+  `paused-for-cache`, no new dropped frames, one picture per 1.5 s. JPEGs in
+  `~/Library/Caches/<bundle>/previews/<name-size>/s10-w1024/<slot>.jpg` (~70 KB each, 2 GB cap, oldest film first).
+  Measured: 20 ms per picture locally; 0.45–1.5 s on ISA Mount (one 4 MB block each) while another film was
+  streaming; 0 dropped frames on 4K60 with or without. Engine is freed after 2 idle minutes. Settings:
+  `isaPreviews`, `isaPreviewBackgroundOnNetwork`, `isaPreviewCacheMB`, `isaPreviewLog` (→ /tmp/isa-preview.log),
+  `isaPreviewHwdec`.
+- **Control bar (`ISAControlBar.swift`)**: one bar over the bottom of the picture (seek bar with times; play,
+  ±10 s, volume; title; audio, subtitles, black bars, speed, playlist, settings, full screen). All sizes =
+  `scale = clamp(window width / 1150, 0.8, 2.0)`, recomputed in `layout()`/`windowDidResize`. Registered in
+  `fadeableViews`, `currentControlBar` points at it, IINA's OSC views are forced hidden. Seek bar click = key
+  frame seek (`seek <t> absolute`); dragging shows the preview and seeks on release. Preview is ~25 % of the
+  window width, cropped like the picture when black bars are removed. `isaModernControls -bool NO` brings
+  IINA's floating panel back.
+- **Testing without the mouse / without disturbing the user**: `zsh isa-build/tools/betatest.sh <file> [--mpv-…]`
+  starts the Beta build muted with `open -g` (no focus); `ipc.py /tmp/isab.sock '["script-message","isa-ui","hover","0.4"]'`
+  shows the controls with the preview at 40 % (`isa-ui show|hide|bars|winid <file>`,
+  `isa-preview dump <sec> <jpg>|stats`); `betatest.sh --shot out.png` captures the window even on another Space;
+  `--quit` stops it. NOT tested by Claude: real mouse hover/click/drag and full screen (the user was watching a
+  film) – the user tests these.
+- **Found while testing**: the main app's prefs have `hardwareDecoder = 0` (hardware decoding OFF, unknown
+  since when; default is 1 = auto). Reported to the user; the Beta's copy is set to 1.
+- Test clip: `/Users/Shared/ISA Player test/RajaSaab-DV-head.mkv` = first 640 MB of the DV P5 film (header says
+  3 h, data ends at ~5 min; previews past that fail by design).
+
 ## Ideas / open items
 
 - Optional HDR → SDR tone-mapping presets for the built-in display vs the 6K monitor.

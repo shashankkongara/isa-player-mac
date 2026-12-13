@@ -73,7 +73,8 @@ final class ISAAutoSubtitles {
     path = url.path
     engineKind = .apple
     transcript = loadTranscript() ?? ISAAutoTranscript()
-    if !transcript.cues.isEmpty { writeAndReload() }
+    // Saved subtitles are added to the track list; they show when the user turns subtitles on (V).
+    if !transcript.cues.isEmpty { writeAndReload(select: ISATrackDefaults.subtitlesOff ? .never : .whenAdded) }
     let lang = (player.mpv.getString("current-tracks/audio/lang") ?? "").lowercased()
     if Preference.bool(for: .isaAutoSubtitlesForJapanese), !transcript.complete,
        lang == "ja" || lang == "jpn" || lang == "japanese" {
@@ -95,7 +96,7 @@ final class ISAAutoSubtitles {
       transcript = loadTranscript() ?? ISAAutoTranscript()
     }
     if transcript.complete {
-      writeAndReload()
+      writeAndReload(select: .always)
       player.sendOSD(.custom("English subtitles are ready"))
       return
     }
@@ -103,7 +104,7 @@ final class ISAAutoSubtitles {
     isRunning = true
     lastError = nil
     rateStart = nil
-    if !transcript.cues.isEmpty { writeAndReload() }
+    if !transcript.cues.isEmpty { writeAndReload(select: .always) }
     showPill()
     let pos = max(0, player.mpv.getDouble(MPVProperty.timePos))
     playhead.value = pos
@@ -365,7 +366,11 @@ final class ISAAutoSubtitles {
     }
   }
 
-  private func writeAndReload() {
+  private enum SelectTrack { case never, whenAdded, always }
+
+  /// `select`: `.always` when the user asked for subtitles, `.never` when a file opens (subtitles
+  /// stay off until V), `.whenAdded` for the periodic writes while generating.
+  private func writeAndReload(select: SelectTrack = .whenAdded) {
     guard let file = srtURL else { return }
     try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     let text = transcript.cues.enumerated().map { i, c in
@@ -374,10 +379,11 @@ final class ISAAutoSubtitles {
     do { try text.write(to: file, atomically: true, encoding: .utf8) } catch { report(error); return }
     if let sid, trackID(for: file.path) == sid {
       player.mpv.command(.subReload, args: [String(sid)], checkError: false)
+      if select == .always { _ = player.mpv.setString("sid", String(sid)) }
     } else {
       player.mpv.command(.subAdd, args: [file.path, "auto", engineKind.trackName, "eng"], checkError: false)
       sid = trackID(for: file.path)
-      if let sid { _ = player.mpv.setString("sid", String(sid)) }
+      if select != .never, let sid { _ = player.mpv.setString("sid", String(sid)) }
     }
     saveTranscript()
   }

@@ -623,6 +623,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   func updateVolume() {
     volumeSlider.doubleValue = player.info.volume
     muteButton.update()
+    (self as? MainWindowController)?.isaControlBar?.refresh()
   }
   
   func updatePlayTime(withDuration: Bool, andProgressBar: Bool) {
@@ -645,6 +646,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
       return
     }
     [leftLabel, rightLabel].forEach { $0.updateText(with: duration, given: pos, and: remaining) }
+    (self as? MainWindowController)?.isaControlBar?.refresh()
     player.touchBarSupport.touchBarPosLabels.forEach { $0.updateText(with: duration, given: pos,
                                                                      and: remaining) }
     if andProgressBar {
@@ -657,6 +659,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   func updatePlayButtonState(paused: Bool) {
     guard loaded else { return }
     playButton.image = NSImage(named: paused ? "play" : "pause")
+    (self as? MainWindowController)?.isaControlBar?.refresh()
   }
 
   /** This method will not set `isOntop`! */

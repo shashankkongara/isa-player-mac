@@ -256,8 +256,19 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
   **Windowed**, upstream resizes the window to the cropped aspect, so there are no bars either – the
   window gets wider/shorter. (A screenshot taken right after toggling can catch the window
   mid-resize; wait ~1 s.)
-- `video-crop` and `panscan` are removed from mpv `watch-later-options` in `MPVController.mpvInit`,
-  so resuming a movie never restores an old zoom.
+- `video-crop`, `panscan` and `video-zoom` are removed from mpv `watch-later-options` in
+  `MPVController.mpvInit`, so resuming a movie never restores an old zoom.
+- **14 Dec: mpv master sometimes drops a `video-crop` change made during playback** (the option reads
+  the new value, the picture stays uncropped, ~5 of 16 presses on a test film; this was the "B doesn't
+  bring the bars back / over-zoomed" report on Hridayapoorvam). Re-setting the same value does nothing.
+  `isaSetVideoCrop` (all three set sites) checks `video-out-params/crop-w/h` at 0.2/0.5/1.0 s
+  (`video-params/crop-*` is the decoder's own value, without the user crop) and nudges with
+  `video-aspect-override` = dw/dh and back (or `seek 0 relative+exact`), which applies it at once.
+  The zoom's rest value is always 0 (it used to take the current `video-zoom`, so a stray zoom became
+  permanent), and both zoom timers give up after 1.5 s and snap to the end state. Paused: the zoom waits
+  for the crop reconfig (`video-out-params/crop-h`) before starting, else the forced redraw shows black.
+- Acceptance list and results: `isa-build/ACCEPTANCE.md`. Tools: `regress.py` (per-file pass, 20+ checks),
+  `subcheck.py`, `barsedge.py`, `zoomsuite.sh <file> fixed|window|full YES|NO <n> [play|pause]`.
 - UI: `Preference.ToolBarButton.blackBars` (icon `rectangle.expand.vertical`, highlighted
   `rectangle.inset.filled`), `ISACommand.toggleBlackBars` = `toggle-black-bars` bound to **B** via
   `#@iina b toggle-black-bars` in `ISAPlayer/config/default-input.conf`, Video menu items added in
@@ -426,6 +437,10 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
 - One match loads at once; several → sheet with a drop-down (a pop-up NSMenu closed itself when the
   window lost focus). Files cached in `~/Library/Caches/<bundle id>/subtitlecat/`.
 - Works without Cloudflare/captcha as of Nov 2026. The cloud session can't reach the site; test from the Mac.
+- **Dec 2026: the site's search became whole-word.** "BKD-322" returns 0 rows although "BKD-322un" exists.
+  When the code finds no exact-code row, `search` also asks for `<code>un`, `-un`, `-C`, `C`,
+  `-uncensored`, `_whisper`, `-leak` in parallel, merges, dedupes by page and keeps exact-code titles only.
+  Checked: BKD-322 → 1 match (BKD-322un), English loads; MEYD-532 → 7.
 
 ## Rebrand – what changed and what deliberately didn't
 

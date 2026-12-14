@@ -123,3 +123,4 @@ deps/plugins
 /build.log
 /build.noindex/
 /build-test.noindex/
+__pycache__/

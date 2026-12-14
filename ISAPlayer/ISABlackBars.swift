@@ -210,7 +210,10 @@ extension PlayerCore {
   func isaCycleAudio() {
     let tracks = info.audioTracks.sorted { $0.id < $1.id }
     guard !tracks.isEmpty else { sendOSD(.custom("No audio tracks")); return }
-    let i = tracks.firstIndex { $0.id == info.aid } ?? -1
+    // mpv's own value: `info.aid` follows it only after mpv reports the change (on a 4K film that
+    // can take over half a second), so quick presses kept flipping between the same two tracks.
+    let current = mpv.getInt(MPVOption.TrackSelection.aid)
+    let i = tracks.firstIndex { $0.id == current } ?? -1
     setTrack(tracks[(i + 1) % tracks.count].id, forType: .audio)
   }
 
@@ -220,7 +223,8 @@ extension PlayerCore {
   func isaCycleSubtitles() {
     let tracks = info.subTracks.sorted { $0.id < $1.id }
     guard !tracks.isEmpty else { sendOSD(.custom("No subtitle tracks")); return }
-    let i = tracks.firstIndex { $0.id == info.sid } ?? -1
+    let current = mpv.getInt(MPVOption.TrackSelection.sid)
+    let i = tracks.firstIndex { $0.id == current } ?? -1
     let next = i + 1 < tracks.count ? tracks[i + 1].id : 0     // 0 = off
     if next != 0 && !mpv.getFlag(MPVOption.Subtitles.subVisibility) {
       mpv.setFlag(MPVOption.Subtitles.subVisibility, true)

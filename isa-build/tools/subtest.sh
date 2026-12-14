@@ -19,6 +19,8 @@ sleep 4
 WIN=$($ROOT/build.noindex/winid $PID)
 [[ -n $CROP ]] && python3 $TOOLS/ipc.py "[\"set_property\",\"video-crop\",\"$CROP\"]" > /dev/null
 python3 $TOOLS/ipc.py '["set_property","panscan",1]' > /dev/null
+# Subtitles start off (ISATrackDefaults): turn the first track on.
+python3 $TOOLS/ipc.py '["set_property","sid",1]' > /dev/null
 python3 $TOOLS/pause_on_sub.py 60
 sleep 1
 screencapture -x -o -l $WIN "$OUT-paused.png"

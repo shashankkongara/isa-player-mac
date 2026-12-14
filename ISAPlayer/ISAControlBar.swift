@@ -1391,6 +1391,7 @@ final class ISAControlBar: NSView {
       return
     }
     if args.first == "fullscreen" { mainWindow.toggleWindowFullScreen(); return }
+    if args.first == "onlinesubs" { mainWindow.menuActionHandler.menuFindOnlineSub(.dummy); return }
     if args.first == "center", args.count > 1, let center {
       // Press a centre button as a click would: `isa-ui center back|play|forward`.
       mainWindow.showUI()

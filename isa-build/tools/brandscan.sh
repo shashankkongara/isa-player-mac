@@ -10,7 +10,7 @@ scan() { # $1 label, stdin text
   local hits; hits=$(grep -Eio ".{0,50}($pat).{0,50}" | sort -u)
   [[ -n $hits ]] && { print -r -- "$hits" | sed "s|^|$1: |"; n=$((n + $(print -r -- "$hits" | wc -l))); }
 }
-for f in "$app"/Contents/Info.plist "$app"/Contents/PlugIns/*/Contents/Info.plist; do
+for f in "$app"/Contents/Info.plist "$app"/Contents/PlugIns/*/Contents/Info.plist(N); do
   plutil -convert xml1 -o - "$f" | grep -v -E '<key>|CFBundleIdentifier|CFBundleExecutable' | scan "${f#$app/}"
 done
 for f in "$app"/Contents/Resources/**/*.strings(N) "$app"/Contents/PlugIns/**/*.strings(N); do

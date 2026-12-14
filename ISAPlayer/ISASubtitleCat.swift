@@ -95,13 +95,27 @@ final class ISASubtitleCat: NSObject {
   }
 
   static func search(_ query: (text: String, code: String?)) async throws -> [Result] {
-    var comps = URLComponents(url: base.appendingPathComponent("index.php"), resolvingAgainstBaseURL: false)!
-    comps.queryItems = [URLQueryItem(name: "search", value: query.text)]
-    let html = try await fetchText(comps.url!)
-    let all = parseResults(html)
-    // The site's search is fuzzy (BKD-322 also returns BKD-194…): keep results for this video only.
-    let matches = all.filter { matches($0.title, query) }
+    var all = parseResults(try await fetchText(searchURL(query.text)))
+    // Since Dec 2026 the site matches whole words only: "BKD-322" no longer finds a subtitle
+    // uploaded as "BKD-322un". With nothing found for a code, also ask for the usual upload names.
+    if let code = query.code, !all.contains(where: { matches($0.title, query) }) {
+      let variants = ["un", "-un", "-C", "C", "-uncensored", "_whisper", "-leak"].map { code + $0 }
+      try await withThrowingTaskGroup(of: [Result].self) { group in
+        for v in variants { group.addTask { (try? parseResults(await fetchText(searchURL(v)))) ?? [] } }
+        for try await r in group { all += r }
+      }
+    }
+    // The site's search is fuzzy (BKD-322 also returns BKD-194…): keep results for this video only,
+    // each page once.
+    var seen = Set<URL>()
+    let matches = all.filter { matches($0.title, query) && seen.insert($0.page).inserted }
     return matches.sorted { $0.downloads > $1.downloads }
+  }
+
+  private static func searchURL(_ text: String) -> URL {
+    var comps = URLComponents(url: base.appendingPathComponent("index.php"), resolvingAgainstBaseURL: false)!
+    comps.queryItems = [URLQueryItem(name: "search", value: text)]
+    return comps.url!
   }
 
   static func parseResults(_ html: String) -> [Result] {

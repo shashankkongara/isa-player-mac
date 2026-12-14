@@ -1098,7 +1098,7 @@ final class ISAControlBar: NSView {
     }
   }
 
-  // MARK: Assistant (Beta)
+  // MARK: Assistant (Isa)
 
   private(set) var assistantPanel: ISAAssistantPanel?
   var isAssistantOpen: Bool { assistantPanel != nil }

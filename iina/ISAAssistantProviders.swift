@@ -171,12 +171,12 @@ enum ISAAssistantHTTP {
     let config = URLSessionConfiguration.ephemeral
     config.timeoutIntervalForRequest = 120
     config.timeoutIntervalForResource = 600
-    config.httpAdditionalHeaders = ["User-Agent": "ISA-Player-Beta-Assistant"]
+    config.httpAdditionalHeaders = ["User-Agent": "ISA-Player-Assistant"]
     return URLSession(configuration: config)
   }()
 
   /// Base URL for a provider; a hidden defaults key points it elsewhere for tests
-  /// (`defaults write com.isaplayer.beta isaAssistantBaseURL.anthropic http://127.0.0.1:8765`).
+  /// (`defaults write com.isaplayer.app isaAssistantBaseURL.anthropic http://127.0.0.1:8765`).
   static func base(_ key: String, _ standard: String) -> String {
     let override = UserDefaults.standard.string(forKey: "isaAssistantBaseURL.\(key)") ?? ""
     return override.isEmpty ? standard : override.trimmingCharacters(in: CharacterSet(charactersIn: "/"))

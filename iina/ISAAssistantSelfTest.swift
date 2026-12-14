@@ -394,7 +394,7 @@ enum ISAAssistantSelfTest {
   }
 }
 
-// MARK: - Real-event tests (Beta)
+// MARK: - Real-event tests
 
 /// Types with real NSEvents through AppKit's dispatch order and checks the player was untouched.
 enum ISAKeyTest {

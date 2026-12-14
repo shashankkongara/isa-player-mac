@@ -3,8 +3,8 @@
 # their model lists, Google Cloud Vision (/v1/images:annotate) and TMDB (/3/...), streaming in each
 # provider's event format. Key "bad" gets each provider's 401 error.
 #   python3 isa-build/tools/assistant_stub.py [port]          (default 8765)
-# Point the Beta at it (and back with `defaults delete com.isaplayer.beta isaAssistantBaseURL.<p>`):
-#   defaults write com.isaplayer.beta isaAssistantBaseURL.anthropic http://127.0.0.1:8765
+# Point a test copy at it with launch arguments (never the user's own settings), e.g.
+#   <app>/Contents/MacOS/ISA\ Player -isaAssistantBaseURL.anthropic http://127.0.0.1:8765 <video>
 # Each request body is saved (images shortened) to /tmp/isa-stub-<n>-<path>.json.
 import json, re, time, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

@@ -106,6 +106,14 @@ class AboutWindowController: NSWindowController {
       creditsTextView.readRTFD(fromFile: creditsFile)
       creditsTextView.textColor = NSColor.secondaryLabelColor
     }
+    // TMDB's terms ask for this notice wherever its data is used (Isa's titles, plots and cast).
+    let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    let tmdb = NSMutableAttributedString(string: "\n\nTitles, plots and cast in Isa come from ", attributes: [
+      .font: font, .foregroundColor: NSColor.secondaryLabelColor])
+    tmdb.append(NSAttributedString(string: "TMDB", attributes: [.font: font, .link: URL(string: "https://www.themoviedb.org")!]))
+    tmdb.append(NSAttributedString(string: ". This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                                   attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
+    creditsTextView.textStorage?.append(tmdb)
 
     contributorsCollectionView.dataSource = self
     contributorsCollectionView.backgroundColors = [.clear]

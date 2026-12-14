@@ -56,6 +56,8 @@
 | **Subtitle style** | Subtitle button → **Subtitle Style…**: streaming-app presets, fonts, size, outline, shadow, background box. Changes show on the video and are saved for every video. |
 | **Clear saved subtitles** | Subtitles menu or the captions icon in the menu bar → **Clear Saved Subtitles**. |
 | **Readable subtitles** | Cinema-style text that keeps the same proportion on a laptop or a 6K monitor. |
+| **Isa, the built-in assistant** | The sparkle button on the control bar opens a chat beside the picture: ask about the film, the frame on screen or what was just said, by typing or by voice, and ask it to pause, seek, switch subtitles and so on. Uses your own Anthropic, OpenAI or Google Gemini key (kept in the macOS Keychain). Every video starts a fresh chat; past chats are in History. |
+| **One window, the right title** | A file opened from Finder plays in the window you already have, and every title (window, control bar, Isa) is the file now playing. |
 
 <img src="docs/images/player-window.svg" alt="Player window before and after removing black bars">
 
@@ -192,7 +194,13 @@ There are two different kinds of black bars, and ISA Player removes both:
 
 `ISABlackBarDetector` opens the file with FFmpeg on a background thread, decodes **9 frames** spread
 across 10%–90% of the movie, and scans each frame's brightness (luma) inward from all four edges. The
-result is the picture rectangle, cached per file. It takes about 0.05–0.1 s, even for 4K HEVC 10-bit.
+result is the picture rectangle. Decoding 4K HEVC frames in software takes 2–7 s (longer for a file
+streamed from ISA Mount), so the check runs **in the background 2 s after a file opens**, on a
+low-priority queue with two decoding threads (0 dropped frames measured on 4K Dolby Vision while it
+runs), and the answer is kept on disk (`~/Library/Caches/com.isaplayer.app/blackbars.json`, keyed by
+path, size and date). Pressing B then starts the zoom at once: 7–38 ms from the key to the first
+change of the picture, down from 2.1 s. Pressed within the first seconds, B finishes the check at full
+speed first.
 
 ### Applying it
 
@@ -203,8 +211,8 @@ flowchart TD
     T -- "no → turn on" --> N{"Local file?"}
     N -- "stream" --> FILL["Skip detection<br/>just fill the screen"]
     N -- "yes" --> C{"Detected before?"}
-    C -- "cached" --> APPLY
-    C -- "no" --> DET["ISABlackBarDetector<br/>9 frames, background thread"] --> APPLY
+    C -- "found in the background<br/>or on disk" --> APPLY
+    C -- "no (opened seconds ago)" --> DET["ISABlackBarDetector<br/>9 frames, full speed"] --> APPLY
     APPLY["video-crop = W x H + X + Y"] --> Z{"Keep Whole Picture?"}
     Z -- "no (default)" --> P1["panscan = 1<br/>fill the screen"]
     Z -- "yes" --> P0["panscan = 0<br/>no zoom, nothing cut off"]
@@ -565,7 +573,7 @@ The test tools only ever close that test copy, never the ISA Player you're watch
 ISA Player is a modified version of [IINA](https://github.com/iina/iina) by Collider LI and the IINA
 contributors, and is distributed under the same license, the **GNU General Public License v3**
 ([LICENSE](LICENSE)). It builds on [mpv](https://mpv.io), [libplacebo](https://code.videolan.org/videolan/libplacebo),
-[FFmpeg](https://ffmpeg.org) and [libass](https://github.com/libass/libass). The Beta's assistant, Isa,
+[FFmpeg](https://ffmpeg.org) and [libass](https://github.com/libass/libass). The built-in assistant, Isa,
 can look up titles, plots and cast with [TMDB](https://www.themoviedb.org): this product uses the TMDB
 API but is not endorsed or certified by TMDB. The git history keeps
 IINA's full history, with ISA Player's changes on top.

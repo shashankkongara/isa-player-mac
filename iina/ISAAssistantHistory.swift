@@ -2,7 +2,7 @@
 //  ISAAssistantHistory.swift
 //  ISA Player
 //
-//  Isa's chat history (Beta): every conversation with at least one question is kept on this Mac
+//  Isa's chat history: every conversation with at least one question is kept on this Mac
 //  (Application Support/<bundle id>/Isa History, one small JSON file per chat, frames as small
 //  JPEG thumbnails), newest first, at most 500 chats / 60 MB (oldest removed first). Nothing goes
 //  to the cloud. "Save chat history" in Isa's settings turns it off.

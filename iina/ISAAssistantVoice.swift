@@ -2,7 +2,7 @@
 //  ISAAssistantVoice.swift
 //  ISA Player
 //
-//  Voice for the assistant (Beta): the microphone is turned into text on this Mac with Apple's
+//  Voice for the assistant: the microphone is turned into text on this Mac with Apple's
 //  speech recognition (SpeechAnalyzer + SpeechTranscriber, the same engine the Japanese subtitles
 //  use), shown live as it is spoken; answers to spoken questions are read out with the best English
 //  system voice installed, sentence by sentence while the answer streams in.
@@ -19,8 +19,8 @@ enum ISAVoiceError: LocalizedError {
   case micDenied, speechDenied, noAudio, nothingHeard, unavailable(String), failed(String)
   var errorDescription: String? {
     switch self {
-    case .micDenied: return "Isa can't use the microphone. Allow ISA Player Beta in Privacy & Security › Microphone."
-    case .speechDenied: return "Speech recognition is off for ISA Player Beta in Privacy & Security › Speech Recognition."
+    case .micDenied: return "Isa can't use the microphone. Allow ISA Player in Privacy & Security › Microphone."
+    case .speechDenied: return "Speech recognition is off for ISA Player in Privacy & Security › Speech Recognition."
     case .noAudio: return "No sound is coming from the microphone. Check the input device in Sound settings."
     case .nothingHeard: return "Didn't catch that. Click the mic and try again."
     case .unavailable(let why): return why

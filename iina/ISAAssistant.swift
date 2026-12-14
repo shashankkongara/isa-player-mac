@@ -2,7 +2,7 @@
 //  ISAAssistant.swift
 //  ISA Player
 //
-//  The in-player AI assistant (Beta): one per player window. Keeps the chat per file for the
+//  The in-player AI assistant: one per player window. Keeps the chat per file for the
 //  session (memory only), gathers the context when a question is asked, sends it to the chosen
 //  provider and streams the answer into the panel (ISAAssistantPanel).
 //

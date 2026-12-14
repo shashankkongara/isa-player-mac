@@ -7,15 +7,11 @@
 # Test hooks (script-message isa-ui ...): winid <file>, show, hide, hover|press|release <fraction>,
 # bars, panel audio|subs|speed|settings|close, probe <file>|off, knobtrace <file> <seconds>,
 # occlusion <file>, fullscreen.
-# --beta first: the same with the Beta build (build-beta.noindex/…/ISA Player Beta.app).
+# ISA_DERIVED=build-test.noindex: use that build folder instead (see build.sh).
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-APP="$ROOT/build.noindex/Build/Products/Release/ISA Player.app"
-BIN="build.noindex/Build/Products/Release/ISA Player.app/Contents/MacOS"
-if [[ $1 == --beta ]]; then
-  shift
-  APP="$ROOT/build-beta.noindex/Build/Products/Release/ISA Player Beta.app"
-  BIN="build-beta.noindex/Build/Products/Release/ISA Player Beta.app/Contents/MacOS"
-fi
+D=${ISA_DERIVED:-build.noindex}
+APP="$ROOT/$D/Build/Products/Release/ISA Player.app"
+BIN="$D/Build/Products/Release/ISA Player.app/Contents/MacOS"
 if [[ $1 == --quit ]]; then pkill -f "$BIN"; exit 0; fi
 if [[ $1 == --shot ]]; then
   rm -f /tmp/isat.winid

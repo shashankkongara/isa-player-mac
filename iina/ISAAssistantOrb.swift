@@ -2,7 +2,7 @@
 //  ISAAssistantOrb.swift
 //  ISA Player
 //
-//  Isa's orb (Beta): a glass sphere with ribbons of light flowing through it, drawn on the GPU by a
+//  Isa's orb: a glass sphere with ribbons of light flowing through it, drawn on the GPU by a
 //  small Metal shader (no images). The ribbons are three curved sheets of light, integrated through
 //  the sphere's depth so they read as volume; a fresnel rim, a soft highlight and a halo finish it.
 //  ISA Player's colours: coral, magenta and violet, turning to blue and cyan while Isa thinks.

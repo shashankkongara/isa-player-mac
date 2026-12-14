@@ -1,5 +1,5 @@
 # End-to-end check of Isa's tool loop against the stub providers (no keys, no cost).
-# Starts assistant_stub.py, opens a test copy of the Beta on a video for each provider and asks
+# Starts assistant_stub.py, opens a test copy of the app on a video for each provider and asks
 # questions that make the stub call tools; checks the player really changed and what was sent.
 #   python3 isa-build/tools/agenttest.py <app> <video> [start seconds] [expected line ...]
 # <app>: the .app to test (a build copy, never the installed one). Writes /tmp/isa-agenttest.txt.

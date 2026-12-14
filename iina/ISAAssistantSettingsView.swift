@@ -2,7 +2,7 @@
 //  ISAAssistantSettingsView.swift
 //  ISA Player
 //
-//  Isa's settings (Beta), drawn in the style of the control bar's panels, in four short sections:
+//  Isa's settings, drawn in the style of the control bar's panels, in four short sections:
 //  Model (provider, API key, model), Voice (speak answers), Appearance (background, panel size,
 //  text size, orb colour, glow; applied live) and Extra keys (TMDB, Google Vision).
 //  Keys go straight to the Keychain; nothing else is stored here.

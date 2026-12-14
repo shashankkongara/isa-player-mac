@@ -2,7 +2,7 @@
 //  ISAAssistantPanel.swift
 //  ISA Player
 //
-//  Isa's panel (Beta): a dark translucent column on the right of the picture in the style of the
+//  Isa's panel: a dark translucent column on the right of the picture in the style of the
 //  control bar's panels, sized with the bar. It opens out of the sparkle button: a round reveal
 //  from the button, the orb blooming in the middle, then the bar and suggestions sliding in.
 //  A new chat shows the orb and a few quiet suggestions (wrapped, never cut off); once there is a
@@ -1415,7 +1415,8 @@ struct ISAAssistantChatRenderer {
     guard !m.streaming else { return }
     // Meta line: Sources ▸ · Search deeper            Model name
     // Only when the answer really used the web (links to show); never an empty row.
-    let hasSources = !m.sources.isEmpty || (m.lookup?.pages.isEmpty == false && m.note?.contains("image search found") == true)
+    // Gemini's search suggestions count too: Google asks that they are shown with a searched answer.
+    let hasSources = !m.sources.isEmpty || !m.suggestions.isEmpty || (m.lookup?.pages.isEmpty == false && m.note?.contains("image search found") == true)
     let line = NSMutableAttributedString()
     let para = paragraph(spacing: 2)
     para.tabStops = [NSTextTab(textAlignment: .right, location: width)]
@@ -1469,8 +1470,8 @@ struct ISAAssistantChatRenderer {
       out.append(row)
     }
     if !m.suggestions.isEmpty {
-      let s = NSMutableAttributedString(string: "Search  ", attributes: [.font: small, .foregroundColor: NSColor(white: 1, alpha: 0.4), .paragraphStyle: para])
-      for (i, q) in m.suggestions.prefix(3).enumerated() {
+      let s = NSMutableAttributedString(string: "Google Search  ", attributes: [.font: small, .foregroundColor: NSColor(white: 1, alpha: 0.4), .paragraphStyle: para])
+      for (i, q) in m.suggestions.enumerated() {
         if i > 0 { s.append(NSAttributedString(string: "  ·  ", attributes: [.font: small, .foregroundColor: NSColor(white: 1, alpha: 0.3), .paragraphStyle: para])) }
         let url = URL(string: "https://www.google.com/search?q=" + (q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? q))!
         s.append(NSAttributedString(string: q, attributes: [.font: small, .foregroundColor: ISAAssistantChatRenderer.link, .link: url,

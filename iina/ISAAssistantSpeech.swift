@@ -2,7 +2,7 @@
 //  ISAAssistantSpeech.swift
 //  ISA Player
 //
-//  Isa's speaking voice (Beta). Answers to spoken questions are read out sentence by sentence while
+//  Isa's speaking voice. Answers to spoken questions are read out sentence by sentence while
 //  the answer streams in, with one of these voices:
 //   - Gemini (Google's Gemini 3.8 Flash TTS, the same Gemini key; default when a Gemini key is saved),
 //   - ElevenLabs (optional key under Extra keys),

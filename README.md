@@ -6,7 +6,7 @@
 
 <p align="center">
   A personal macOS video player for big 4K movies: Dolby Vision, HDR, smooth 60 fps,<br>
-  one-key black bar removal, quick track switching and in-player subtitle search.
+  one-key Fill screen (the picture zooms to cover the screen, black bars and all), quick track switching and in-player subtitle search.
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 2. [How the player is built](#how-the-player-is-built)
 3. [The life of a frame](#the-life-of-a-frame)
 4. [Dolby Vision](#dolby-vision)
-5. [Black bar removal](#black-bar-removal)
+5. [Fill screen](#fill-screen)
 6. [Smooth 4K and 60 fps playback](#smooth-4k-and-60-fps-playback)
 7. [Subtitles](#subtitles)
 8. [Online subtitle search](#online-subtitle-search)
@@ -42,11 +42,11 @@
 |---|---|
 | **Dolby Vision** (including profile 5 web releases), HDR10, HLG | Just open the file. Correct colours, hardware decoded. |
 | **Smooth 4K / 60 fps** | 0 dropped frames measured on 4K60 HEVC 10-bit and 4K24 Dolby Vision, including entering full screen. |
-| **Remove black bars** | Press **B**, click the black-bars button, or **Video → Remove Black Bars**. Fills whichever screen the window is on. |
-| **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, skip back / forward (15 s, adjustable), volume, title, audio, subtitles, black bars, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
+| **Fill screen** | Press **B**, click the Fill screen button, or **Video → Fill Screen**. The picture grows from the centre until it covers whichever screen (or window) it is on, laptop or monitor, and stops exactly there. |
+| **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, skip back / forward (15 s, adjustable), volume, title, audio, subtitles, Fill screen, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
 | **Centre buttons** | Three large see-through round buttons in the middle of the picture (back 15 s, play / pause, forward 15 s) that fade in and out with the control bar. Settings panel → Centre buttons: show / hide, skip length (5, 10, 15 or 30 s, also used by the bar), size (small, medium, large) and background darkness (0 % = icons only). |
 | **Seek bar previews** | Hover the seek bar to see a large picture of that moment (Dolby Vision and HDR look right). A click glides the knob to the spot; clicking a previewed spot lands on exactly that frame. |
-| **Smooth black bar zoom** | Removing or restoring black bars zooms smoothly at the screen's own refresh rate, with no flicker or black frame, even while a 24 fps film plays. |
+| **Smooth zoom** | Fill screen zooms in and out in half a second at the screen's own refresh rate, with no flicker or black frame, even while a 24 fps film plays. A press while it moves turns it around. |
 | **Audio and subtitle defaults** | Subtitles start off (V turns them on). Audio picks English, then Telugu, then Hindi, else the file's default. |
 | **Fast streaming from network drives** | Files on ISA Mount or another network drive get a 2 GB read-ahead buffer, parallel fetching after a jump, and no stutter right after seeking. |
 | **Quick audio / subtitle switching** | Control-bar buttons with pop-up track lists. **A** = next audio track (never off), **V** / **S** = next subtitle track, then off. |
@@ -59,7 +59,7 @@
 | **Isa, the built-in assistant** | The sparkle button on the control bar opens a chat beside the picture: ask about the film, the frame on screen or what was just said, by typing or by voice, and ask it to pause, seek, switch subtitles and so on. Uses your own Anthropic, OpenAI or Google Gemini key (kept in the macOS Keychain). Every video starts a fresh chat; past chats are in History. |
 | **One window, the right title** | A file opened from Finder plays in the window you already have, and every title (window, control bar, Isa) is the file now playing. |
 
-<img src="docs/images/player-window.svg" alt="Player window before and after removing black bars">
+<img src="docs/images/player-window.svg" alt="Player window before and after Fill screen">
 
 ---
 
@@ -122,9 +122,8 @@ flowchart LR
     B --> M["Dolby Vision RPU<br/>(per-frame metadata)"]
     C --> D
     M --> D["libplacebo: Dolby Vision<br/>reshaping (IPTPQc2 → BT.2020 PQ)"]
-    D --> E["video-crop<br/>(black bar removal)"]
-    E --> H["Subtitles blended into the frame<br/>(libass, placed in the visible picture)"]
-    H --> F["Scale to window<br/>+ panscan zoom"]
+    D --> H["Subtitles blended into the frame<br/>(libass, kept on screen when filled)"]
+    H --> F["Scale to window<br/>+ video-zoom / pan (Fill screen)"]
     F --> G["Tone map / gamut map<br/>to this display (EDR or SDR)"]
     G --> I["CAOpenGLLayer<br/>on screen"]
 ```
@@ -176,56 +175,45 @@ Hardware decoding stays on: VideoToolbox decodes the frame, and libplacebo does 
 
 ---
 
-## Black bar removal
+## Fill screen
 
-There are two different kinds of black bars, and ISA Player removes both:
+Press **B** and the picture grows smoothly from the centre until it covers the whole screen it is on
+(laptop, monitor, or the window), and stops exactly there: on one side it just touches the edge, on
+the other a little goes past. Press B again and it shrinks back the same way.
 
-1. **Bars inside the file.** A 2.39:1 "scope" movie is usually stored in a 16:9 frame. Those bars are
-   real black pixels, so the player has to **detect and crop** them.
-2. **Bars from the screen shape.** Even after cropping, a 2.39:1 picture on a 16:10 MacBook or a 16:9
-   monitor leaves bars. Filling the screen means **zooming** until the picture covers it, which trims
-   a little off the left and right.
+Nothing is cut off the file. Many films carry black bars inside the picture (a 2.39:1 film stored in a
+16:9 frame); the zoom simply pushes them off the screen. To fill with the real picture rather than the
+bars, ISA Player measures where the picture is.
 
-<img src="docs/images/crop-and-fill.svg" alt="Crop then fill">
-
-### Detecting the bars
+### Finding the picture
 
 <img src="docs/images/detector.svg" alt="How the detector reads a frame">
 
 `ISABlackBarDetector` opens the file with FFmpeg on a background thread, decodes **9 frames** spread
-across 10%–90% of the movie, and scans each frame's brightness (luma) inward from all four edges. The
-result is the picture rectangle. Decoding 4K HEVC frames in software takes 2–7 s (longer for a file
-streamed from ISA Mount), so the check runs **in the background 2 s after a file opens**, on a
-low-priority queue with two decoding threads (0 dropped frames measured on 4K Dolby Vision while it
-runs), and the answer is kept on disk (`~/Library/Caches/com.isaplayer.app/blackbars.json`, keyed by
-path, size and date). Pressing B then starts the zoom at once: 7–38 ms from the key to the first
-change of the picture, down from 2.1 s. Pressed within the first seconds, B finishes the check at full
-speed first.
+across 10%–90% of the movie, and scans each frame's brightness (luma) inward from all four edges; the
+picture is the largest area seen across them, so real picture is never pushed off. The check runs **in
+the background 2 s after a file opens** (low priority, two decoding threads, 0 dropped frames measured
+on 4K Dolby Vision) and the answer is kept on disk (`~/Library/Caches/com.isaplayer.app/blackbars.json`).
+Pressed before it is known, B fills with the whole frame at once and, when the answer arrives, glides
+once more to the right size.
 
-### Applying it
+### How it moves
 
 ```mermaid
 flowchart TD
-    K["Press B · click button · Video menu"] --> T{"Removal on?"}
-    T -- "yes → turn off" --> OFF["video-crop cleared<br/>panscan = 0"]
-    T -- "no → turn on" --> N{"Local file?"}
-    N -- "stream" --> FILL["Skip detection<br/>just fill the screen"]
-    N -- "yes" --> C{"Detected before?"}
-    C -- "found in the background<br/>or on disk" --> APPLY
-    C -- "no (opened seconds ago)" --> DET["ISABlackBarDetector<br/>9 frames, full speed"] --> APPLY
-    APPLY["video-crop = W x H + X + Y"] --> Z{"Keep Whole Picture?"}
-    Z -- "no (default)" --> P1["panscan = 1<br/>fill the screen"]
-    Z -- "yes" --> P0["panscan = 0<br/>no zoom, nothing cut off"]
+    K["Press B · click button · Video menu"] --> G["Target = the picture just covering the view<br/>zoom k = max(viewW / picW, viewH / picH) of the fitted size<br/>centred on the picture"]
+    G --> L["The video layer's transform moves the picture<br/>every screen refresh, ~0.5 s, eased"]
+    L --> R["At rest: mpv video-zoom / video-pan take over<br/>on the same drawn frame as the transform resets"]
 ```
 
-- **It adapts to any screen.** `panscan` is relative to the current window, so mpv recomputes the
-  zoom when you go full screen or move the window between your laptop and a monitor.
-- **It follows the playlist.** Once on, it stays on for the next files. Each file gets its own
-  detection, and a crop is never carried over from the previous file.
-- **Options** (Video menu): *Keep Whole Picture* crops the baked-in bars without zooming. *Remove
-  Black Bars Automatically* turns it on for every file. Both are off by default.
-- **Never saved by "resume".** Crop and zoom are excluded from mpv's watch-later state, so a resumed
-  file never opens oddly zoomed.
+- **Any screen.** The target is worked out from the view it is on now; going full screen, resizing the
+  window or moving to another display recomputes it at once.
+- **It follows the playlist.** Once on, the next files fill too, each at its own size.
+- **Subtitles stay as they are.** Subtitles are part of the frame, so while filled they are drawn
+  smaller by the zoom and raised to the bottom of what is on screen: same size and place as normal.
+- **Option** (Video menu, Settings panel): *Fill Screen Automatically* fills every file as it opens.
+- **Never saved by "resume".** Zoom, pan and the subtitle correction are excluded from mpv's
+  watch-later state, so a resumed file never opens oddly zoomed.
 
 ---
 
@@ -286,7 +274,7 @@ November 2026). In ISA Player it showed subtitles late, not at all, or with lett
 mixed together. Blending subtitles into the video frame, the way VLC and most players do, makes them
 part of the frame, so they can never be out of step with it.
 
-### Subtitles with black bars removed
+### Subtitles on films with built-in bars
 
 ```mermaid
 flowchart LR
@@ -303,8 +291,8 @@ flowchart LR
 Many web releases (Hridayapoorvam, The Raja Saab, Son of Sardaar 2) are 16:9 files with the black bars
 built into the picture; others (Dhurandhar) are stored without bars. mpv positioned blended subtitles
 against the whole source frame, so on files with built-in bars the subtitle landed in the bar that
-black bar removal crops away. [`isa-build/mpv-subtitle-crop-fix.patch`](isa-build/mpv-subtitle-crop-fix.patch)
-makes mpv lay subtitles out inside the visible picture instead. When bars are removed while paused,
+the old black bar removal cropped away. [`isa-build/mpv-subtitle-crop-fix.patch`](isa-build/mpv-subtitle-crop-fix.patch)
+makes mpv lay subtitles out inside the visible picture instead. When Fill screen changes while paused,
 ISA Player re-draws the current frame (a zero-length exact seek) so the subtitle moves at once.
 
 **No flicker when the line changes.** mpv's new renderer uploaded the subtitle picture to the graphics
@@ -402,7 +390,7 @@ unreliable (see the skill's notes), so this is the clean option for now.
 
 ## Audio and subtitle track switching
 
-The control bar defaults to **Audio · Subtitles · Black Bars · Playlist · Quick Settings**.
+The control bar defaults to **Audio · Subtitles · Fill Screen · Playlist · Quick Settings**.
 
 - **Audio button**: pop-up list of every audio track (language, codec, channels). Click one to switch.
 - **Subtitle button**: embedded subtitle tracks, matching external `.srt`/`.ass` files next to the

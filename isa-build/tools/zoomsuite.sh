@@ -19,7 +19,7 @@ CLICK=$T/click; [[ $HOW == click ]] && { swiftc -O isa-build/tools/click.swift -
 FIX=(); [[ $MODE == fixed ]] && FIX=(-isaTestFixedWindow YES)
 START=(); [[ -n $AT ]] && START=(--mpv-start=$AT)
 rm -f $S
-zsh isa-build/tools/uitest.sh "$F" --mpv-geometry=1280x720 $START -isaBlackBarsKeepWholePicture $KW -isaAutoRemoveBlackBars NO $FIX -isaZoomLog $T/zoom.log >/dev/null 2>&1
+zsh isa-build/tools/uitest.sh "$F" --mpv-geometry=1280x720 $START -isaAutoRemoveBlackBars NO $FIX -isaZoomLog $T/zoom.log >/dev/null 2>&1
 for i in {1..40}; do [[ -S $S ]] && break; sleep 1; done
 sleep 3; I '["script-message","isa-ui","tobuiltin"]' >/dev/null; sleep 5
 I '["set_property","loop-file","inf"]' >/dev/null

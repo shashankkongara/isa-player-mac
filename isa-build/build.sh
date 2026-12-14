@@ -3,8 +3,6 @@
 #   zsh isa-build/build.sh                    build.noindex/Build/Products/Release/ISA Player.app
 #   zsh isa-build/build.sh --install          also copy it to /Applications. An open ISA Player keeps
 #                                             running the old version; the new one starts next launch.
-#   zsh isa-build/build.sh --beta [--install] "ISA Player Beta" (com.isaplayer.beta): a separate app with
-#                                             its own settings, for trying a change before it goes in.
 #   ISA_DERIVED=build-test.noindex zsh isa-build/build.sh
 #                                             a test copy in another folder, leaving build.noindex
 #                                             (the copy that may be playing) alone.
@@ -20,11 +18,10 @@ NAME="ISA Player"; BUNDLE_ID=com.isaplayer.app; DERIVED=${ISA_DERIVED:-build.noi
 for arg in "$@"; do
   case $arg in
     --install) INSTALL=1 ;;
-    --beta) NAME="ISA Player Beta"; BUNDLE_ID=com.isaplayer.beta; DERIVED=build-beta.noindex ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
-if [[ $INSTALL == 1 && $BUNDLE_ID == com.isaplayer.app.test ]]; then
+if [[ $INSTALL == 1 && $BUNDLE_ID != com.isaplayer.app ]]; then
   echo "A test copy (ISA_DERIVED=$DERIVED) can't be installed; build without ISA_DERIVED." >&2; exit 2
 fi
 

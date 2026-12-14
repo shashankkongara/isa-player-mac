@@ -213,23 +213,18 @@ def run_file(video):
     else:
         check(f"{tag}: seek bar preview picture", False, "no preview frame")
     m.ui("hide"); time.sleep(0.3)
-    # Black bars: B on and off; the crop must really reach the picture.
+    # Fill screen: B on and off; never a crop, the zoom is the fill and covers the view.
     m.set("pause", False); time.sleep(0.5)
-    full_h = m.get("video-params/crop-h")
-    m.key("b"); time.sleep(3)
-    crop = m.get("video-crop") or ""
-    out_h = m.get("video-out-params/crop-h")
-    if crop:
-        want_h = int(crop.split("x")[1].split("+")[0])
-        check(f"{tag}: B removes the bars (crop on the picture)", out_h == want_h and m.get("video-zoom") == 0, f"crop {crop}, picture h {out_h}")
-    else:
-        check(f"{tag}: B on a film without bars changes nothing", out_h == full_h, f"no crop, picture h {out_h}")
-    shot(m, f"{tag}-bars-removed")
+    # (the B key is an ISA Player command, which mpv's IPC keypress doesn't reach: use the same action)
+    m.ui("bars"); time.sleep(3)
+    zoom = m.get("video-zoom") or 0
+    check(f"{tag}: B fills the screen (zoom, no crop)", zoom > 0 and not (m.get("video-crop") or ""), f"video-zoom {zoom}")
+    shot(m, f"{tag}-filled")
     m.cmd("seek", 30, "relative"); time.sleep(2)
-    check(f"{tag}: bars stay removed after a seek", (m.get("video-crop") or "") == crop and m.get("video-out-params/crop-h") == out_h)
-    m.key("b"); time.sleep(3)
-    check(f"{tag}: B again brings the bars back", (m.get("video-crop") or "") == "" and m.get("video-out-params/crop-h") == full_h and m.get("video-zoom") == 0,
-          f"picture h {m.get('video-out-params/crop-h')} zoom {m.get('video-zoom')}")
+    check(f"{tag}: still filled after a seek", abs((m.get("video-zoom") or 0) - zoom) < 1e-6)
+    m.ui("bars"); time.sleep(3)
+    check(f"{tag}: B again brings the normal picture back", m.get("video-zoom") == 0 and m.get("video-pan-x") == 0 and m.get("video-pan-y") == 0,
+          f"zoom {m.get('video-zoom')}")
     # Window title is the file.
     title = subprocess.run(["swift", f"{ROOT}/isa-build/tools/winlist.swift",
                             subprocess.run(["pgrep", "-n", "-f", "Release/ISA Player.app/Contents/MacOS/ISA Player --mpv-input-ipc-server=/tmp/isat.sock"],

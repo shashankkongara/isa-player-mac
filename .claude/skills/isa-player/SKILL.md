@@ -179,122 +179,12 @@ coordinates (libplacebo sets `pt = 1`), so the correct `size` there is `vec2(1.0
 `sample_src_is_rect()` and emits `vec2(1.0)` for rectangle textures. Check after any libplacebo
 update: `grep -c 'Failed compiling' /tmp/isa-mpv.log` must be 0.
 
-## Black bar removal
+## Black bar removal (replaced by Fill screen, 14 Dec 2026)
 
-Two kinds of bars: **baked into the file** (2.39:1 picture in a 16:9 frame → must detect and crop)
-and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming the sides).
-
-### Detector (`ISABlackBarDetector.m`)
-
-- Opens the file with FFmpeg (separately from mpv), picks the best video stream, slice-threaded
-  software decoder (one frame per packet, no pipeline delay).
-- 9 samples evenly between 10% and 90% of the duration (skips intros/credits); seeks with
-  `AVSEEK_FLAG_BACKWARD`, takes the first decoded frame (max 400 packets).
-- Reads the luma plane directly for planar YUV of any depth (P010/yuv420p10le included, shifting to
-  8-bit), else converts to GRAY8 with swscale.
-- A row/column is black when `average ≤ black + 14` **and** at most 0.5% of samples are brighter
-  than `black + 40` (`black` = 16 for limited range, 0 for full). Scans inward from each edge,
-  every 2nd pixel.
-- A frame is unusable if the remaining picture is under a quarter of the frame (fades, dark shots).
-- Takes the **smallest** bar on each side across usable frames (dark scenes only make bars look
-  bigger, so this never cuts into the picture). Needs ≥ 3 usable frames.
-- Bars under 1% of the dimension are ignored; real bars get `max(2, height/540)` px extra (hides the
-  blended grey edge line); offsets/sizes rounded to even.
-- Measured (Dec 2026, bbtest): 2.0 s for the 4K DV clip, 7 s for a 4K HEVC file on ISA Mount, 11 s
-  for another (network reads); 0.2–0.3 s for 1080p. The old "0.04–0.1 s" note was wrong.
-  `skip_frame = AVDISCARD_NONKEY` was tried and **breaks detection** (open-GOP files give no frames →
-  nil): don't.
-- **Found before the click (14 Dec)**: `isaPrefetchBlackBars` runs 2 s after `fileLoaded`
-  (`isaBlackBarsPrefetchDelay`, off with `isaBlackBarsPrefetch NO`) on a `.utility` queue with 2 decoder
-  threads (`detectInFile:samples:threads:`); results also go to `ISABlackBarDiskCache`
-  (`~/Library/Caches/<bundle>/blackbars.json`, key path|size|mtime). Concurrent askers share one
-  detection (`state.waiting`). B with a known result: 3–38 ms to the first picture change (was 2.1 s);
-  pressed in the first seconds it finishes the check at full speed. 0 dropped frames on the 4K DV
-  clip while it runs. Measure with `isa-build/tools/barstime.py <app> <video> <wait> <fullscreen 0|1>`.
-
-### The zoom itself (14 Dec, round 8: "it flickers for a split second")
-
-- **What was wrong** (recorded frame by frame, not guessed): while a film plays, mpv only takes a
-  new `video-zoom` when its video thread wakes for the next film frame (it sleeps until each frame's
-  time, uninterruptibly), and every zoom change made the core re-read `current-window-scale`
-  (observed by mpv's own `stats.lua` and by upstream), which waits for that same thread: so the zoom
-  moved ~20 times a second in uneven steps, the main thread stalled up to 58 ms per step, and the
-  extra forced redraws sometimes drew a fully **black frame** (a redraw of an older frame after newer
-  ones were queued). Paused it was smooth (vo thread idle). `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME`
-  also blocks our GL queue after every new frame until its display time, so no extra draws fit.
-- **Fix, full screen** (`isaLayerZoom`): the picture is moved by the video layer's `transform` at
-  120 Hz on the main thread (no mpv calls per step, no extra redraws); mpv's crop/fill changes only
-  once: off→on, the crop is set at the start (invisible: with fill 0 a letterbox crop only removes
-  rows that are off the picture anyway, `cropIsInvisible`), the fill at the end; on→off, the fill
-  goes to 0 at the start and the crop is removed after. Fill changes land on the right frame via
-  `ViewLayer.isaQueueHandover`: drawing held while the settings change, then the next frame is drawn
-  one pixel wider - **libmpv re-reads the vo options (`m_config_cache_update`) whenever the target
-  size changes** - and gets the transform in the same transaction. The crop goes through a video
-  reconfig instead (~0.15 s later, seen in `video-out-params/crop-h`), so the fill waits for it.
-  Sine ease in-out, 0.5 s.
-- Window recordings (`ScreenCaptureKit` window capture) sometimes show the transform one refresh
-  before the new picture at the end; display recordings (`ISA_ZOOMREC_DISPLAY=1`) never did in 12
-  runs: window capture composes the layers itself. Use the display mode to judge.
-- Not used when windowed (the window reshapes), paused, zoomed/panned by hand, or for pillarbox
-  crops: there the old mpv `video-zoom` path runs, now with `window-scale` unobserved for the half
-  second (`MPVController.isaHoldWindowScale`, own reply id), async sets
-  (`isaSetDoubleAsync`), sizes from the view, and forced redraws only when paused.
-- Measured (`isa-build/tools/zoomrec.swift`, test window on the built-in screen via
-  `isa-ui tobuiltin`): DV clip 40-100 picture steps per second, steps 3-5 px, 0 black frames,
-  0 backward steps, 0 dropped frames; same on Aaryan (4K HDR) and Amaran (SDR) from ISA Mount.
-  Before: 9-12 steps over 0.5 s, steps up to 90 px, a black frame in 1 of 2 runs.
-
-### Applying (`ISABlackBars.swift`)
-
-- State per player in `PlaybackInfo.isaBlackBars` (`ISABlackBarState`: `enabled`, `generation`,
-  per-path `cache`). `generation` discards late detection results after a toggle or file change.
-- On: `video-crop = WxH+X+Y` and `panscan = 1` (fill) or `0` (Keep Whole Picture). Off:
-  `video-crop = ""`, `panscan = 0`. Streams (network) skip detection and just fill.
-- Every `fileLoaded` resets crop/panscan first (never carry a crop to the next file), then re-applies
-  if removal is on or "automatically" is set (`isaAutoRemoveBlackBars`).
-- `panscan` is relative to the window, so it adapts to laptop vs monitor and full screen by itself.
-  **Windowed**, upstream resizes the window to the cropped aspect, so there are no bars either – the
-  window gets wider/shorter. (A screenshot taken right after toggling can catch the window
-  mid-resize; wait ~1 s.)
-- `video-crop`, `panscan` and `video-zoom` are removed from mpv `watch-later-options` in
-  `MPVController.mpvInit`, so resuming a movie never restores an old zoom.
-- **14 Dec: mpv master sometimes drops a `video-crop` change made during playback** (the option reads
-  the new value, the picture stays uncropped, ~5 of 16 presses on a test film; this was the "B doesn't
-  bring the bars back / over-zoomed" report on Hridayapoorvam). Re-setting the same value does nothing.
-  `isaSetVideoCrop` (all three set sites) checks `video-out-params/crop-w/h` at 0.2/0.5/1.0 s
-  (`video-params/crop-*` is the decoder's own value, without the user crop) and nudges with
-  `video-aspect-override` = dw/dh and back (or `seek 0 relative+exact`), which applies it at once.
-  The zoom's rest value is always 0 (it used to take the current `video-zoom`, so a stray zoom became
-  permanent), and both zoom timers give up after 1.5 s and snap to the end state. Paused: the zoom waits
-  for the crop reconfig (`video-out-params/crop-h`) before starting, else the forced redraw shows black.
-- **Test copies have their own bundle id** (`com.isaplayer.app.test`, set by build.sh whenever
-  `ISA_DERIVED` is not build.noindex; such a copy can't be `--install`ed). Before 14 Dec they shared
-  `com.isaplayer.app` with his player, so a settings-panel test that toggled "Keep the whole picture" left it
-  on in his real preferences (and hardware decoding off, auto-remove on): B then only trimmed the bars in
-  full screen and he thought the fill was broken. uitest/perftest/subtest.sh and the Python tools
-  (`testcopy.require_test_copy`) refuse any other copy. Launch arguments go to the argument domain, but
-  `Preference.set` from a clicked setting writes the app domain, so isolation by bundle id is the only safe way.
-- **Second zoom (14 Dec, his report "it zooms in, then zooms in again").** A new crop reaches the screen
-  only with new film frames. The layer zoom gave up waiting after 1.0 s (and the watchdog after 1.5 s)
-  and applied the fill anyway; with the crop not there yet the fill draws the uncropped 16:9 frame,
-  which on his 16:9 monitor is the letterboxed picture again, and the late crop then zooms it a second
-  time. The mpv (window/paused) path did the same after 0.6 s. Now both hold the zoom until the crop is on
-  the picture (up to `isaCropWaitLimit` = 10 s), the mpv path sets the crop first and the zoom only once it
-  shows (when the crop alone changes nothing on screen), and the "crop dropped" nudge only fires after the
-  film has moved on 6+ frames without it (a buffering stream isn't nudged). Not reproduced on the test copy
-  (crop arrived in 0.15 s every time); this was the one code path that could zoom twice. zoomsuite now
-  records 6 s per press and fails on a second move (`zoommoves.py`); `key|button|click` input
-  (`isa-ui clickbars` = the button's own action; `click` moves the real pointer, only when he is away).
-- zoomsuite also checks the fill: after B with Keep whole off, the window capture must have 0 black rows
-  (`edgebars.py`). Its motion verdict comes from content edges; a dark scene can fake a "jump back" on one edge
-  (Hridayapoorvam ~5415 s): check the other edge in `r<n>.txt` before calling it a bug.
-- Acceptance list and results: `isa-build/ACCEPTANCE.md`. Tools: `regress.py` (per-file pass, 20+ checks),
-  `subcheck.py`, `barsedge.py`, `zoomsuite.sh <file> fixed|window|full YES|NO <n> [play|pause]`.
-- UI: `Preference.ToolBarButton.blackBars` (icon `rectangle.expand.vertical`, highlighted
-  `rectangle.inset.filled`), `ISACommand.toggleBlackBars` = `toggle-black-bars` bound to **B** via
-  `#@iina b toggle-black-bars` in `ISAPlayer/config/default-input.conf`, Video menu items added in
-  code by `ISAMenuActions.install` (after the Crop submenu) with states refreshed in
-  `MenuController.updateVideoMenu`.
+The old feature cropped the bars (`video-crop`) and filled with `panscan`. Its history (crop arriving late,
+nudges, watchdogs, the double zoom he saw) is why Fill screen never crops: see "Fill screen" at the end.
+The detector (`ISABlackBarDetector`, background check 2 s after open, `blackbars.json` cache) is kept and
+now only tells Fill screen where the real picture is.
 
 ## Frame timing and smoothness
 
@@ -331,7 +221,7 @@ Settings (forced in `MPVController.mpvInit`, defaults in `Preference.swift`):
 
 ### The crop bug and its patch
 
-Black bar removal sets `video-crop`. mpv's blend path computes the subtitle canvas margins from the
+(History: black bar removal set `video-crop`; Fill screen doesn't, but the patch stays.) mpv's blend path computes the subtitle canvas margins from the
 source crop (`mb = (crop.y1 - image_h) * ry` …). With a crop they go **negative**, so libass lays the
 subtitle out against the *uncropped* frame. On 16:9 files with **built-in bars** (Hridayapoorvam,
 The Raja Saab, Son of Sardaar 2) the subtitle sits at the bottom of that frame – inside the bar that the
@@ -340,7 +230,7 @@ stored without bars (Dhurandhar, 3840×1608) get no crop, only panscan, so they 
 `isa-build/mpv-subtitle-crop-fix.patch` (in `video/out/gpu_next/video.c`, `mppl_video_render_frame`)
 clamps those margins at 0 for `blend-subtitles=yes`, so subtitles are laid out in the visible picture.
 
-When bars are toggled while **paused**, mpv reuses the cached frame and its old subtitle overlay, so
+When Fill screen changes while **paused**, mpv reuses the cached frame and its old subtitle overlay, so
 `isaRedrawBlendedSubtitles()` does `seek 0 relative+exact` to redraw at once (toggling `sub-visibility`
 does **not** trigger a redraw – tried).
 
@@ -792,7 +682,6 @@ a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*
 ## Ideas / open items
 
 - Optional HDR → SDR tone-mapping presets for the built-in display vs the 6K monitor.
-- Remember "Keep Whole Picture" per display.
 - Black bars for streams (detect from mpv's own frames via `screenshot-raw` instead of FFmpeg).
 - Track upstream releases: rebase onto a new tag, re-pin `libs.sha256`, rebuild the engine.
 - Whisper engines (large-v3, turbo + Apple Translation) for Generate English Subtitles.
@@ -842,7 +731,7 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   `video-zoom` is never saved. Off switch: defaults key `isaSmoothZoom` = NO.
 - Checked with `isa-build/tools/zoomtrace.py` (picture size on screen every ~15 ms) on the DV P5
   clip, windowed, both directions: steady picture, 0 dropped frames. NOT yet seen in full screen
-  (user was watching); full screen and "Keep whole picture" need his eyes.
+  (user was watching); full screen and Fill screen need his eyes.
 
 
 ### Seek bar animation (13 Dec 2026)
@@ -960,11 +849,10 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
     `~/ISA Mount/Suits (2011) S04E09 …` / `S04E10 …`.
   - History entries were saved with the *next* file's name (persist runs after the URL changed): the
     chat now keeps its own `fileURL`.
-  - Black bars: see Black bar removal → "Found before the click".
   - Pre-existing, not from these changes: 3–17 dropped frames *while entering full screen* on the 4K DV
     clip (same with background detection off); 0 in steady playback.
 
-## Fill screen (rebuilt 14 Dec 2026, branch fill-screen, Beta app)
+## Fill screen (rebuilt 14 Dec 2026; in the main app since 14 Dec)
 
 His words: "the idea is not to remove the black bars. The idea is expand the video and fill the
 screen, whichever screen it is, monitor or laptop ... slowly zoom in from the center to the point
@@ -982,4 +870,3 @@ crop checks, nudges, watchdogs, "Keep whole picture") is gone. `ISAFillScreen.sw
   lowest row on screen, so they look as they do normally. `isaUserSubScale` is the user's size.
 - Not saved for resume: video-zoom/pan, sub-margin-y, sub-scale (watch-later-options).
 - Settings: "Fill screen" (B) and "Fill screen automatically" (old key isaAutoRemoveBlackBars kept).
-- Beta: `zsh isa-build/build.sh --beta --install` → /Applications/ISA Player Beta.app (com.isaplayer.beta).

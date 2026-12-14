@@ -31,3 +31,4 @@ screencapture -x -o -l $WIN "$OUT-playing.png"
 sips -Z 700 "$OUT-paused.png" --out "$OUT-paused-s.png" > /dev/null
 sips -Z 700 "$OUT-playing.png" --out "$OUT-playing-s.png" > /dev/null
 kill $PID
+zsh "${0:A:h}/unregister.sh" "$APP"

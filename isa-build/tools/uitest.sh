@@ -12,7 +12,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 D=${ISA_DERIVED:-build.noindex}
 APP="$ROOT/$D/Build/Products/Release/ISA Player.app"
 BIN="$D/Build/Products/Release/ISA Player.app/Contents/MacOS"
-if [[ $1 == --quit ]]; then pkill -f "$BIN"; exit 0; fi
+if [[ $1 == --quit ]]; then pkill -f "$BIN"; zsh "${0:A:h}/unregister.sh" "$APP"; exit 0; fi
 if [[ $1 == --shot ]]; then
   rm -f /tmp/isat.winid
   python3 "$ROOT/isa-build/tools/ipc.py" /tmp/isat.sock '["script-message","isa-ui","winid","/tmp/isat.winid"]' > /dev/null

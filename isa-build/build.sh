@@ -35,6 +35,8 @@ if ! xcodebuild -project ISAPlayer.xcodeproj -scheme ISAPlayer -configuration Re
 fi
 APP="$DERIVED/Build/Products/Release/$NAME.app"
 echo "==> Built: $APP"
+# Keep the build copy out of Finder's "Open With" (only /Applications should be listed).
+zsh "${0:A:h}/tools/unregister.sh" "$APP"
 
 if (( INSTALL )); then
   rm -rf "/Applications/$NAME.app"

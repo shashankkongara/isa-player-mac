@@ -17,6 +17,7 @@ Tools (all in `isa-build/tools/`, all drive a **test copy**, never the open play
 | `titletest.py` | titles follow the file, one window per file |
 | `round5test.py`, `round6test.py`, `agenttest.py`, `isa-assistant selftest` | Isa: chats, history, voice, tools, providers (stub servers) |
 | `brandscan.sh` | no upstream name in any text a user can read |
+| `unregister.sh <app>\|--all` | keeps build/test copies out of Finder's Open With; build.sh, uitest.sh --quit, perftest.sh and subtest.sh call it |
 
 ## Results
 
@@ -53,6 +54,7 @@ AVC Telugu/Hindi (ISA Mount), Suits S04E04/E06 cuts (English, embedded subs), BK
 | Isa voice ducking | pass | film volume 50 → 16.5 while speaking, back to 50 after |
 | Menus, Settings windows, About, welcome | pass | uitext: every menu, every Settings page, About, welcome window read as text |
 | No upstream name visible | pass with the known exceptions | uitext: only About's licence text/contributors and the bundled OpenSubtitles plugin's own description |
+| Only one ISA Player in Open With | pass (fixed) | Open With for mkv/mp4 lists /Applications/ISA Player.app only; launching and quitting a test copy leaves 1 registration |
 | Default app | pass | mkv, mp4, mov, avi, m4v, webm, ts open in /Applications/ISA Player.app |
 | Log scan | pass | no unrecognized selector, nib or exception lines; only "Could not find image named 'forward'/'osc_float'" (upstream, harmless) |
 

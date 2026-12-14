@@ -489,6 +489,13 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
 
 ## Default video player
 
+- **Only one ISA Player in Finder's Open With.** Launching or building any .app registers it with Launch
+  Services, `.noindex` only keeps it out of Spotlight. On 14 Dec Open With showed three ISA Players (the
+  build.noindex and build-test.noindex copies, plus stale entries for deleted clean-clone builds).
+  `isa-build/tools/unregister.sh` (`lsregister -u`) now runs after every build and when the test tools
+  quit their copy; `unregister.sh --all` clears every copy outside /Applications. "IINA" in the list is
+  the real IINA app (`com.colliderli.iina`, /Applications/IINA.app), not ours.
+
 `swift isa-build/tools/setdefault.swift` makes ISA Player the default app for every extension in its
 video document types (37 on Nov 2026: mkv, mp4, mov, avi, wmv, webm, ts/m2ts/mts, flv, vob, rmvb, …);
 audio, gif, playlists stay as they are; `--check` lists current defaults. Uses

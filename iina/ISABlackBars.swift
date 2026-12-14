@@ -37,6 +37,10 @@ final class ISABlackBarState {
   var zoomTimer: Timer?
   var restZoom: Double?
   var finalPanscan: Double?
+  /// mpv's window-scale observer is paused for the zoom (see MPVController.isaHoldWindowScale).
+  var windowScaleHeld = false
+  /// Ends a running full-screen (layer) zoom at once, at its final size.
+  var finishLayerZoom: (() -> Void)?
 }
 
 private let detectionQueue = DispatchQueue(label: "com.isaplayer.blackbars", qos: .userInitiated)
@@ -232,6 +236,7 @@ extension PlayerCore {
   /// End a running zoom animation at once, at its final size.
   func isaFinishPictureZoom() {
     let zoomState = info.isaBlackBars
+    if let finish = zoomState.finishLayerZoom { finish(); return }
     guard let timer = zoomState.zoomTimer else { return }
     timer.invalidate()
     zoomState.zoomTimer = nil
@@ -265,8 +270,18 @@ extension PlayerCore {
   /// the window follows the new picture shape at the same time).
   func isaSetPictureGeometry(crop: String, panscan: Double, animated: Bool) {
     let zoomState = info.isaBlackBars
+    // A full-screen zoom still running: finish it first (mpv then holds its end state).
+    zoomState.finishLayerZoom?()
     zoomState.zoomTimer?.invalidate()
     zoomState.zoomTimer = nil
+    func holdWindowScale(_ hold: Bool) {
+      guard zoomState.windowScaleHeld != hold else { return }
+      zoomState.windowScaleHeld = hold
+      mpv.isaHoldWindowScale(hold)
+    }
+    // Before any other call into mpv: with window-scale watched, each read below can wait for the
+    // next film frame.
+    if animated { holdWindowScale(true) }
     // An animation that was cut short leaves its zoom behind: start from the size on screen.
     let restZoom = zoomState.restZoom ?? mpv.getDouble(MPVOption.Video.videoZoom)
     zoomState.restZoom = restZoom
@@ -276,6 +291,7 @@ extension PlayerCore {
       mpv.setDouble(MPVOption.Video.panscan, panscan)
       mpv.setDouble(MPVOption.Video.videoZoom, restZoom)
       zoomState.restZoom = nil
+      holdWindowScale(false)
       isaRedrawBlendedSubtitles()
     }
 
@@ -303,6 +319,27 @@ extension PlayerCore {
       return
     }
 
+    // Full screen (the window keeps its shape): move the picture with the video layer's transform,
+    // which the screen updates on every refresh, whatever the film's frame rate.
+    // Needs: playing (a crop change reaches the screen with the next film frames), one side being
+    // the whole frame fitted, and the crop only cutting rows (or columns) that fitting leaves
+    // outside the picture anyway, so changing the crop alone changes nothing on screen.
+    func cropIsInvisible(_ spec: String) -> Bool {
+      let r = PlayerCore.isaCropRect(spec, frame: (fw, fh))
+      let s0 = PlayerCore.isaScale(fw, fh, in: W, H, panscan: 0), s1 = PlayerCore.isaScale(r.w, r.h, in: W, H, panscan: 0)
+      return abs(s1 - s0) / s0 < 0.001 &&
+        abs(s1 * (fw / 2 - r.x - r.w / 2)) < 1.5 && abs(s1 * (fh / 2 - r.y - r.h / 2)) < 1.5
+    }
+    if mainWindow.fsState.isFullscreen || UserDefaults.standard.bool(forKey: "isaTestFixedWindow"),
+       !UserDefaults.standard.bool(forKey: "isaZoomWithMpv"), info.state == .playing,
+       (oldCrop.isEmpty && oldPanscan == 0) || (crop.isEmpty && panscan == 0),
+       cropIsInvisible(oldCrop), cropIsInvisible(crop), abs(restZoom) < 1e-6, abs(currentZoom) < 1e-6,
+       mpv.getDouble(MPVOption.Video.videoPanX) == 0, mpv.getDouble(MPVOption.Video.videoPanY) == 0 {
+      zoomState.restZoom = nil
+      isaLayerZoom(from: (oldCrop, oldPanscan), to: (crop, panscan), frame: (fw, fh), hold: holdWindowScale)
+      return
+    }
+
     // While animating, panscan is held at 0 or 1 - whichever already draws the new picture closest
     // to its size on screen now - and `video-zoom` makes up the difference. Windowed, that choice
     // keeps the picture still while the window changes to the new shape (that resize blocks
@@ -324,10 +361,20 @@ extension PlayerCore {
     var started: Double?
     let begun = CACurrentMediaTime()
     var from = startScale
-    let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-      guard let self, self.info.state.active, zoomState.zoomTimer === timer else { timer.invalidate(); return }
-      let W = Double(self.mpv.getInt(MPVProperty.osdWidth)), H = Double(self.mpv.getInt(MPVProperty.osdHeight))
-      guard W > 0, H > 0 else { return }
+    // The zoom last asked for. Each step only sends a new value (without waiting for mpv's core)
+    // and reads nothing back: the screen size comes from the view, scaled to mpv's pixels.
+    var lastZoom = restZoom + log2(startScale / holdScale)
+    let view = mainWindow.videoView
+    let viewStart = view.convertToBacking(view.bounds).size
+    let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+      guard let self, self.info.state.active, zoomState.zoomTimer === timer else {
+        timer.invalidate()
+        if zoomState.zoomTimer == nil { holdWindowScale(false) }
+        return
+      }
+      let now = view.convertToBacking(view.bounds).size
+      guard viewStart.width > 0, viewStart.height > 0, now.width > 0, now.height > 0 else { return }
+      let W = W * now.width / viewStart.width, H = H * now.height / viewStart.height
       let hold = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: holdPanscan)
       let target = PlayerCore.isaScale(newSize.w, newSize.h, in: W, H, panscan: panscan)
       if started == nil, !self.mainWindow.fsState.isFullscreen,
@@ -341,7 +388,7 @@ extension PlayerCore {
       if started == nil {
         // The clock starts at the first step, after any window resize, from the size on screen then.
         started = CACurrentMediaTime()
-        from = hold * pow(2, self.mpv.getDouble(MPVOption.Video.videoZoom) - restZoom)
+        from = hold * pow(2, lastZoom - restZoom)
       }
       let t = min(1, (CACurrentMediaTime() - started!) / duration)
       if t >= 1 || abs(from - target) / target < 0.002 {
@@ -352,20 +399,163 @@ extension PlayerCore {
         self.mpv.setDouble(MPVOption.Video.panscan, panscan, level: .verbose)
         self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom, level: .verbose)
         self.mpv.unlockOpenGLContext()
+        holdWindowScale(false)
         self.isaRedrawBlendedSubtitles()
         return
       }
-      // Ease out: the picture starts moving on the first step after the click and settles gently
-      // (ease-in-out spent its first 100 ms almost still, which read as a delay).
-      let e = 1 - pow(1 - t, 3)
+      // Sine ease in and out: moves from the first step, but by a few pixels, never a jump. (A fast
+      // ease-out made the first one or two frames leap ~30% of the way, which read as a flicker;
+      // the cubic ease-in-out before it sat almost still for ~100 ms.)
+      let e = 0.5 - 0.5 * cos(Double.pi * t)
       let scale = from + (target - from) * e
-      self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom + log2(scale / hold), level: .verbose)
-      // A 24 fps film only redraws 24 times a second; redraw on every step of the screen instead,
-      // so the zoom moves at the screen's own rate (60 or 120 Hz).
-      self.mainWindow.videoView.videoLayer.update(force: true)
+      lastZoom = restZoom + log2(scale / hold)
+      self.mpv.isaSetDoubleAsync(MPVOption.Video.videoZoom, lastZoom)
+      // Paused, nothing else redraws: redraw on every step. (Playing, mpv redraws with each film
+      // frame; extra redraws between them could show a black frame.)
+      if self.info.state == .paused { self.mainWindow.videoView.videoLayer.update(force: true) }
     }
     zoomState.zoomTimer = timer
     zoomState.finalPanscan = panscan
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  /// Parse mpv's "WxH+X+Y" into a rect in video pixels.
+  private static func isaCropRect(_ spec: String, frame: (w: Double, h: Double)) -> (x: Double, y: Double, w: Double, h: Double) {
+    let p = spec.split(whereSeparator: { "x+".contains($0) }).compactMap { Double($0) }
+    guard p.count >= 2, p[0] > 0, p[1] > 0 else { return (0, 0, frame.w, frame.h) }
+    return (p.count >= 4 ? p[2] : (frame.w - p[0]) / 2, p.count >= 4 ? p[3] : (frame.h - p[1]) / 2, p[0], p[1])
+  }
+
+  /// The zoom done by the video layer (full screen).
+  ///
+  /// Of the two pictures (before and after), one shows the whole frame and contains everything the
+  /// other shows: call it the wide one. mpv draws the wide one for the whole animation and the layer
+  /// is scaled and moved so the screen shows the picture growing (or shrinking) smoothly. mpv's
+  /// settings change only once: at the end when the wide picture is the old one (bars off → on),
+  /// at the start when it is the new one (on → off). That change and the matching transform land on
+  /// the same frame (ViewLayer.isaQueueHandover), so no frame is double-zoomed or snaps back.
+  private func isaLayerZoom(from old: (crop: String, panscan: Double), to new: (crop: String, panscan: Double),
+                            frame: (w: Double, h: Double), hold holdWindowScale: @escaping (Bool) -> Void) {
+    let zoomState = info.isaBlackBars
+    let layer = mainWindow.videoView.videoLayer
+    let view = mainWindow.videoView
+    // The wide picture: the whole frame fitted (its crop, if any, cuts nothing visible).
+    let wideIsOld = old.crop.isEmpty && old.panscan == 0
+    let wide = wideIsOld ? old : new, other = wideIsOld ? new : old
+    let cropRect = PlayerCore.isaCropRect(other.crop, frame: frame)
+
+    /// The layer transform that turns the wide picture into the other one `p` of the way (0...1).
+    func transform(_ p: Double) -> CATransform3D {
+      let pts = view.bounds.size
+      let px = view.convertToBacking(view.bounds).size
+      guard pts.width > 0, pts.height > 0, px.width > 0 else { return CATransform3DIdentity }
+      let W = Double(px.width), H = Double(px.height), toPoints = Double(pts.width) / W
+      let sW = PlayerCore.isaScale(frame.w, frame.h, in: W, H, panscan: wide.panscan)
+      let sO = PlayerCore.isaScale(cropRect.w, cropRect.h, in: W, H, panscan: other.panscan)
+      let k = sO / sW
+      // Screen pixels, top-left origin: x' = k·x + dx (mpv centres the cropped part).
+      let dx = W / 2 * (1 - k) + sO * (frame.w / 2 - cropRect.x - cropRect.w / 2)
+      let dy = H / 2 * (1 - k) + sO * (frame.h / 2 - cropRect.y - cropRect.h / 2)
+      let s = 1 + (k - 1) * p, ox = dx * p * toPoints, oyDown = dy * p * toPoints
+      // To the layer's own coordinates (y up unless flipped), about its anchor point.
+      let bw = Double(layer.bounds.width), bh = Double(layer.bounds.height)
+      let flipped = layer.isGeometryFlipped
+      let oy = flipped ? oyDown : bh * (1 - s) - oyDown
+      let ax = Double(layer.anchorPoint.x) * bw, ay = Double(layer.anchorPoint.y) * bh
+      var t = CATransform3DMakeTranslation(CGFloat(ox + (s - 1) * ax), CGFloat(oy + (s - 1) * ay), 0)
+      t = CATransform3DScale(t, CGFloat(s), CGFloat(s), 1)
+      return t
+    }
+
+    /// Fill setting and zoom: mpv applies these on the very next frame drawn (see isaQueueHandover).
+    func setFill(_ panscan: Double) {
+      // Drawing is held while they change, so no frame is drawn with only one of them.
+      layer.isaHoldDrawing(true)
+      mpv.setDouble(MPVOption.Video.panscan, panscan, level: .verbose)
+      mpv.setDouble(MPVOption.Video.videoZoom, 0, level: .verbose)
+      layer.isaHoldDrawing(false)
+    }
+    /// The crop reaches the screen only with later film frames (~0.15 s), but with the fill at 0 it
+    /// changes nothing visible (checked by the caller), so it can change any time the fill is 0.
+    func setCrop(_ crop: String) { _ = mpv.setString(MPVOption.Video.videoCrop, crop, level: .verbose) }
+    // Bars off → on: is the new crop on screen yet? In mpv's output once video-out-params says so;
+    // the one or two frames already queued for the screen pass within 0.1 s more.
+    let cropH = Int(cropRect.h)
+    var waitForCrop = wideIsOld && !other.crop.isEmpty
+    var cropSeenAt: Double?, lastCropCheck = 0.0
+    func cropOnScreen() -> Bool {
+      guard waitForCrop else { return true }
+      let now = CACurrentMediaTime()
+      if cropSeenAt == nil, now - lastCropCheck > 0.05 {
+        lastCropCheck = now
+        if mpv.getInt("video-out-params/crop-h") == cropH { cropSeenAt = now }
+      }
+      guard let seen = cropSeenAt, now - seen > 0.1 else { return false }
+      waitForCrop = false
+      return true
+    }
+    var removeCropWhenShown = false
+
+    if wideIsOld {
+      // Bars off → on: the crop now (nothing changes on screen), the fill at the end.
+      setCrop(other.crop)
+    } else {
+      // On → off: the fill goes to 0 now, on the same frame as a transform that keeps the picture
+      // exactly where it is; the crop is removed once that frame is on screen.
+      setFill(0)
+      layer.isaQueueHandover(transform(1))
+      removeCropWhenShown = !other.crop.isEmpty
+    }
+
+    let duration = 0.5
+    var started: Double?
+    var finished = false
+    func finish() {
+      guard !finished else { return }
+      finished = true
+      zoomState.zoomTimer?.invalidate()
+      zoomState.zoomTimer = nil
+      zoomState.finishLayerZoom = nil
+      if wideIsOld {
+        // Bars off → on: the fill changes on the same frame as the transform goes back to none.
+        if waitForCrop { setCrop(other.crop) }   // finished early: make sure (normally already done)
+        setFill(other.panscan)
+        layer.isaQueueHandover(CATransform3DIdentity)
+      } else {
+        if removeCropWhenShown { setCrop("") }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        layer.transform = CATransform3DIdentity
+        CATransaction.commit()
+      }
+      holdWindowScale(false)
+      isaRedrawBlendedSubtitles()
+    }
+    let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+      guard let self, self.info.state.active, zoomState.zoomTimer === timer else {
+        timer.invalidate()
+        if zoomState.zoomTimer === timer || zoomState.zoomTimer == nil { layer.isaResetZoomTransform() }
+        return
+      }
+      // Wait until a hand-over (the start of on → off) is on screen.
+      guard !layer.isaHandoverPending else { return }
+      if removeCropWhenShown { removeCropWhenShown = false; setCrop("") }
+      if started == nil { started = CACurrentMediaTime() }
+      let t = min(1, (CACurrentMediaTime() - started!) / duration)
+      let cropReady = t > 0.3 ? cropOnScreen() : !waitForCrop
+      if t >= 1 {
+        // Held at the end size until the crop is on screen (normally long done; at most ~0.5 s).
+        if cropReady || CACurrentMediaTime() - started! > duration + 0.5 { finish() }
+        return
+      }
+      // Sine ease in and out: moves from the first refresh, by a little, never a jump.
+      let e = 0.5 - 0.5 * cos(Double.pi * t)
+      CATransaction.begin(); CATransaction.setDisableActions(true)
+      layer.transform = transform(wideIsOld ? e : 1 - e)
+      CATransaction.commit()
+    }
+    zoomState.zoomTimer = timer
+    zoomState.finishLayerZoom = finish
+    zoomState.finalPanscan = nil
     RunLoop.main.add(timer, forMode: .common)
   }
 

@@ -46,7 +46,7 @@
 | **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, skip back / forward (15 s, adjustable), volume, title, audio, subtitles, black bars, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
 | **Centre buttons** | Three large see-through round buttons in the middle of the picture (back 15 s, play / pause, forward 15 s) that fade in and out with the control bar. Settings panel → Centre buttons: show / hide, skip length (5, 10, 15 or 30 s, also used by the bar), size (small, medium, large) and background darkness (0 % = icons only). |
 | **Seek bar previews** | Hover the seek bar to see a large picture of that moment (Dolby Vision and HDR look right). A click glides the knob to the spot; clicking a previewed spot lands on exactly that frame. |
-| **Smooth black bar zoom** | Removing or restoring black bars zooms smoothly instead of jumping. |
+| **Smooth black bar zoom** | Removing or restoring black bars zooms smoothly at the screen's own refresh rate, with no flicker or black frame, even while a 24 fps film plays. |
 | **Audio and subtitle defaults** | Subtitles start off (V turns them on). Audio picks English, then Telugu, then Hindi, else the file's default. |
 | **Fast streaming from network drives** | Files on ISA Mount or another network drive get a 2 GB read-ahead buffer, parallel fetching after a jump, and no stutter right after seeking. |
 | **Quick audio / subtitle switching** | Control-bar buttons with pop-up track lists. **A** = next audio track (never off), **V** / **S** = next subtitle track, then off. |
@@ -473,7 +473,7 @@ isa-player-mac
 │   ├── mpv-subtitle-upload-fix.patch  ★ No subtitle flicker when the line changes
 │   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift,
 │                                        stylecap.py, keytest.py, dragrec.py + winrec.swift (window recording),
-│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py,
+│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py, zoomrec.swift,
 │                                        subflicker.py (subtitle flicker check)
 ├── isa-lab/bakeoff/                   ★ Speech engine comparison (WhisperKit vs Apple) used to pick Apple
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
@@ -562,7 +562,7 @@ zsh isa-build/tools/uitest.sh /path/to/movie.mkv
 Starts the built copy muted in the background, next to any open ISA Player, so the control bar can be
 driven without the mouse (`python3 isa-build/tools/ipc.py /tmp/isat.sock '["script-message","isa-ui","hover","0.4"]'`).
 `streamtest.py` measures stalls and seek times on network files; `zoomprobe.py` checks every frame of
-the black bar zoom.
+the black bar zoom as drawn, `zoomrec.swift` as it reaches the screen.
 
 The test tools only ever close that test copy, never the ISA Player you're watching in.
 

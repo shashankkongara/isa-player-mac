@@ -1326,6 +1326,21 @@ final class ISAControlBar: NSView {
       win.setFrame(f, display: true)
       return
     }
+    if args.first == "tobuiltin", let win = mainWindow.window,
+       let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero }) {
+      // Tests: move the window onto the built-in (main) screen, top-left, so it is on screen even
+      // when another display shows a full-screen space.
+      let v = screen.visibleFrame
+      win.setFrameTopLeftPoint(NSPoint(x: v.minX + 20, y: v.maxY - 20))
+      return
+    }
+    if args.first == "layerinfo", args.count > 1 {
+      // Tests: the video layer's transform and hand-over state.
+      let l = mainWindow.videoView.videoLayer, t = l.transform
+      try? "scale \(t.m11) \(t.m22) move \(t.m41) \(t.m42) pending \(l.isaHandoverPending) timer \(player.info.isaBlackBars.zoomTimer != nil)"
+        .write(toFile: args[1], atomically: true, encoding: .utf8)
+      return
+    }
     if args.first == "bars" { player.toggleBlackBars(); return }
     if args.first == "probe", args.count > 1 {
       if args[1] == "off" { ViewLayer.isaProbeFlush(); ViewLayer.isaProbePath = nil } else { ViewLayer.isaProbePath = args[1] }

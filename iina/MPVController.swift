@@ -636,7 +636,9 @@ class MPVController: NSObject {
 
     // Observe properties.
     observeProperties.forEach { (k, v) in
-      mpv_observe_property(mpv, 0, k, v)
+      // ISA: window-scale gets its own id so the black bar zoom can stop watching it for a moment
+      // (see isaHoldWindowScale).
+      mpv_observe_property(mpv, k == MPVOption.Window.windowScale ? MPVController.isaWindowScaleID : 0, k, v)
     }
 
     // Initialize an uninitialized mpv instance. If the mpv instance is already running, an error is returned.
@@ -781,6 +783,7 @@ class MPVController: NSObject {
     // Remove observers for mpv properties. Because 0 was passed for reply_userdata when registering
     // mpv property observers all observers can be removed in one call.
     mpv_unobserve_property(mpv, 0)
+    mpv_unobserve_property(mpv, MPVController.isaWindowScaleID)
   }
 
   /// Remove observers for IINA preferences.
@@ -800,6 +803,7 @@ class MPVController: NSObject {
     // Remove observers for mpv properties. Because 0 was passed for reply_userdata when
     // registering mpv property observers all observers can be removed in one call.
     mpv_unobserve_property(mpv, 0)
+    mpv_unobserve_property(mpv, MPVController.isaWindowScaleID)
     // Start mpv quitting. Even though this command is being sent using the synchronous
     // command API the quit command is special and will be executed by mpv asynchronously.
     command(.quit, level: .verbose)
@@ -877,6 +881,31 @@ class MPVController: NSObject {
     log("Set property: \(name)=\(value)", level: level)
     var data = Int64(value)
     mpv_set_property(mpv, name, MPV_FORMAT_INT64, &data)
+  }
+
+  // MARK: ISA Player: smooth black bar zoom
+
+  static let isaWindowScaleID: UInt64 = 0x15A
+  private let isaSkipLock = NSLock()
+  private var isaSkipWindowScale = false
+
+  /// While watched, every change of video-zoom makes mpv's core re-read window-scale, which waits
+  /// for the video thread to wake for its next film frame (up to 42 ms at 24 fps). During those waits
+  /// mpv takes no new settings and the zoom can only move 24 times a second. The black bar zoom stops
+  /// watching it for its half second; the value mpv sends when watching starts again is skipped.
+  func isaHoldWindowScale(_ hold: Bool) {
+    if hold {
+      mpv_unobserve_property(mpv, MPVController.isaWindowScaleID)
+    } else {
+      isaSkipLock.withLock { isaSkipWindowScale = true }
+      mpv_observe_property(mpv, MPVController.isaWindowScaleID, MPVOption.Window.windowScale, MPV_FORMAT_DOUBLE)
+    }
+  }
+
+  /// Sets a property without waiting for mpv's core (it is applied as soon as the core is free).
+  func isaSetDoubleAsync(_ name: String, _ value: Double) {
+    var data = value
+    mpv_set_property_async(mpv, 0, name, MPV_FORMAT_DOUBLE, &data)
   }
 
   func setDouble(_ name: String, _ value: Double, level: Logger.Level = .debug) {
@@ -1574,6 +1603,7 @@ class MPVController: NSObject {
       DispatchQueue.main.async { self.player.ontopChanged() }
 
     case MPVOption.Window.windowScale:
+      if isaSkipLock.withLock({ () -> Bool in let skip = isaSkipWindowScale; isaSkipWindowScale = false; return skip }) { break }
       DispatchQueue.main.async { self.player.windowScaleChanged() }
 
     case MPVProperty.mediaTitle:

@@ -169,7 +169,8 @@ class ViewLayer: CAOpenGLLayer {
       if !inLiveResize {
         isAsynchronous = false
       }
-      return forceDraw || videoView.player.mpv.shouldRenderUpdateFrame()
+      if isaZoomLock.withLock({ isaHoldDraws }) { return false }
+      return forceDraw || isaHandoverFrame != nil || videoView.player.mpv.shouldRenderUpdateFrame()
     }
   }
 
@@ -196,8 +197,12 @@ class ViewLayer: CAOpenGLLayer {
         if let context = mpv.mpvRenderContext {
           fbo = i != 0 ? i : fbo
 
+          // ISA: on the black bar zoom's hand-over frame, tell mpv the target is one pixel wider
+          // than it is (that column falls outside the buffer). A new size makes libmpv re-read the
+          // crop/fill settings right here, so this very frame is drawn with them (see isaHandover).
+          let isaExtra: GLint = isaHandoverFrame != nil ? 1 : 0
           var data = mpv_opengl_fbo(fbo: Int32(fbo),
-                                    w: Int32(dims[2]),
+                                    w: Int32(dims[2] + isaExtra),
                                     h: Int32(dims[3]),
                                     internal_format: 0)
           withUnsafeMutablePointer(to: &data) { data in
@@ -218,6 +223,12 @@ class ViewLayer: CAOpenGLLayer {
         }
       }
       glFlush()
+      if let handover = isaHandoverFrame {
+        // Same transaction as this frame's picture (see update), so both reach the screen together.
+        transform = handover.transform
+        isaZoomLock.withLock { if isaHandover?.id == handover.id { isaHandover = nil } }
+        isaHandoverFrame = nil
+      }
       if ViewLayer.isaProbePath != nil { isaProbe(width: Int(dims[2]), height: Int(dims[3])) }
       if ViewLayer.isaSubProbe != nil { isaSubtitleProbe(width: Int(dims[2]), height: Int(dims[3])) }
 
@@ -462,10 +473,56 @@ class ViewLayer: CAOpenGLLayer {
 
   func update(force: Bool = false) {
     mpvGLQueue.async { [self] in
+      // ISA black bar zoom hand-over: draw this frame inside one transaction with the new
+      // transform, so the new picture and the new transform show up on the same screen refresh.
+      isaHandoverFrame = isaZoomLock.withLock { isaHoldDraws ? nil : isaHandover }
+      let inTransaction = isaHandoverFrame != nil
+      if inTransaction { CATransaction.begin(); CATransaction.setDisableActions(true) }
       if force { forceDraw = true }
       needsFlip = true
       display()
+      // Not drawn (held or not ready): the hand-over stays queued for the next frame.
+      isaHandoverFrame = nil
+      if inTransaction { CATransaction.commit() }
+
     }
+  }
+
+  // MARK: - ISA Player: black bar zoom hand-over
+
+  /// The black bar zoom (ISABlackBars.swift) moves the picture with this layer's transform, which
+  /// the screen updates on every refresh, and switches mpv's crop/fill only at its start or end.
+  /// That switch and the matching transform must land on the same frame, or one frame shows the
+  /// picture double-zoomed or snapped back: the switch is made while drawing is held, then the next
+  /// frame is drawn one pixel wider (libmpv picks up new settings at once when the size changes)
+  /// and gets the transform in the same transaction.
+  struct ISAHandover { let id: Int; let transform: CATransform3D }
+  private let isaZoomLock = NSLock()
+  private var isaHoldDraws = false
+  private var isaHandover: ISAHandover?
+  private var isaHandoverIDs = 0
+  /// Only touched on mpvGLQueue.
+  private var isaHandoverFrame: ISAHandover?
+
+
+  func isaHoldDrawing(_ hold: Bool) { isaZoomLock.withLock { isaHoldDraws = hold } }
+
+  func isaQueueHandover(_ transform: CATransform3D) {
+    isaZoomLock.withLock {
+      isaHandoverIDs += 1
+      isaHandover = ISAHandover(id: isaHandoverIDs, transform: transform)
+    }
+    update(force: true)
+  }
+
+  var isaHandoverPending: Bool { isaZoomLock.withLock { isaHandover != nil } }
+
+  /// Drop any queued hand-over and show the picture untransformed (file change, player closing).
+  func isaResetZoomTransform() {
+    isaZoomLock.withLock { isaHandover = nil; isaHoldDraws = false }
+    CATransaction.begin(); CATransaction.setDisableActions(true)
+    transform = CATransform3DIdentity
+    CATransaction.commit()
   }
 
   private func framebufferSnapshot(width: Int, height: Int) -> NSImage? {

@@ -210,8 +210,39 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
   (`~/Library/Caches/<bundle>/blackbars.json`, key path|size|mtime). Concurrent askers share one
   detection (`state.waiting`). B with a known result: 3–38 ms to the first picture change (was 2.1 s);
   pressed in the first seconds it finishes the check at full speed. 0 dropped frames on the 4K DV
-  clip while it runs. The zoom now eases out (`1-(1-t)^3`): ease-in-out spent ~100 ms almost still.
-  Measure with `isa-build/tools/barstime.py <app> <video> <wait> <fullscreen 0|1>`.
+  clip while it runs. Measure with `isa-build/tools/barstime.py <app> <video> <wait> <fullscreen 0|1>`.
+
+### The zoom itself (14 Dec, round 8: "it flickers for a split second")
+
+- **What was wrong** (recorded frame by frame, not guessed): while a film plays, mpv only takes a
+  new `video-zoom` when its video thread wakes for the next film frame (it sleeps until each frame's
+  time, uninterruptibly), and every zoom change made the core re-read `current-window-scale`
+  (observed by mpv's own `stats.lua` and by IINA), which waits for that same thread: so the zoom
+  moved ~20 times a second in uneven steps, the main thread stalled up to 58 ms per step, and the
+  extra forced redraws sometimes drew a fully **black frame** (a redraw of an older frame after newer
+  ones were queued). Paused it was smooth (vo thread idle). `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME`
+  also blocks our GL queue after every new frame until its display time, so no extra draws fit.
+- **Fix, full screen** (`isaLayerZoom`): the picture is moved by the video layer's `transform` at
+  120 Hz on the main thread (no mpv calls per step, no extra redraws); mpv's crop/fill changes only
+  once: off→on, the crop is set at the start (invisible: with fill 0 a letterbox crop only removes
+  rows that are off the picture anyway, `cropIsInvisible`), the fill at the end; on→off, the fill
+  goes to 0 at the start and the crop is removed after. Fill changes land on the right frame via
+  `ViewLayer.isaQueueHandover`: drawing held while the settings change, then the next frame is drawn
+  one pixel wider - **libmpv re-reads the vo options (`m_config_cache_update`) whenever the target
+  size changes** - and gets the transform in the same transaction. The crop goes through a video
+  reconfig instead (~0.15 s later, seen in `video-out-params/crop-h`), so the fill waits for it.
+  Sine ease in-out, 0.5 s.
+- Window recordings (`ScreenCaptureKit` window capture) sometimes show the transform one refresh
+  before the new picture at the end; display recordings (`ISA_ZOOMREC_DISPLAY=1`) never did in 12
+  runs: window capture composes the layers itself. Use the display mode to judge.
+- Not used when windowed (the window reshapes), paused, zoomed/panned by hand, or for pillarbox
+  crops: there the old mpv `video-zoom` path runs, now with `window-scale` unobserved for the half
+  second (`MPVController.isaHoldWindowScale`, own reply id), async sets
+  (`isaSetDoubleAsync`), sizes from the view, and forced redraws only when paused.
+- Measured (`isa-build/tools/zoomrec.swift`, test window on the built-in screen via
+  `isa-ui tobuiltin`): DV clip 40-100 picture steps per second, steps 3-5 px, 0 black frames,
+  0 backward steps, 0 dropped frames; same on Aaryan (4K HDR) and Amaran (SDR) from ISA Mount.
+  Before: 9-12 steps over 0.5 s, steps up to 90 px, a black frame in 1 of 2 runs.
 
 ### Applying (`ISABlackBars.swift`)
 

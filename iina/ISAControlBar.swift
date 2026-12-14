@@ -617,11 +617,11 @@ final class ISAControlBar: NSView {
   private let gradient = CAGradientLayer()
   let previewView = ISASeekPreviewView(frame: .zero)
   /// Back 15 s / play / forward 15 s in the middle of the picture (nil when switched off).
-  let center: ISACenterControls? = ISACenterControls.enabled ? ISACenterControls(frame: .zero) : nil
+  let center: ISACenterControls? = ISACenterControls(frame: .zero)
 
   private let playButton = ISABarButton(symbols: ["play.fill"], toolTip: "Play / Pause (Space)")
-  private let backButton = ISABarButton(symbols: ["gobackward.15", "gobackward"], toolTip: "Back 15 seconds")
-  private let forwardButton = ISABarButton(symbols: ["goforward.15", "goforward"], toolTip: "Forward 15 seconds")
+  private let backButton = ISABarButton(symbols: ISACenterControls.skipSymbols(back: true), toolTip: "Back")
+  private let forwardButton = ISABarButton(symbols: ISACenterControls.skipSymbols(back: false), toolTip: "Forward")
   private let muteButton = ISABarButton(symbols: ["speaker.wave.2.fill"], toolTip: "Mute (M)")
   private let volumeSlider = ISABarSlider()
   private let audioButton = ISABarButton(symbols: ["waveform.circle", "speaker.wave.2"],
@@ -698,6 +698,7 @@ final class ISAControlBar: NSView {
     playButton.action = #selector(playPause)
     backButton.action = #selector(skipBack)
     forwardButton.action = #selector(skipForward)
+    skipSettingsChanged()
     if let center {
       center.buttons.forEach { $0.target = self }
       center.backButton.action = #selector(skipBack)
@@ -739,6 +740,17 @@ final class ISAControlBar: NSView {
   @objc private func skipBack() { player.seek(relativeSecond: -ISACenterControls.skipSeconds, option: .relative) }
   @objc private func skipForward() { player.seek(relativeSecond: ISACenterControls.skipSeconds, option: .relative) }
   @objc private func mute() { player.toggleMute() }
+
+  /// Skip length / centre button settings changed (Settings panel).
+  func skipSettingsChanged() {
+    backButton.symbols = ISACenterControls.skipSymbols(back: true)
+    forwardButton.symbols = ISACenterControls.skipSymbols(back: false)
+    let skip = Int(ISACenterControls.skipSeconds)
+    backButton.toolTip = "Back \(skip) seconds"
+    forwardButton.toolTip = "Forward \(skip) seconds"
+    center?.settingsChanged()
+    refresh()
+  }
 
   @objc private func toolbar(_ sender: ISABarButton) {
     // MainWindowController's own handler: it reads the tag and anchors menus to the view.
@@ -911,7 +923,30 @@ final class ISAControlBar: NSView {
       .init(title: "Take a screenshot", symbol: "camera") { _ = p.screenshot() },
       .init(title: "All settings…", symbol: "slider.horizontal.3") { w.sidebars.show(sidebar: .settings) },
     ]
-    return [.init(title: "Picture", items: picture), .init(title: "Subtitles", items: subtitles),
+    let C = ISACenterControls.self
+    let skipIndex = C.skipChoices.firstIndex(of: C.skipSeconds) ?? 2
+    let sizeIndex = C.sizeChoices.firstIndex { $0.value == C.sizeFactor } ?? 1
+    let backdrop = C.backdrop
+    func changed() { for b in PlayerCore.playerCores.compactMap({ $0.mainWindow?.isaControlBar }) { b.skipSettingsChanged() } }
+    var centre: [ISAMenuPanel.Item] = [
+      .init(title: "Show centre buttons", detail: "Back, play / pause, forward", checked: C.enabled,
+            symbol: "play.circle", staysOpen: true) { C.enabled.toggle(); changed() },
+      .init(title: "Skip", detail: "Also the bar's skip buttons", symbol: "goforward", value: "\(Int(C.skipSeconds)) s",
+            stepper: ({ C.skipSeconds = C.skipChoices[max(0, skipIndex - 1)]; changed() },
+                      { C.skipSeconds = C.skipChoices[min(C.skipChoices.count - 1, skipIndex + 1)]; changed() })),
+    ]
+    if C.enabled {
+      centre += [
+        .init(title: "Size", symbol: "circle.circle", value: C.sizeChoices[sizeIndex].name,
+              stepper: ({ C.sizeFactor = C.sizeChoices[max(0, sizeIndex - 1)].value; changed() },
+                        { C.sizeFactor = C.sizeChoices[min(C.sizeChoices.count - 1, sizeIndex + 1)].value; changed() })),
+        .init(title: "Background", detail: "0% shows only the icons", symbol: "circle.lefthalf.filled",
+              value: "\(Int((backdrop * 100).rounded()))%",
+              stepper: ({ C.backdrop = max(0, backdrop - 0.05); changed() }, { C.backdrop = min(0.6, backdrop + 0.05); changed() })),
+      ]
+    }
+    return [.init(title: "Picture", items: picture), .init(title: "Centre buttons", items: centre),
+            .init(title: "Subtitles", items: subtitles),
             .init(title: "Audio", items: audio + resets), .init(title: "More", items: window)]
   }
 
@@ -1352,14 +1387,17 @@ final class ISACenterButton: NSControl {
     }
     let d = full * 0.86 * (1 + 0.05 * hoverAmount - 0.06 * pressAmount)
     let disc = NSBezierPath(ovalIn: NSRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d))
-    // Dark see-through glass, a touch lighter at the top.
-    NSColor(white: 0, alpha: 0.44 + 0.08 * hoverAmount + 0.08 * pressAmount).setFill()
-    disc.fill()
-    NSGradient(colors: [NSColor(white: 1, alpha: 0.13 + 0.07 * hoverAmount), NSColor(white: 1, alpha: 0.02)])?
-      .draw(in: disc, angle: -90)
-    disc.lineWidth = max(1, full * 0.012)
-    NSColor(white: 1, alpha: 0.30 + 0.2 * hoverAmount).setStroke()
-    disc.stroke()
+    // Dark see-through glass, a touch lighter at the top. `backdrop` 0 = icons only.
+    let b = CGFloat(ISACenterControls.backdrop), glass = min(1, b / 0.22)
+    if b > 0 || hoverAmount > 0.01 {
+      NSColor(white: 0, alpha: b + 0.1 * hoverAmount + 0.08 * pressAmount).setFill()
+      disc.fill()
+      NSGradient(colors: [NSColor(white: 1, alpha: 0.09 * glass + 0.06 * hoverAmount), NSColor(white: 1, alpha: 0.01)])?
+        .draw(in: disc, angle: -90)
+      disc.lineWidth = max(1, full * 0.011)
+      NSColor(white: 1, alpha: 0.2 * glass + 0.2 * hoverAmount).setStroke()
+      disc.stroke()
+    }
 
     let config = NSImage.SymbolConfiguration(pointSize: full * iconRatio * (1 + 0.04 * hoverAmount - 0.08 * pressAmount),
                                              weight: .semibold)
@@ -1390,18 +1428,55 @@ final class ISACenterButton: NSControl {
 
 /// The three big buttons in the middle of the picture. Fades in and out with the control bar.
 final class ISACenterControls: NSView {
-  static let skipSeconds: Double = 15
-  static var enabled: Bool { UserDefaults.standard.object(forKey: "isaCenterControls") as? Bool ?? true }
+  // Settings (Settings panel → Centre buttons), saved for every video.
+  private static let d = UserDefaults.standard
+  /// Show the buttons at all.
+  static var enabled: Bool {
+    get { d.object(forKey: "isaCenterControls") as? Bool ?? true }
+    set { d.set(newValue, forKey: "isaCenterControls") }
+  }
+  /// How far back / forward a skip goes (centre buttons and the bar's skip buttons).
+  static let skipChoices: [Double] = [5, 10, 15, 30]
+  static var skipSeconds: Double {
+    get { let v = d.double(forKey: "isaSkipSeconds"); return skipChoices.contains(v) ? v : 15 }
+    set { d.set(newValue, forKey: "isaSkipSeconds") }
+  }
+  /// Button size relative to the standard.
+  static let sizeChoices: [(name: String, value: Double)] = [("Small", 0.75), ("Medium", 1.0), ("Large", 1.25)]
+  static var sizeFactor: Double {
+    get { let v = d.double(forKey: "isaCenterSize"); return sizeChoices.contains { $0.value == v } ? v : 1.0 }
+    set { d.set(newValue, forKey: "isaCenterSize") }
+  }
+  /// Darkness of the round background, 0 (icons only) ... 0.6.
+  static var backdrop: Double {
+    get { d.object(forKey: "isaCenterBackdrop") == nil ? 0.22 : min(0.6, max(0, d.double(forKey: "isaCenterBackdrop"))) }
+    set { d.set((newValue * 100).rounded() / 100, forKey: "isaCenterBackdrop") }
+  }
+  static func skipSymbols(back: Bool) -> [String] {
+    let n = Int(skipSeconds)
+    return back ? ["gobackward.\(n)", "gobackward"] : ["goforward.\(n)", "goforward"]
+  }
 
-  let backButton = ISACenterButton(symbols: ["gobackward.15", "gobackward"], toolTip: "Back 15 seconds")
+  let backButton = ISACenterButton(symbols: ISACenterControls.skipSymbols(back: true), toolTip: "Back")
   let playButton = ISACenterButton(symbols: ["play.fill"], toolTip: "Play / Pause (Space)")
-  let forwardButton = ISACenterButton(symbols: ["goforward.15", "goforward"], toolTip: "Forward 15 seconds")
+  let forwardButton = ISACenterButton(symbols: ISACenterControls.skipSymbols(back: false), toolTip: "Forward")
   /// Hidden when the window is too small for them or nothing is playing.
   private let row = NSView()
   var buttons: [ISACenterButton] { [backButton, playButton, forwardButton] }
 
   /// Buttons the mouse may be over right now (for the window's click and hide-timer checks).
   var shownButtons: [NSView] { isHidden || alphaValue < 0.05 || row.isHidden ? [] : buttons }
+
+  /// Settings changed: new icons, size and look.
+  func settingsChanged() {
+    backButton.symbols = ISACenterControls.skipSymbols(back: true)
+    forwardButton.symbols = ISACenterControls.skipSymbols(back: false)
+    let skip = Int(ISACenterControls.skipSeconds)
+    backButton.toolTip = "Back \(skip) seconds"
+    forwardButton.toolTip = "Forward \(skip) seconds"
+    buttons.forEach { $0.needsDisplay = true }
+    needsLayout = true
+  }
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -1414,6 +1489,7 @@ final class ISACenterControls: NSView {
     backButton.iconRatio = 0.46
     forwardButton.iconRatio = 0.46
     buttons.forEach { row.addSubview($0) }
+    settingsChanged()
   }
 
   required init?(coder: NSCoder) { fatalError() }
@@ -1428,13 +1504,13 @@ final class ISACenterControls: NSView {
 
   func update(paused: Bool, active: Bool) {
     playButton.symbols = [paused ? "play.fill" : "pause.fill"]
-    row.isHidden = !active || bounds.width < 340 || bounds.height < 220
+    row.isHidden = !ISACenterControls.enabled || !active || bounds.width < 340 || bounds.height < 220
   }
 
   override func layout() {
     super.layout()
     // Same scale as the bar, so both grow together from a small window to a 6K screen.
-    let s = ISAControlBar.scale(forWidth: bounds.width)
+    let s = ISAControlBar.scale(forWidth: bounds.width) * CGFloat(ISACenterControls.sizeFactor)
     let play = round(78 * s), skip = round(60 * s), gap = round(46 * s)
     let width = skip * 2 + play + gap * 2
     // In the middle of the picture, nudged up a little so it stays clear of the bar.

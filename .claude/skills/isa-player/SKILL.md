@@ -615,14 +615,20 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
 
 - `ISACenterControls` + `ISACenterButton` at the end of `ISAControlBar.swift`: back 15 s, play / pause,
   forward 15 s in the middle of the picture (user asked for 10, then changed it to 15; the bar's own
-  skip buttons went to 15 s too). Owned by the bar (`ISAControlBar.center`), a full-window view added
+  skip buttons follow the same setting). Owned by the bar (`ISAControlBar.center`), a full-window view added
   just below the bar, registered in `fadeableViews` so it fades with the bar; its `hitTest` returns only
   the discs, so clicks elsewhere still reach the picture (single click / double click full screen).
   The discs count in `mouseActionDisabledViews` and in the hide-timer check only while shown.
-- Look: dark see-through disc (black 44 %, light top gradient, fine white edge), white SF Symbol
+- Look: dark see-through disc (black 22 % by default, light top gradient, fine white edge), white SF Symbol
   (`gobackward.15` / `goforward.15`) with a soft shadow; hover grows it, press shrinks it, a click turns
   the arrow 28° its own way and sends out a ring. No blur on purpose (a blur would re-filter every 4K
   frame). Sizes follow the bar's scale (play 78 pt, skip 60 pt at scale 1); hidden below 340×220 pt and
-  when nothing is loaded. Off switch `isaCenterControls` = NO.
+  when nothing is loaded.
+- Settings (user asked for them the same day, plus "a bit more transparent"): Settings panel →
+  "Centre buttons": Show centre buttons (`isaCenterControls`), Skip 5/10/15/30 s (`isaSkipSeconds`, also
+  the bar's skip buttons and their icons `gobackward.N`), Size Small/Medium/Large (`isaCenterSize`
+  0.75/1/1.25), Background 0-60 % in 5 % steps (`isaCenterBackdrop`, default 22 %, 0 = icons only).
+  All read live; `ISAControlBar.skipSettingsChanged()` refreshes every open window. The view is always
+  created; switched off it just hides its row. Checked: skip 30 jumps +30 s, icons-only, off.
 - Test hook: `isa-ui center back|play|forward`. Checked on the DV clip: +15 / -15 s land right, play
   toggles, 0 dropped frames. Real mouse hover/click feel needs the user.

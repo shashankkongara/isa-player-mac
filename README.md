@@ -43,8 +43,8 @@
 | **Dolby Vision** (including profile 5 web releases), HDR10, HLG | Just open the file. Correct colours, hardware decoded. |
 | **Smooth 4K / 60 fps** | 0 dropped frames measured on 4K60 HEVC 10-bit and 4K24 Dolby Vision, including entering full screen. |
 | **Remove black bars** | Press **B**, click the black-bars button, or **Video → Remove Black Bars**. Fills whichever screen the window is on. |
-| **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, ±15 s, volume, title, audio, subtitles, black bars, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
-| **Centre buttons** | Three large see-through round buttons in the middle of the picture (back 15 s, play / pause, forward 15 s) that fade in and out with the control bar. Off switch: `defaults write com.isaplayer.app isaCenterControls -bool NO`. |
+| **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, skip back / forward (15 s, adjustable), volume, title, audio, subtitles, black bars, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
+| **Centre buttons** | Three large see-through round buttons in the middle of the picture (back 15 s, play / pause, forward 15 s) that fade in and out with the control bar. Settings panel → Centre buttons: show / hide, skip length (5, 10, 15 or 30 s, also used by the bar), size (small, medium, large) and background darkness (0 % = icons only). |
 | **Seek bar previews** | Hover the seek bar to see a large picture of that moment (Dolby Vision and HDR look right). A click glides the knob to the spot; clicking a previewed spot lands on exactly that frame. |
 | **Smooth black bar zoom** | Removing or restoring black bars zooms smoothly instead of jumping. |
 | **Audio and subtitle defaults** | Subtitles start off (V turns them on). Audio picks English, then Telugu, then Hindi, else the file's default. |

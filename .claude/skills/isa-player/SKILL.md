@@ -607,7 +607,8 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
     (thought signatures), Google Search beside functions via `toolConfig.includeServerSideToolInvocations`;
     if a model refuses the mix, `cannotCombine` and a `search_web` function that runs a separate grounded call.
     Chips 0/1 still attach the frame up front (one round); free questions let the model call look_at_frame.
-    Each action shows as a quiet "✓ …" line above the answer.
+    The chat never shows tool names, calls or results (he saw stub "Tool results:" text and rejected it):
+    only a passing status while working, then Isa's own short reply. agenttest checks the rendered chat.
   - **Panel came back open**: closing the window doesn't quit the app; IINA reuses the window and its
     `ISAControlBar` for the next file. `windowWillClose` and `showWindow` (window not yet visible) close it.
   - While Isa is open the control bar is `.alwaysShown` in `fadeableViews` and the pointer doesn't hide; the

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Based on <a href="https://github.com/iina/iina">IINA</a> 1.5.1 · engine: <a href="https://github.com/mpv-player/mpv">mpv</a> (master) + <a href="https://code.videolan.org/videolan/libplacebo">libplacebo</a> 7.387 + FFmpeg 9 · Apple Silicon
+  Engine: <a href="https://github.com/mpv-player/mpv">mpv</a> (master) + <a href="https://code.videolan.org/videolan/libplacebo">libplacebo</a> 7.387 + FFmpeg 9 · Apple Silicon
 </p>
 
 ---
@@ -65,10 +65,10 @@
 
 ## How the player is built
 
-ISA Player is a Swift/AppKit app (IINA 1.5.1 underneath) that drives **libmpv**, mpv's embeddable
+ISA Player is a Swift/AppKit app that drives **libmpv**, mpv's embeddable
 engine. libmpv uses **FFmpeg** to read and decode files and **libplacebo** to turn decoded frames into
 the final picture on the GPU. ISA Player builds its own libmpv and libplacebo (see
-[Building](#building)); everything else comes from IINA's prebuilt library set.
+[Building](#building)); everything else comes from a prebuilt library set that `setup.sh` downloads.
 
 ```mermaid
 flowchart TB
@@ -107,7 +107,7 @@ flowchart TB
     class ISA,RENDER,PL isa;
 ```
 
-<sub>Highlighted boxes are what ISA Player changed or added compared to IINA.</sub>
+<sub>Highlighted boxes are what ISA Player changed or added compared to the player code it started from.</sub>
 
 ---
 
@@ -132,7 +132,7 @@ flowchart LR
 - **Decoding stays on the GPU.** Frames come out of VideoToolbox as GPU textures and are never copied
   back to the CPU, which is why 4K HEVC at 60 fps costs so little.
 - **Every ISA Player feature works inside this pipeline**, after decoding. Cropping, zooming and
-  subtitle sizing are mpv render settings, so none of them turns hardware decoding off. (IINA's own
+  subtitle sizing are mpv render settings, so none of them turns hardware decoding off. (The old
   Crop menu inserts an FFmpeg video filter instead, which needs hardware decoding off.)
 - **GPU cost**, measured at 4K60 full screen on a 6K display: about 7 ms per frame, against a budget
   of 16.7 ms.
@@ -150,7 +150,7 @@ looks purple and green.
 
 ```mermaid
 flowchart LR
-    subgraph OLD["IINA 1.5.1 / ISA Player v1"]
+    subgraph OLD["ISA Player v1"]
         A1["DV profile 5 frame"] --> B1["libmpv 0.41<br/>render API = old 'gpu' renderer"] --> C1["RPU ignored<br/>violet picture"]
     end
     subgraph NEW["ISA Player now"]
@@ -162,13 +162,13 @@ flowchart LR
 
 ### What changed
 
-- The libmpv bundled with IINA 1.5.1 (mpv 0.41) only offers the old `gpu` renderer through the API
+- The prebuilt libmpv (mpv 0.41) that v1 used only offers the old `gpu` renderer through the API
   that embedding apps use. That renderer has no Dolby Vision reshaping.
 - Recent mpv lets embedding apps use **gpu-next**, the libplacebo renderer that applies Dolby Vision
   reshaping. ISA Player builds libmpv from mpv master (commit in
   [`isa-build/MPV_COMMIT`](isa-build/MPV_COMMIT)) plus libplacebo 7.387, so it uses gpu-next
   automatically.
-- The two libraries are built against IINA's prebuilt FFmpeg 9.0.1. mpv refuses to start if the
+- The two libraries are built against the prebuilt FFmpeg 9.0.1. mpv refuses to start if the
   FFmpeg version it was built against is newer than the one it loads, so the build pins header
   versions to match ([`isa-build/build-engine.sh`](isa-build/build-engine.sh)).
 
@@ -254,7 +254,7 @@ flowchart LR
 - **Shader cache on disk.** Compiled GPU shaders and colour-management lookups are kept in
   `~/Library/Caches/com.isaplayer.app/`, so the first frames and the first full screen don't stutter
   while shaders compile.
-- **Upstream fix for choppy full-screen animation** (IINA #6634), added on top of 1.5.1.
+- **Fix for choppy full-screen animation.**
 - **Hardware decoding everywhere.** Nothing in ISA Player inserts a CPU video filter.
 
 ---
@@ -263,7 +263,7 @@ flowchart LR
 
 <img src="docs/images/subtitles.svg" alt="Subtitle size comparison">
 
-| Setting | IINA default | ISA Player |
+| Setting | Original default | ISA Player |
 |---|---|---|
 | Font | system default | Helvetica Neue |
 | Size | 55 | **36**, about 5% of window height |
@@ -363,7 +363,7 @@ flowchart LR
 - If a result has no English file, its original (e.g. Chinese) file is translated to English on
   this Mac with Apple Translation.
 - The site has no API, so ISA Player reads its pages. If subtitlecat.com is redesigned, the
-  patterns in `iina/ISASubtitleCat.swift` need an update.
+  patterns in `ISAPlayer/ISASubtitleCat.swift` need an update.
 
 ### Generate English subtitles (Apple, on device)
 
@@ -437,7 +437,7 @@ You can rearrange the buttons in Settings → UI (control bar toolbar).
 
 ```
 isa-player-mac
-├── iina/                              App source (Swift/AppKit, from IINA)
+├── ISAPlayer/                              App source (Swift/AppKit)
 │   ├── ISABlackBarDetector.h/.m       ★ Black bar detection with FFmpeg (luma scan of 9 frames)
 │   ├── ISABlackBars.swift             ★ Bar removal, control-bar buttons, Video menu items,
 │   │                                    audio track menu, per-file frame timing
@@ -458,15 +458,15 @@ isa-player-mac
 │   ├── ISAPreviewRenderer.swift       ★ Second small mpv engine that renders preview pictures
 │   ├── ISATrackDefaults.swift         ★ Subtitles off, English → Telugu → Hindi audio
 │   ├── ISAStreamBoost.swift           ★ Bigger buffer and read-ahead for network drives
-│   ├── iina.icon/                     ★ App icon (Icon Composer layers)
-│   └── config/iina-default-input.conf ★ A / V / S / B shortcuts
+│   ├── ISAPlayer.icon/                     ★ App icon (Icon Composer layers)
+│   └── config/default-input.conf ★ A / V / S / B shortcuts
 ├── deps/include/mpv/                  ★ libmpv headers from mpv master
 ├── deps/lib/                          Libraries (not in git; created by isa-build/setup.sh)
 ├── isa-build/
-│   ├── setup.sh                       ★ One-time setup: IINA libraries + engine
+│   ├── setup.sh                       ★ One-time setup: prebuilt libraries + engine
 │   ├── build-engine.sh                ★ Builds libmpv + libplacebo from source
 │   ├── build.sh                       ★ Builds (and optionally installs) the app
-│   ├── iina-dylibs.sha256             ★ Fingerprints of the tested IINA library set
+│   ├── libs.sha256             ★ Fingerprints of the tested library set
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
 │   ├── libplacebo-rect-texture-fix.patch
 │   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
@@ -513,8 +513,8 @@ swift isa-build/tools/setdefault.swift
 
 ```mermaid
 flowchart LR
-    S["setup.sh"] --> D["IINA's download script<br/>FFmpeg, libass … (42 dylibs)<br/>+ yt-dlp, plugins"]
-    D --> V{"Matches<br/>iina-dylibs.sha256?"}
+    S["setup.sh"] --> D["download script<br/>FFmpeg, libass … (42 dylibs)<br/>+ yt-dlp, plugins"]
+    D --> V{"Matches<br/>libs.sha256?"}
     V -- "no" --> X["Stop and explain"]
     V -- "yes" --> K{"Engine cached?"}
     K -- "yes" --> L["Copy from<br/>~/Library/Caches"]
@@ -523,8 +523,8 @@ flowchart LR
     E --> B["build.sh<br/>xcodebuild → ISA Player.app"]
 ```
 
-- The repository holds only source and text; no compiled files. `setup.sh` downloads IINA's prebuilt
-  libraries, verifies them, and builds the engine from source with pinned, checksummed sources.
+- The repository holds only source and text; no compiled files. `setup.sh` downloads the prebuilt
+  libraries (from the upstream project's server), verifies them, and builds the engine from source with pinned, checksummed sources.
 - Build output goes to `build.noindex/`; the `.noindex` name keeps Spotlight from listing the build
   copy next to the installed app. `--install` doesn't quit an open ISA Player; the new version starts
   the next time it's opened.
@@ -570,10 +570,11 @@ The test tools only ever close that test copy, never the ISA Player you're watch
 
 ## Credits and license
 
-ISA Player is a modified version of [IINA](https://github.com/iina/iina) by Collider LI and the IINA
-contributors, and is distributed under the same license, the **GNU General Public License v3**
-([LICENSE](LICENSE)). It builds on [mpv](https://mpv.io), [libplacebo](https://code.videolan.org/videolan/libplacebo),
+It builds on [mpv](https://mpv.io), [libplacebo](https://code.videolan.org/videolan/libplacebo),
 [FFmpeg](https://ffmpeg.org) and [libass](https://github.com/libass/libass). The built-in assistant, Isa,
 can look up titles, plots and cast with [TMDB](https://www.themoviedb.org): this product uses the TMDB
-API but is not endorsed or certified by TMDB. The git history keeps
-IINA's full history, with ISA Player's changes on top.
+API but is not endorsed or certified by TMDB.
+
+Origin and licence: ISA Player's code started from [IINA](https://github.com/iina/iina) 1.5.1
+(© Collider LI and contributors) and, like it, is distributed under the GNU General Public License v3
+([LICENSE](LICENSE)).

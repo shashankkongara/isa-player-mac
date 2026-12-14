@@ -19,8 +19,8 @@ for f in "$app"/Contents/Resources/**/*.strings(N) "$app"/Contents/PlugIns/**/*.
 done
 for f in "$app"/Contents/Resources/**/*.nib(N) "$app"/Contents/Resources/**/*.nib/*(N.); do
   [[ $f == *.lproj/* && $f != */Base.lproj/* && $f != */en.lproj/* ]] && continue
-  # Skip Swift class names (_TtC4<Module>...), the module name and autosave / action identifiers.
-  strings -a "$f" | grep -v -E '^_TtC|^IINA$|^IINA[A-Za-z]+$|^[a-zA-Z]+IINA[A-Za-z]*:?$|^iina[A-Za-z]*$' | scan "${f#$app/}"
+  # Skip Swift class names (_TtC...) and window autosave identifiers.
+  strings -a "$f" | grep -v -E '^_TtC|^IINA[A-Za-z]+$|^iina[A-Za-z]*$' | scan "${f#$app/}"
 done
 for f in "$app"/Contents/Resources/**/*.(rtf|html|js|json|txt|md)(N) "$app"/Contents/PlugIns/**/*.(js|html|json)(N); do
   cat "$f" | scan "${f#$app/}"

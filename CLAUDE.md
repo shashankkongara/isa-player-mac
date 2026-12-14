@@ -1,6 +1,6 @@
 # ISA Player – notes for working on this repo
 
-Personal macOS video player: a fork of IINA 1.5.1 with a custom libmpv (mpv master) and
+Personal macOS video player (Swift/AppKit) with a custom libmpv (mpv master) and
 libplacebo 7.387. **Read `.claude/skills/isa-player/SKILL.md` before changing anything** – it
 explains how the player works internally and every lesson learned.
 
@@ -16,14 +16,14 @@ explains how the player works internally and every lesson learned.
 
 ## Build (macOS only – needs Xcode; cannot build on Linux)
 
-- First time in a checkout: `zsh isa-build/setup.sh` (IINA libraries + engine from source, ~5 min,
+- First time in a checkout: `zsh isa-build/setup.sh` (prebuilt libraries + engine from source, ~5 min,
   cached in `~/Library/Caches/com.isaplayer.build/`).
 - Build: `zsh isa-build/build.sh` (log in `build.log`) → `build.noindex/Build/Products/Release/`
   (`.noindex` keeps it out of Spotlight). `--install` copies to /Applications without quitting an open
   ISA Player (new version starts next launch). Test with the build copy, never quit the user's player.
 - A test copy that leaves `build.noindex` alone: `ISA_DERIVED=build-test.noindex zsh isa-build/build.sh`
   (`perftest.sh`, `subtest.sh` and `uitest.sh` honour `ISA_DERIVED` too). There is no Beta build any more.
-- New source files must be added to `iina.xcodeproj` (the `xcodeproj` Ruby gem works; run it with
+- New source files must be added to `ISAPlayer.xcodeproj` (the `xcodeproj` Ruby gem works; run it with
   `LANG=en_US.UTF-8`).
 
 ## Testing

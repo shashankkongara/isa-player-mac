@@ -60,8 +60,8 @@ def do_xib(p: pathlib.Path) -> int:
     return 0
 
 n = 0
-for p in sorted((ROOT / "iina").rglob("*.strings")) + sorted((ROOT / "OpenInIINA").rglob("*.strings")):
+for p in sorted((ROOT / "ISAPlayer").rglob("*.strings")):
     n += do_strings(p)
-for p in sorted((ROOT / "iina").rglob("*.xib")):
+for p in sorted((ROOT / "ISAPlayer").rglob("*.xib")):
     n += do_xib(p)
 print(f"{n} files {'would change' if '--check' in sys.argv else 'changed'}")

@@ -1,6 +1,6 @@
 ---
 name: isa-player
-description: Build, debug, change or explain ISA Player, the user's custom macOS video player (fork of IINA 1.5.1 with a custom libmpv from mpv master + libplacebo 7.387). Repo github.com/shashankkongara/isa-player-mac, Mac working copy ~/Documents/Projects/ISAPlayer, app /Applications/ISA Player.app. Use when the user mentions ISA Player, isa-player-mac, black bars / letterbox / fill screen, Dolby Vision or HDR colours (violet/green picture), 4K or 60 fps stutter or dropped frames, subtitle size, audio/subtitle track buttons, online subtitle search, the player icon, or rebuilding/reinstalling the player or its engine.
+description: Build, debug, change or explain ISA Player, the user's custom macOS video player (Swift/AppKit app on a custom libmpv from mpv master + libplacebo 7.387). Repo github.com/shashankkongara/isa-player-mac, Mac working copy ~/Documents/Projects/ISAPlayer, app /Applications/ISA Player.app. Use when the user mentions ISA Player, isa-player-mac, black bars / letterbox / fill screen, Dolby Vision or HDR colours (violet/green picture), 4K or 60 fps stutter or dropped frames, subtitle size, audio/subtitle track buttons, online subtitle search, the player icon, or rebuilding/reinstalling the player or its engine.
 ---
 
 # ISA Player – how it works and everything learned building it
@@ -14,11 +14,11 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
 
 | | |
 |---|---|
-| Repo | `https://github.com/shashankkongara/isa-player-mac`, branch `main` (public). IINA's full history + ISA commits on top. |
+| Repo | `https://github.com/shashankkongara/isa-player-mac`, branch `main` (public). Full upstream history + ISA commits on top. |
 | Mac working copy | `~/Documents/Projects/ISAPlayer` – a git checkout tracking `origin/main`. Branch `backup/before-github` holds the pre-GitHub local history (it had the compiled libraries committed). |
 | Installed app | `/Applications/ISA Player.app`, bundle id `com.isaplayer.app`, prefs domain `com.isaplayer.app`. |
-| Base | IINA tag `v1.5.1` + upstream commit `171334e` (choppy full-screen animation fix, IINA #6634). |
-| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` (33b4c05…) + `isa-build/mpv-subtitle-crop-fix.patch` + `isa-build/mpv-subtitle-upload-fix.patch`, libplacebo `v7.387.0` + `isa-build/libplacebo-rect-texture-fix.patch`. Everything else: IINA's prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …), pinned by `isa-build/iina-dylibs.sha256`. |
+| Base | Upstream (github.com/iina/iina, GPLv3) tag `v1.5.1` + upstream commit `171334e` (choppy full-screen animation fix). Licence and copyright headers of upstream code stay as they are. |
+| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` (33b4c05…) + `isa-build/mpv-subtitle-crop-fix.patch` + `isa-build/mpv-subtitle-upload-fix.patch`, libplacebo `v7.387.0` + `isa-build/libplacebo-rect-texture-fix.patch`. Everything else: the upstream prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …), pinned by `isa-build/libs.sha256`. |
 | Machine | MacBook Pro M5 Pro, 24 GB, macOS 27.2, Xcode 27.2, built-in display + a 6K monitor. |
 | Related | ISA Mount (skill `gdrive-stream-mount`, repo `isa-mount-mac`) streams the user's Google Drive into `~/ISA Mount`. Their movies live there (was `~/StreamMount`). Test DV file: `~/ISA Mount/The.Raja.Saab.2026.2160p…DV.H265-OlaM.mkv` (DV profile 5, 24 fps, 3 h, 24 GB). |
 
@@ -35,7 +35,7 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
    the cloud clone (only text passes through), so a repo that needs them can't be pushed. Use SVG for
    images. The engine is rebuilt from source by `isa-build/setup.sh`.
 3. **Before quitting or reinstalling the player, check whether the user is watching something**:
-   `ps -axo comm | grep -E "ISA Player|IINA|Movist|Infuse|VLC"`. Test with the *build* copy
+   `ps -axo comm | grep -E "ISA Player|upstream|Movist|Infuse|VLC"`. Test with the *build* copy
    (`build.noindex/Build/Products/Release/ISA Player.app`, opened with `open -n`) and only ever kill that
    (`pkill -f "Release/ISA Player.app/Contents/MacOS"` – `perftest.sh`/`subtest.sh` do this). To install
    while the user's copy is open, `rm -rf` + `ditto` the bundle into /Applications without quitting it
@@ -49,7 +49,7 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
 4. **Never ship a playback change without playing a real 4K HDR / Dolby Vision file.** The first
    version shipped with DV untested and showed a violet picture. The user was rightly upset.
 5. **Measure before and after** (`perftest.sh`, mpv log). Don't tune blindly.
-6. Don't reverse-engineer or copy other players' binaries (Movist Pro is closed source; IINA is GPLv3
+6. Don't reverse-engineer or copy other players' binaries (Movist Pro is closed source; upstream is GPLv3
    so forking it is fine).
 7. Keep GitHub, the README (with diagrams) and this skill up to date after every change.
 8. The user wants Claude to do everything and doesn't want Terminal steps. Explain *why* when
@@ -59,7 +59,7 @@ the drawings in `docs/images/` (`player-window.svg`, `crop-and-fill.svg`, `detec
 
 ```mermaid
 flowchart TB
-    subgraph APP["ISA Player.app (Swift/AppKit · module name still IINA)"]
+    subgraph APP["ISA Player.app (Swift/AppKit · module ISAPlayer)"]
         UI["MainWindowController · MenuController<br/>control bar, menus, key bindings"]
         PC["PlayerCore (one per window)<br/>PlaybackInfo = state"]
         ISA["ISABlackBars.swift<br/>ISABlackBarDetector.m"]
@@ -87,7 +87,7 @@ flowchart TB
 | Thread | What runs there |
 |---|---|
 | Main thread | All UI, `PlayerCore` methods, ISA feature code (`isaBlackBarsFileLoaded`, toggles). mpv properties are set from here. |
-| `com.colliderli.iina.controller` queue | `MPVController.handleEvent` – reads mpv events, then hops to main (`DispatchQueue.main.async { player.fileLoaded() }`). |
+| `com.isaplayer.app.controller` queue | `MPVController.handleEvent` – reads mpv events, then hops to main (`DispatchQueue.main.async { player.fileLoaded() }`). |
 | mpv core threads | Demux, decode (VideoToolbox), audio output, timing. |
 | CAOpenGLLayer display | `ViewLayer.draw(inCGLContext:)` calls `mpv_render_context_render`; after presenting, `mpv_render_context_report_swap` (so `display-resample` timing works). |
 | `com.isaplayer.blackbars` queue | `ISABlackBarDetector.detectInFile` (software decode of 9 frames), result back on main. |
@@ -118,7 +118,7 @@ sequenceDiagram
 `file → FFmpeg demux → VideoToolbox decode (P010 GPU surface, wrapped as an OpenGL rectangle
 texture) → libplacebo: Dolby Vision reshape → video-crop → libass subtitles blended into the frame →
 scale + panscan → tone/gamut map to the display (EDR on HDR screens) → CAOpenGLLayer`. Everything ISA Player adds happens
-at render time through mpv properties, so **hardware decoding is never turned off**. (IINA's own Crop
+at render time through mpv properties, so **hardware decoding is never turned off**. (the upstream own Crop
 menu inserts an FFmpeg `crop` filter, which needs software decoding – avoid it for 4K.)
 
 ## Dolby Vision
@@ -128,7 +128,7 @@ menu inserts an FFmpeg `crop` filter, which needs software decoding – avoid it
   picture. Profile 8 files have an HDR10 base layer and look roughly right even without DV support.
 - FFmpeg parses the RPU into frame side data; mpv maps it (`pl_map_avdovi_metadata`) and **libplacebo
   applies the reshaping – only in the `gpu-next` renderer**.
-- IINA 1.5.1's libmpv (mpv 0.41) gives embedding apps only the old `gpu` renderer through the render
+- Upstream 1.5.1's libmpv (mpv 0.41) gives embedding apps only the old `gpu` renderer through the render
   API. mpv master added `MPV_RENDER_PARAM_RENDERER`; when the app doesn't set it, mpv uses
   `gpu-next` if it initialises on the backend (OpenGL here). So ISA Player's Swift code needed no
   change: swapping in the new libmpv + libplacebo was the fix.
@@ -147,7 +147,7 @@ flowchart LR
     MP --> I["install_name → @rpath<br/>codesign -s -<br/>copy into deps/lib"]
 ```
 
-It builds only libplacebo and libmpv, against IINA's prebuilt dylibs in `deps/lib`, using headers
+It builds only libplacebo and libmpv, against the upstream prebuilt dylibs in `deps/lib`, using headers
 from matching sources. Gotchas, each one hit for real:
 
 | Problem | Fix (all automated in the script) |
@@ -155,12 +155,12 @@ from matching sources. Gotchas, each one hit for real:
 | mpv exits at launch with no window, no crash report, exit code 0: `libavcodec: build version 63.1.102 incompatible with runtime version 63.1.101` (found with `lldb` breakpoint on `exit` – `check_library_versions`) | Built against FFmpeg 9.0.2 headers but the dylibs are 9.0.1. The script rewrites every `*_VERSION_MICRO` in the staged headers to `101`. |
 | `libavutil/ffversion.h` missing (generated file) | Script writes it (`FFMPEG_VERSION "9.0.1"`). |
 | `libbluray/log_control.h` missing | Copy `util/log_control.h` and `file/filesystem.h` from libbluray sources. |
-| IINA's dylib set has no libjpeg-dev headers handy | `-Djpeg=disabled` (screenshots use other formats). |
+| the upstream dylib set has no libjpeg-dev headers handy | `-Djpeg=disabled` (screenshots use other formats). |
 | `pkg-config` must only see the staging prefix | `PKG_CONFIG_LIBDIR=$PFX/lib/pkgconfig`, pkgconf from `pip --user`. |
 | Install names point at the build folder | `install_name_tool -id/-change` to `@rpath/libplacebo.387.dylib`, ad-hoc sign. |
 | Xcode project referenced `libplacebo.360` and `libjxl.0.11` | `project.pbxproj` updated to `libplacebo.387.dylib`, `libjxl*.0.13.dylib`. |
-| `other/download_libs.sh` insisted the folder was named `iina` | Now finds the root as the parent of `other/`. |
-| IINA's download URL always serves its *latest* libraries | `setup.sh` checks them against `iina-dylibs.sha256` and stops with an explanation if IINA changed them. |
+| The upstream download script insisted on the old folder name | Now `isa-build/download-libs.sh`; finds the root as the parent of `isa-build/`. |
+| the upstream download URL always serves its *latest* libraries | `setup.sh` checks them against `libs.sha256` and stops with an explanation if upstream changed them. |
 | Subtitles vanished with black bars removed on files with built-in bars | `mpv-subtitle-crop-fix.patch` (see Subtitles). |
 | Subtitles flickered on every line change (one frame of mixed letters) | `mpv-subtitle-upload-fix.patch` (see Subtitles → The flicker bug). |
 
@@ -217,7 +217,7 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
 - **What was wrong** (recorded frame by frame, not guessed): while a film plays, mpv only takes a
   new `video-zoom` when its video thread wakes for the next film frame (it sleeps until each frame's
   time, uninterruptibly), and every zoom change made the core re-read `current-window-scale`
-  (observed by mpv's own `stats.lua` and by IINA), which waits for that same thread: so the zoom
+  (observed by mpv's own `stats.lua` and by upstream), which waits for that same thread: so the zoom
   moved ~20 times a second in uneven steps, the main thread stalled up to 58 ms per step, and the
   extra forced redraws sometimes drew a fully **black frame** (a redraw of an older frame after newer
   ones were queued). Paused it was smooth (vo thread idle). `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME`
@@ -253,14 +253,14 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
 - Every `fileLoaded` resets crop/panscan first (never carry a crop to the next file), then re-applies
   if removal is on or "automatically" is set (`isaAutoRemoveBlackBars`).
 - `panscan` is relative to the window, so it adapts to laptop vs monitor and full screen by itself.
-  **Windowed**, IINA resizes the window to the cropped aspect, so there are no bars either – the
+  **Windowed**, upstream resizes the window to the cropped aspect, so there are no bars either – the
   window gets wider/shorter. (A screenshot taken right after toggling can catch the window
   mid-resize; wait ~1 s.)
 - `video-crop` and `panscan` are removed from mpv `watch-later-options` in `MPVController.mpvInit`,
   so resuming a movie never restores an old zoom.
 - UI: `Preference.ToolBarButton.blackBars` (icon `rectangle.expand.vertical`, highlighted
-  `rectangle.inset.filled`), `IINACommand.toggleBlackBars` = `toggle-black-bars` bound to **B** via
-  `#@iina b toggle-black-bars` in `iina/config/iina-default-input.conf`, Video menu items added in
+  `rectangle.inset.filled`), `ISACommand.toggleBlackBars` = `toggle-black-bars` bound to **B** via
+  `#@iina b toggle-black-bars` in `ISAPlayer/config/default-input.conf`, Video menu items added in
   code by `ISAMenuActions.install` (after the Crop submenu) with states refreshed in
   `MenuController.updateVideoMenu`.
 
@@ -268,7 +268,7 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
 
 | Test (6K display, full screen) | video-sync | drops entering FS | steady drops |
 |---|---|---|---|
-| 4K60 HEVC 10-bit, 80 Mbps | audio (IINA default) | 17–40 | 0–4 per 15 s |
+| 4K60 HEVC 10-bit, 80 Mbps | audio (upstream default) | 17–40 | 0–4 per 15 s |
 | 4K60 HEVC 10-bit | display-resample | 0–2 | 0 |
 | 4K24 DV P5 | audio | 0 | 0 |
 | 4K24 DV P5 | display-resample | 2–11 | 0 |
@@ -295,7 +295,7 @@ Settings (forced in `MPVController.mpvInit`, defaults in `Preference.swift`):
 |---|---|---|
 | `blend-subtitles` | `yes` (forced) | The gpu-next **overlay** path in libmpv (new in mpv master, Nov 2026) is broken in ISA Player: real-window captures showed the subtitle from ~8 s earlier, over an old frame, with letters of two lines mixed ("come**m.**" + stray "F"/"A"), and at other moments no subtitle although `sub-text` was set. Blended subtitles are part of the frame – the way VLC works – and were correct in every test. |
 | `sub-use-margins`, `sub-ass-force-margins` | `no` (forced; `displayInLetterBox` default false) | With blending, "subtitles in the black bar" placed them outside the picture once it was zoomed, so they vanished. Subtitles now always sit at the bottom of the visible picture. |
-| font / size / outline / shadow / margin | Helvetica Neue / 36 (≈5% of window height) / 1.6 / 0.6 / 30 | IINA's 55/3 looked "very big and bumpy" to the user. |
+| font / size / outline / shadow / margin | Helvetica Neue / 36 (≈5% of window height) / 1.6 / 0.6 / 30 | the upstream 55/3 looked "very big and bumpy" to the user. |
 
 ### The crop bug and its patch
 
@@ -368,7 +368,7 @@ tracks 9/10).
 
 - Control bar default (`controlBarToolbarButtons`): audioTrack, subTrack, blackBars, playlist,
   settings. Audio button → `showAudioChooseMenu` (pop-up of `info.audioTracks`); subtitle button →
-  IINA's `showSubChooseMenu` + "Search Subtitles Online…" (`isaAddOnlineSearch`).
+  the upstream `showSubChooseMenu` + "Search Subtitles Online…" (`isaAddOnlineSearch`).
 - Keys (default input config): `a script-message isa-cycle-audio` → `isaCycleAudio()` (next audio
   track, wraps, never off – mpv's `cycle audio` includes off); `v script-message isa-cycle-sub` →
   `isaCycleSubtitles()` (next track, then off; turns `sub-visibility` back on and redraws the paused
@@ -376,10 +376,10 @@ tracks 9/10).
   script-message dispatch in `MPVController` (`MPV_EVENT_CLIENT_MESSAGE`).
 - Subtitle button pop-up extras (`isaAddOnlineSearch`): Search Subtitles Online…, Subtitle Style…,
   Get English Subtitles from Subtitlecat, Generate English Subtitles (Apple) / Stop Generating.
-- Online search is IINA's OpenSubtitles REST client (`OpenSubClient.swift`, `OpenSubSubtitle.swift`):
+- Online search is the upstream OpenSubtitles REST client (`OpenSubClient.swift`, `OpenSubSubtitle.swift`):
   hash (first/last 64 KB + size) + cleaned file name + languages; results shown in
   `SubChooseViewController` inside the player OSD; download → temp folder → `sub-add`. Default
-  language changed to `en` (`subLang`), otherwise IINA asks first. Account login (Settings →
+  language changed to `en` (`subLang`), otherwise upstream asks first. Account login (Settings →
   Subtitles) raises the daily quota.
 
 ### Generate English subtitles (`ISAAutoSubtitles.swift`, `ISAAutoSubtitleEngine.swift`, `ISAAudioExtractor.m`)
@@ -430,12 +430,10 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
 ## Rebrand – what changed and what deliberately didn't
 
 - Changed: `PRODUCT_NAME = ISA Player`, `PRODUCT_BUNDLE_IDENTIFIER = com.isaplayer.app`
-  (Safari extension `com.isaplayer.app.OpenInIINA`), menu titles, welcome window label, Sparkle
-  removed (see round 9 below), new icon (`iina/iina.icon`, Icon Composer:
+  menu titles, welcome window label, Sparkle
+  removed (see round 9 below), new icon (`ISAPlayer/ISAPlayer.icon`, Icon Composer:
   ring/orbit/play/spark SVG layers + `icon.json`; `docs/images/icon.svg` is a flat copy for docs).
-- Kept: Swift module name `IINA` (`PRODUCT_MODULE_NAME`, so `IINA-Swift.h` and Swift code keep
-  working), entitlements file `iina/IINA.entitlements`, internal queue labels, target/scheme name
-  `iina`, file names. Logs: `~/Library/Logs/com.isaplayer.app/` (enable logging in Settings →
+- Module, folders, project and targets were renamed in round 10 (below). Logs: `~/Library/Logs/com.isaplayer.app/` (enable logging in Settings →
   Advanced); settings: `defaults read com.isaplayer.app`.
 - **14 Dec, round 9 – no upstream name anywhere a user can see** (the user: the app is his own; the
   upstream name must not appear in the app). Removed: the welcome window's orange (i) "beta version"
@@ -444,7 +442,7 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
   and Website, the highlights window on first launch. Version is ISA Player's own: `MARKETING_VERSION
   = 1.0`, `CURRENT_PROJECT_VERSION` = build date (`Configs/Deployment.xcconfig`; the bundled
   OpenSubtitles plugin wants build >= 140). Welcome window shows the version only. Key binding
-  preset renamed "ISA Player Default" (a saved "IINA Default" is migrated at launch). URL scheme
+  preset renamed "ISA Player Default" (a saved choice of the old preset name is migrated at launch). URL scheme
   `isaplayer://` (Safari extension too). Help → ISA Player Help / GitHub open this repo.
   All user-visible text: `python3 isa-build/tools/rebrand.py` rewrites values in every `.strings`
   (all languages; keys untouched) and titles/text in `.xib`s; it keeps the Crowdin translators credit.
@@ -455,6 +453,23 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
   translators), Finder Get Info copyright (`NSHumanReadableCopyright` in `InfoPlist.strings`), the
   bundled plugins' own names/authors, the OpenSubtitles user agent (registered with the API key) and
   Keychain item names (renaming would lose saved logins).
+- **14 Dec, round 10 – the code's own names.** Source folder `ISAPlayer/`, project
+  `ISAPlayer.xcodeproj`, target/scheme/module `ISAPlayer` (`ISAPlayer-Swift.h`,
+  `ISAPlayer-Bridging-Header.h`, `ISAPlayer.entitlements`, `ISAPlayer.icon`), `Configs/ISAPlayer.xcconfig`,
+  `ISAPlayer/config/default-input.conf`, `ISACommand.swift`; identifiers `iina…`/`IINA…` → `isa…`/`ISA…`;
+  notification names, queue labels and drag types → `com.isaplayer.app.*`; Info.plist build keys
+  `com.isaplayer.app.build.*` (InfoDictionary reads `<bundle id>.build.*`, so the build type is now
+  read correctly). History files from before name the class `IINA.PlaybackHistory`:
+  `HistoryController.read()` maps it (`NSKeyedUnarchiver.setClass`). Removed as unused: the Safari
+  extension (OpenInIINA), the `iina-cli` and `iina-plugin` tools, browser extensions, upstream
+  `.github`, crowdin, CONTRIBUTING, `plugins.json` and `other/` scripts (`download_libs.sh` →
+  `isa-build/download-libs.sh`, `iina-dylibs.sha256` → `libs.sha256`). Deliberately kept, because
+  they are saved data or outside interfaces: preference keys (`iinaLastPlayedFilePath`…), history
+  coder keys (`IINAPH*`), window autosave names, `.strings` keys (`iina.<command>`,
+  `settings.subAutoLoadIINA…`, looked up from saved key names), the `#@iina` key-binding command
+  prefix in input.conf files, the plugin JS API (`iina.*`, `io.iina.*` ids, `.iinaplgz`), document
+  type ids `io.iina.*`, Keychain item names, the OpenSubtitles user agent, licence/copyright lines.
+  The prebuilt libraries and bundled plugins still come from the upstream project's servers.
 - If the Dock shows the old icon: remove from Dock and add again (icon cache).
 
 ## Default video player
@@ -488,7 +503,7 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 
 ## History
 
-1. v1: fork IINA 1.5.1 (newest tag matching IINA's prebuilt dylibs), rebrand, black bars, track
+1. v1: fork of upstream 1.5.1 (newest tag matching the upstream prebuilt dylibs), rebrand, black bars, track
    buttons, online-search entry. Shipped with DV untested → violet picture on the user's movie.
 2. DV fix: custom libmpv (mpv master) + libplacebo 7.387 → gpu-next. First build exited silently
    (FFmpeg micro-version check) → pinned header versions.
@@ -522,7 +537,7 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 - **Track defaults (`ISATrackDefaults.swift`)**: `isaApplyTrackDefaults()` runs in `PlayerCore.fileLoaded`:
   `sid=no` (V turns subtitles on), audio = first match of English → Telugu → Hindi by language code
   (`en/eng`, `te/tel`, also `te-IN`) or the word anywhere in the track title; file default wins among equals; no match →
-  file's choice. `aid`/`sid` removed from `watch-later-options` so resuming doesn't restore old tracks. IINA's
+  file's choice. `aid`/`sid` removed from `watch-later-options` so resuming doesn't restore old tracks. the upstream
   auto-loaded external subs and saved generated subs are added without being selected. Settings (defaults
   only): `isaSubtitlesOffByDefault`, `isaPreferredAudio` ("english,telugu,hindi"; order changed from Telugu-first on 14 Dec 2026 at the user's request).
   Checked: Suits started with `--mpv-aid=2` (Hindi) switches to English; Raja Saab (no English) picks Telugu over Hindi.
@@ -541,10 +556,10 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 - **Control bar (`ISAControlBar.swift`)**: one bar over the bottom of the picture (seek bar with times; play,
   ±15 s, volume; title; audio, subtitles, black bars, speed, settings, full screen). All sizes =
   `scale = clamp(window width / 1150, 0.8, 2.0)`, recomputed in `layout()`/`windowDidResize`. Registered in
-  `fadeableViews`, `currentControlBar` points at it, IINA's OSC views are forced hidden. Seek bar click =
+  `fadeableViews`, `currentControlBar` points at it, the upstream OSC views are forced hidden. Seek bar click =
   async key frame seek (`seek <t> absolute+keyframes`); dragging shows the preview and seeks on release. Preview is ~25 % of the
   window width, cropped like the picture when black bars are removed. `isaModernControls -bool NO` brings
-  IINA's floating panel back.
+  the upstream floating panel back.
 - **Testing without the mouse / without disturbing the user**: `zsh isa-build/tools/uitest.sh <file> [--mpv-…]`
   starts the build copy (build.noindex) as a second instance, muted, with `open -n -g` (no focus);
   `ipc.py /tmp/isat.sock '["script-message","isa-ui","hover","0.4"]'`
@@ -598,7 +613,7 @@ a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*
   Turning search off made Gemini invent cast; keep it on.
 - Prompt rule: name only clearly visible faces, `**Actor** as Character`, one line each, no confidence labels.
 - Voice (`ISAAssistantVoice.swift`): mic or orb click (sends after a short pause; `i` is not in
-  `iina-default-input.conf`). On-device SpeechTranscriber (macOS 26; en, also te-IN/hi-IN/ta-IN available).
+  `default-input.conf`). On-device SpeechTranscriber (macOS 26; en, also te-IN/hi-IN/ta-IN available).
   The film is turned down to 25 % while listening and restored exactly. Spoken questions get spoken answers
   (AVSpeechSynthesizer, best English voice). Needs `NSMicrophoneUsageDescription` and the
   `com.apple.security.device.audio-input` entitlement (hardened runtime).
@@ -614,7 +629,7 @@ a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*
   nothing is written to his defaults. A rebuilt ad-hoc-signed Beta makes macOS ask once for his Keychain
   password before reading a saved key (Always Allow).
 - Round 3 (14 Dec), what was wrong and the lessons:
-  - **Typing leaked into the player.** IINA copies key bindings (Space, F, M, arrows…) onto menu items as
+  - **Typing leaked into the player.** upstream copies key bindings (Space, F, M, arrows…) onto menu items as
     plain-key equivalents (`MenuController.updateKeyEquivalentsFrom`). AppKit offers a key to
     `window.performKeyEquivalent` and the main menu *before* the text field, and `MainWindow.performKeyEquivalent`
     returned false for a focused panel field, so the menu won. Fix: `MainWindow.isaPanelHasTextFocus` → keyDown
@@ -675,7 +690,7 @@ a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*
     Chips 0/1 still attach the frame up front (one round); free questions let the model call look_at_frame.
     The chat never shows tool names, calls or results (he saw stub "Tool results:" text and rejected it):
     only a passing status while working, then Isa's own short reply. agenttest checks the rendered chat.
-  - **Panel came back open**: closing the window doesn't quit the app; IINA reuses the window and its
+  - **Panel came back open**: closing the window doesn't quit the app; upstream reuses the window and its
     `ISAControlBar` for the next file. `windowWillClose` and `showWindow` (window not yet visible) close it.
   - While Isa is open the control bar is `.alwaysShown` in `fadeableViews` and the pointer doesn't hide; the
     centre buttons keep fading (they sit on the picture). Closing Isa restores the timer (or fades the bar).
@@ -736,7 +751,7 @@ a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*
 - Optional HDR → SDR tone-mapping presets for the built-in display vs the 6K monitor.
 - Remember "Keep Whole Picture" per display.
 - Black bars for streams (detect from mpv's own frames via `screenshot-raw` instead of FFmpeg).
-- Track IINA releases: rebase onto a new tag, re-pin `iina-dylibs.sha256`, rebuild the engine.
+- Track upstream releases: rebase onto a new tag, re-pin `libs.sha256`, rebuild the engine.
 - Whisper engines (large-v3, turbo + Apple Translation) for Generate English Subtitles.
 - Test media: `/Users/Shared/ISA Player test/` (bkd-322 and MEYD-532 5-minute clips, `RajaSaab-DV-head.mkv`,
   `Suits-S04E06-head.mkv` = first 900 MB of the ISA Mount files, cut with `head -c`; /Users/Shared
@@ -746,8 +761,8 @@ a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*
 ### Subtitle Style panel (`ISASubtitleStyle.swift`)
 
 Subtitle button / Subtitles menu → "Subtitle Style…" (IPC: `script-message isa-substyle show|preset <name>`).
-Writes IINA's own subtitle prefs (`subTextFont`, `subTextSize`, `subBorderSize`, `subBorderStyle`,
-`subShadowColorString` → `sub-back-color`, …) plus `isaSub*` keys; IINA's KVO observers push each change
+Writes the upstream own subtitle prefs (`subTextFont`, `subTextSize`, `subBorderSize`, `subBorderStyle`,
+`subShadowColorString` → `sub-back-color`, …) plus `isaSub*` keys; the upstream KVO observers push each change
 to mpv live and it is saved for every video. Background box = `sub-border-style=background-box` with
 `sub-back-color` (alpha = opacity); the outline size is then the box padding. While paused the engine
 redraws the frame itself on each change (since the upload fix, 13 Dec 2026). Presets approximate Netflix / Prime /
@@ -776,7 +791,7 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   menu; never on file load): sets the new crop at once with a `video-zoom` that cancels the size
   change, then eases `video-zoom` back over 0.5 s on a 60 Hz main-thread timer. No decoder or
   renderer change, hardware decoding stays on.
-- Windowed, IINA reshapes the window to the new picture shape (blocking the main thread), so the
+- Windowed, upstream reshapes the window to the new picture shape (blocking the main thread), so the
   picture is held still (panscan parked at 0 or 1, whichever matches the size on screen) until the
   window has the new shape; the visible effect there is the window reshaping around a still picture.
   The real zoom is seen in full screen.
@@ -894,7 +909,7 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
 
 - Round 7 (14 Dec), titles, instant black bars, the merge:
   - **Stale title**: he watched S04E09 then opened S04E10 from Finder and the top still said E09. Cause:
-    IINA's default `alwaysOpenInNewWindow = true` → a second player window for E10 while the E09 window
+    the upstream default `alwaysOpenInNewWindow = true` → a second player window for E10 while the E09 window
     (full screen, title E09) stayed. ISA default is now `false` (Preference.swift): a file opened from
     Finder replaces the one playing. The control bar title also refreshes in `updateTitle`.
     Test: `isa-build/tools/titletest.py <app> <A> <B>` (loadfile, playlist-next, Open With path via

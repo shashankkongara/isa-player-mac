@@ -25,7 +25,7 @@ if [[ ! -f deps/lib/libplacebo.387.dylib ]]; then
 fi
 
 echo "==> Building $NAME (log: build.log)"
-if ! xcodebuild -project iina.xcodeproj -scheme iina -configuration Release \
+if ! xcodebuild -project ISAPlayer.xcodeproj -scheme ISAPlayer -configuration Release \
     -derivedDataPath "$DERIVED" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
     ISA_BUNDLE_ID="$BUNDLE_ID" ISA_PRODUCT_NAME="$NAME" \
     CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" build > build.log 2>&1; then

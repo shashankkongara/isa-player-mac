@@ -1,0 +1,376 @@
+//
+//  ISAAssistantContext.swift
+//  ISA Player
+//
+//  What the assistant knows about the video when a question is asked: the title worked out from
+//  the file name, the position, the dialogue around the playhead (read from the file, subtitles
+//  don't have to be on), TMDB's overview and cast, and – for questions about the picture – the
+//  exact paused frame, drawn by a separate offscreen engine (so Dolby Vision / HDR colours are
+//  right and playback is never touched).
+//
+//  Also the assistant's settings and its Keychain entries.
+//
+
+import Cocoa
+import Security
+
+// MARK: - Settings
+
+enum ISAAssistantSettings {
+  private static let d = UserDefaults.standard
+
+  static var enabled: Bool {
+    get { d.object(forKey: "isaAssistantEnabled") as? Bool ?? true }
+    set { d.set(newValue, forKey: "isaAssistantEnabled") }
+  }
+
+  static var provider: ISAAssistantProviderID {
+    get { ISAAssistantProviderID(rawValue: d.string(forKey: "isaAssistantProvider") ?? "") ?? .anthropic }
+    set { d.set(newValue.rawValue, forKey: "isaAssistantProvider") }
+  }
+
+  /// Chosen model per provider (from the list or typed in).
+  static func model(for p: ISAAssistantProviderID) -> String {
+    let m = d.string(forKey: "isaAssistantModel.\(p.rawValue)") ?? ""
+    return m.isEmpty ? p.defaultModel : m
+  }
+
+  static func setModel(_ m: String, for p: ISAAssistantProviderID) {
+    d.set(m.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "isaAssistantModel.\(p.rawValue)")
+  }
+
+  /// The last model list fetched with the key (ids only, nothing secret).
+  static func cachedModels(for p: ISAAssistantProviderID) -> [String] {
+    d.stringArray(forKey: "isaAssistantModels.\(p.rawValue)") ?? []
+  }
+
+  static func setCachedModels(_ list: [String], for p: ISAAssistantProviderID) {
+    d.set(list, forKey: "isaAssistantModels.\(p.rawValue)")
+  }
+
+  /// Corrected titles per file (name+size), so a wrong guess is fixed once.
+  static func titleOverride(for fileKey: String) -> String? {
+    (d.dictionary(forKey: "isaAssistantTitles") as? [String: String])?[fileKey]
+  }
+
+  static func setTitleOverride(_ title: String?, for fileKey: String) {
+    var all = d.dictionary(forKey: "isaAssistantTitles") as? [String: String] ?? [:]
+    all[fileKey] = title?.isEmpty == false ? title : nil
+    d.set(all, forKey: "isaAssistantTitles")
+  }
+}
+
+// MARK: - Keychain
+
+/// API keys live only in the login Keychain, in items named after this app's bundle id (so the Beta
+/// and the main app never share them). Never in defaults, files or logs.
+enum ISAAssistantKeychain {
+  enum Account: String { case anthropic, openai, gemini, tmdb, vision }
+
+  static var service: String { (Bundle.main.bundleIdentifier ?? "com.isaplayer.app") + ".assistant" }
+
+  static func account(for p: ISAAssistantProviderID) -> Account {
+    switch p {
+    case .anthropic: return .anthropic
+    case .openai: return .openai
+    case .gemini: return .gemini
+    }
+  }
+
+  private static func query(_ a: Account) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword,
+     kSecAttrService as String: service,
+     kSecAttrAccount as String: a.rawValue]
+  }
+
+  static func read(_ a: Account) -> String? {
+    var q = query(a)
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: AnyObject?
+    guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+    let s = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    return s?.isEmpty == false ? s : nil
+  }
+
+  /// For tests only: with a provider's base URL pointed elsewhere (`isaAssistantBaseURL.<name>`),
+  /// a missing key is replaced by the dummy `isaAssistantTestKey` (default "test-key").
+  private static func testKey(_ a: Account) -> String? {
+    let d = UserDefaults.standard
+    guard !(d.string(forKey: "isaAssistantBaseURL.\(a.rawValue)") ?? "").isEmpty else { return nil }
+    return d.string(forKey: "isaAssistantTestKey") ?? "test-key"
+  }
+
+  /// The key to use for a request. Reads the Keychain: call off the main thread.
+  static func key(_ a: Account) -> String? { read(a) ?? testKey(a) }
+
+  /// Whether a request can be made (a key is saved, or a test server is set up).
+  static func usable(_ a: Account) -> Bool { has(a) || testKey(a) != nil }
+
+  /// Whether a key is saved, without reading it (an attributes-only query never shows a
+  /// Keychain prompt, so this is safe on the main thread).
+  static func has(_ a: Account) -> Bool {
+    var q = query(a)
+    q[kSecReturnAttributes as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: AnyObject?
+    return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess
+  }
+
+  /// Saves (or with an empty string, removes) a key. Returns an error text on failure.
+  @discardableResult
+  static func write(_ value: String, for a: Account) -> String? {
+    let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    SecItemDelete(query(a) as CFDictionary)
+    guard !v.isEmpty else { return nil }
+    var q = query(a)
+    q[kSecValueData as String] = Data(v.utf8)
+    q[kSecAttrLabel as String] = "ISA Player assistant – \(a.rawValue)"
+    let status = SecItemAdd(q as CFDictionary, nil)
+    guard status == errSecSuccess else {
+      return (SecCopyErrorMessageString(status, nil) as String?) ?? "Keychain error \(status)"
+    }
+    return nil
+  }
+}
+
+// MARK: - Title from the file name
+
+struct ISAMediaName: Equatable {
+  var title: String
+  var year: String?
+  var season: Int?
+  var episode: Int?
+  /// An exact release code such as BKD-322 (kept as written, never "corrected").
+  var code: String?
+
+  var display: String {
+    var s = title
+    if let season, let episode { s += String(format: " S%02dE%02d", season, episode) }
+    else if let season { s += " Season \(season)" }
+    if let year { s += " (\(year))" }
+    return s
+  }
+
+  /// Release junk that is never part of a title.
+  private static let junk = #"(?i)(?<![A-Za-z0-9])(2160p|1080p|720p|576p|480p|4k|8k|uhd|fhd|hd|hdr10\+?|hdr|dv|dovi|dolby[ .]?vision|sdr|x26[45]|h\.?26[45]|hevc|avc|av1|vp9|10bit|8bit|12bit|web-?dl|web-?rip|web|bluray|blu-ray|bdrip|brrip|dvdrip|hdtv|remux|proper|repack|extended|unrated|imax|hybrid|multi|dual|aac[0-9.]*|ac3|eac3|e-ac-3|ddp?[0-9.]*|dd\+[0-9.]*|dts(-?hd)?(-?ma)?|truehd|atmos|[257]\.1|nf|amzn|dsnp|hmax|atvp|zee5|sonyliv|hotstar|jiohotstar|esub|esubs|subs?|hindi|telugu|tamil|malayalam|kannada|english|eng|jpn|org|uncut|uncensored|leaked|first5min|head|sample|cut|clip)(?![A-Za-z0-9])"#
+
+  static func parse(fileName: String, folderName: String? = nil) -> ISAMediaName {
+    var name = (fileName as NSString).deletingPathExtension
+
+    // Exact release codes at the start of the name (bkd-322-4k → BKD-322): kept exactly as written.
+    if let m = firstMatch(#"^([A-Za-z]{2,6})[-_]?(\d{2,5})(?![0-9])"#, name),
+       !(m[2].count == 4 && (m[2].hasPrefix("19") || m[2].hasPrefix("20"))),
+       name.range(of: #"(?i)s\d{1,2}e\d{1,3}"#, options: .regularExpression) == nil {
+      let code = m[1].uppercased() + "-" + m[2]
+      return ISAMediaName(title: code, code: code)
+    }
+
+    var season: Int?, episode: Int?
+    if let m = firstMatch(#"(?i)(?<![A-Za-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})"#, name) {
+      season = Int(m[1]); episode = Int(m[2])
+      name = String(name[..<name.range(of: m[0])!.lowerBound])
+    } else if let m = firstMatch(#"(?i)(?<![0-9])(\d{1,2})x(\d{2,3})(?![0-9])"#, name) {
+      season = Int(m[1]); episode = Int(m[2])
+      name = String(name[..<name.range(of: m[0])!.lowerBound])
+    } else if let m = firstMatch(#"(?i)season[ ._-]?(\d{1,2})[ ._-]*episode[ ._-]?(\d{1,3})"#, name) {
+      season = Int(m[1]); episode = Int(m[2])
+      name = String(name[..<name.range(of: m[0])!.lowerBound])
+    }
+
+    // Year: the last plausible year; the title is what comes before it.
+    var year: String?
+    if let regex = try? NSRegularExpression(pattern: #"(?<![0-9])(19[2-9]\d|20[0-4]\d)(?![0-9])"#) {
+      let ns = name as NSString
+      let matches = regex.matches(in: name, range: NSRange(location: 0, length: ns.length))
+      // A year at the very start is probably part of the title ("2012", "1917").
+      if let last = matches.last(where: { $0.range.location > 0 }) {
+        year = ns.substring(with: last.range)
+        name = ns.substring(to: last.range.location)
+      }
+    }
+
+    // Everything after the first junk word is release info.
+    if let r = name.range(of: junk, options: .regularExpression), r.lowerBound > name.startIndex {
+      name = String(name[..<r.lowerBound])
+    }
+    name = name.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}"#, with: " ", options: .regularExpression)
+    name = name.replacingOccurrences(of: #"[._]+"#, with: " ", options: .regularExpression)
+    name = name.replacingOccurrences(of: #"\s+-\s*[A-Za-z0-9]+$"#, with: "", options: .regularExpression)   // "- GROUP"
+    name = name.replacingOccurrences(of: #"(?i)\s+season\s*\d+\s*$"#, with: "", options: .regularExpression)
+    name = name.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      .trimmingCharacters(in: CharacterSet(charactersIn: " -–:([{"))
+
+    // Episodes named only by number ("S01E02.mkv") take the series from the folder.
+    if name.isEmpty || name.count < 2, let folder = folderName {
+      let f = parse(fileName: folder + ".x")
+      name = f.title
+      if year == nil { year = f.year }
+      if season == nil { season = f.season }
+    }
+    return ISAMediaName(title: name.isEmpty ? (fileName as NSString).deletingPathExtension : name,
+                        year: year, season: season, episode: episode)
+  }
+
+  private static func firstMatch(_ pattern: String, _ text: String) -> [String]? {
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+          let m = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+    return (0..<m.numberOfRanges).map { i in
+      Range(m.range(at: i), in: text).map { String(text[$0]) } ?? ""
+    }
+  }
+}
+
+// MARK: - Snapshot of the player (taken on the main thread when a question is asked)
+
+struct ISAPlayerSnapshot {
+  var path: String?
+  var url: URL?
+  var fileKey: String
+  var mediaTitle: String?
+  var duration: Double
+  var position: Double
+  var paused: Bool
+  var isLocal: Bool
+  /// Subtitle sources to read the dialogue from, best first: (path, ff-index or -1, label).
+  var subtitleSources: [(path: String, stream: Int, label: String)]
+  /// Black bars (detected or applied) as a crop in source pixels: x, y, w, h, frame w, frame h.
+  var crop: (x: Int, y: Int, w: Int, h: Int, fw: Int, fh: Int)?
+
+  static func key(for url: URL?) -> String {
+    guard let url else { return "none" }
+    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    return "\(url.lastPathComponent)-\(size)"
+  }
+}
+
+extension PlayerCore {
+  func isaAssistantSnapshot() -> ISAPlayerSnapshot {
+    let url = info.currentURL
+    let path = url?.isFileURL == true ? url?.path : nil
+    let local = url.map { u in
+      u.isFileURL && ((try? u.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true)
+    } ?? false
+
+    // Text subtitle tracks: the one on screen, else English, else any; external files are cheap.
+    var sources: [(String, Int, String, Int)] = []   // + rank
+    let count = mpv.getInt(MPVProperty.trackListCount)
+    let textCodecs = ["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "microdvd", "subviewer"]
+    for i in 0..<count {
+      guard mpv.getString("track-list/\(i)/type") == "sub" else { continue }
+      let codec = mpv.getString("track-list/\(i)/codec") ?? ""
+      guard textCodecs.contains(codec) else { continue }
+      let lang = (mpv.getString("track-list/\(i)/lang") ?? "").lowercased()
+      let title = mpv.getString("track-list/\(i)/title") ?? ""
+      let selected = mpv.getFlag("track-list/\(i)/selected")
+      let english = lang.hasPrefix("en") || title.lowercased().contains("english")
+      let label = [title, lang].filter { !$0.isEmpty }.joined(separator: ", ")
+      var rank = selected ? 0 : english ? 2 : 4
+      if mpv.getFlag("track-list/\(i)/external"), let file = mpv.getString("track-list/\(i)/external-filename") {
+        let p = file.hasPrefix("file://") ? (URL(string: file)?.path ?? file) : file
+        guard FileManager.default.fileExists(atPath: p) else { continue }
+        sources.append((p, -1, label.isEmpty ? "external file" : label, rank))
+      } else if let path {
+        rank += 1   // reading the film itself is slower than a small file
+        sources.append((path, mpv.getInt("track-list/\(i)/ff-index"), label.isEmpty ? "embedded" : label, rank))
+      }
+    }
+    sources.sort { $0.3 < $1.3 }
+
+    var crop: (Int, Int, Int, Int, Int, Int)?
+    if let path, let cached = info.isaBlackBars.cache[path], let r = cached, r.hasBars {
+      crop = (Int(r.x), Int(r.y), Int(r.width), Int(r.height), Int(r.frameWidth), Int(r.frameHeight))
+    }
+    return ISAPlayerSnapshot(
+      path: path, url: url, fileKey: ISAPlayerSnapshot.key(for: url),
+      mediaTitle: mpv.getString(MPVProperty.mediaTitle),
+      duration: info.videoDuration?.second ?? 0, position: info.videoPosition?.second ?? 0,
+      paused: info.state == .paused, isLocal: local,
+      subtitleSources: sources.map { ($0.0, $0.1, $0.2) }, crop: crop)
+  }
+}
+
+// MARK: - Dialogue near the playhead
+
+enum ISAAssistantDialogue {
+  static func time(_ t: Double) -> String { VideoTime(max(0, t)).stringRepresentation }
+
+  /// About 2 minutes before to 10 s after the playhead (30 s before on a network drive, where
+  /// reading the film costs bandwidth playback needs).
+  static func gather(_ snap: ISAPlayerSnapshot) -> (text: String, label: String)? {
+    let before = snap.isLocal ? 120.0 : 30.0
+    for source in snap.subtitleSources.prefix(2) {
+      let external = source.stream < 0
+      if !snap.isLocal && !external && source.path == snap.path { continue }
+      guard let lines = ISASubtitleExtractor.lines(inFile: source.path, streamIndex: Int32(source.stream),
+                                                   from: snap.position - before, to: snap.position + 10,
+                                                   timeout: external ? 2 : (snap.isLocal ? 4 : 2)),
+            !lines.isEmpty else { continue }
+      let text = lines.suffix(80).map { "[\(time($0.start))] \($0.text)" }.joined(separator: "\n")
+      return (text, source.label)
+    }
+    return nil
+  }
+}
+
+// MARK: - The exact frame
+
+/// One offscreen engine per open file for exact frames (like the seek previews, but with exact
+/// seeking and a larger picture). Freed two minutes after the last use.
+final class ISAAssistantFrameGrabber {
+  static let width = 1568
+  private var renderer: ISAPreviewRenderer?
+  private var idleTimer: DispatchWorkItem?
+
+  private var detected: [String: (x: Int, y: Int, w: Int, h: Int, fw: Int, fh: Int)?] = [:]
+
+  /// Draws the frame at `time` and returns it as a JPEG, black bars cut off. Blocks; call off the main thread.
+  /// `crop` is the bar crop the player already knows; without one, a local file is checked here
+  /// (the detector takes ~0.1 s on a 4K file; skipped on network drives).
+  func jpeg(path: String, time: Double, crop knownCrop: (x: Int, y: Int, w: Int, h: Int, fw: Int, fh: Int)?,
+            isLocal: Bool = true) -> (Data, CGImage, Double)? {
+    var crop = knownCrop
+    if crop == nil, isLocal {
+      if let cached = detected[path] { crop = cached } else {
+        let r = ISABlackBarDetector.detect(inFile: path, samples: 9)
+        let found = r.flatMap { $0.hasBars ? (Int($0.x), Int($0.y), Int($0.width), Int($0.height), Int($0.frameWidth), Int($0.frameHeight)) : nil }
+        detected[path] = found
+        crop = found
+      }
+    }
+    let r: ISAPreviewRenderer
+    if let existing = renderer, existing.path == path { r = existing } else {
+      if let old = renderer { old.queue.sync { old.shutdown() } }
+      r = ISAPreviewRenderer(path: path, width: ISAAssistantFrameGrabber.width, exact: true)
+      renderer = r
+    }
+    var result: (Data, CGImage, Double)?
+    r.queue.sync {
+      guard let frame = r.grab(at: time, timeout: 15) else { return }
+      var image = frame.image
+      if let crop, crop.fw > 0, crop.fh > 0 {
+        let kx = Double(image.width) / Double(crop.fw), ky = Double(image.height) / Double(crop.fh)
+        let rect = CGRect(x: Double(crop.x) * kx, y: Double(crop.y) * ky,
+                          width: Double(crop.w) * kx, height: Double(crop.h) * ky).integral
+        if rect.width > 64, rect.height > 64, let cut = image.cropping(to: rect) { image = cut }
+      }
+      let rep = NSBitmapImageRep(cgImage: image)
+      if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) { result = (data, image, frame.time) }
+    }
+    scheduleIdle()
+    return result
+  }
+
+  private func scheduleIdle() {
+    idleTimer?.cancel()
+    let item = DispatchWorkItem { [weak self] in self?.close() }
+    idleTimer = item
+    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 120, execute: item)
+  }
+
+  func close() {
+    guard let r = renderer else { return }
+    renderer = nil
+    r.queue.async { r.shutdown() }
+  }
+}

@@ -1223,6 +1223,8 @@ class MPVController: NSObject {
           DispatchQueue.main.async { [self] in player.mainWindow.isaControlBar?.handleMessage(Array(args.dropFirst())) }
         } else if args.first == "isa-substyle" {
           DispatchQueue.main.async { ISASubtitleStylePanel.shared.handleMessage(Array(args.dropFirst())) }
+        } else if args.first == "isa-assistant" {
+          DispatchQueue.main.async { [self] in player.mainWindow.isaControlBar?.handleAssistantMessage(Array(args.dropFirst())) }
         } else if args.first == "isa-subcat" {
           DispatchQueue.main.async { [self] in player.isaSubtitleCat.handleMessage(Array(args.dropFirst())) }
         }

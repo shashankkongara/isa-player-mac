@@ -52,9 +52,13 @@ final class ISAPreviewRenderer {
   private let frameSignal = DispatchSemaphore(value: 0)
   private(set) var videoSize = (w: 0, h: 0)
 
-  init(path: String, width: Int) {
+  /// Exact seeking (the assistant's frame grab) instead of the nearest key frame (previews).
+  let exact: Bool
+
+  init(path: String, width: Int, exact: Bool = false) {
     self.path = path
     self.width = width
+    self.exact = exact
   }
 
   /// Draw the key frame at or before `time`. Call on `queue`. Returns nil when the file can't be
@@ -68,7 +72,7 @@ final class ISAPreviewRenderer {
       startFailures = 0
     } else {
       drainSignal()
-      command(["seek", String(format: "%.3f", time), "absolute+keyframes"])
+      command(["seek", String(format: "%.3f", time), exact ? "absolute+exact" : "absolute+keyframes"])
       guard waitFor(MPV_EVENT_PLAYBACK_RESTART, timeout: timeout) else {
         isaPreviewLog("seek \(time) timed out")
         return nil
@@ -119,13 +123,13 @@ final class ISAPreviewRenderer {
       ("audio-display", "no"),
       // Key frames only, and read as little of the file as possible (matters on a network drive:
       // every megabyte read here is a megabyte playback can't have at that moment).
-      ("hr-seek", "no"), ("cache", "no"), ("demuxer-readahead-secs", "0"),
+      ("hr-seek", exact ? "yes" : "no"), ("cache", "no"), ("demuxer-readahead-secs", "0"),
       ("demuxer-max-bytes", "8MiB"), ("demuxer-max-back-bytes", "0"),
       ("demuxer-mkv-subtitle-preroll", "no"), ("demuxer-lavf-probesize", "4194304"),
       ("vd-queue-enable", "no"), ("video-latency-hacks", "yes"),
       ("vo", "libmpv"), ("hwdec", UserDefaults.standard.string(forKey: "isaPreviewHwdec") ?? "videotoolbox"),
       ("gpu-shader-cache-dir", caches.appendingPathComponent("shader-cache", isDirectory: true).path),
-      ("scale", "bilinear"), ("dscale", "bilinear"), ("cscale", "bilinear"),
+      ("scale", "bilinear"), ("dscale", exact ? "mitchell" : "bilinear"), ("cscale", exact ? "spline36" : "bilinear"),
       ("deband", "no"), ("dither", "no"), ("interpolation", "no"),
       ("start", String(format: "%.3f", time)),
     ]

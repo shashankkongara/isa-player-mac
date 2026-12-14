@@ -26,6 +26,13 @@ class MainWindow: CommonWindow {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    // ISA Player: while typing in the assistant panel, plain keys are text, not player shortcuts
+    // or menu key equivalents (Space, F, arrows…). Command shortcuts (copy, paste, quit) still work.
+    if let view = firstResponder as? NSView,
+       let panel = (windowController as? MainWindowController)?.isaControlBar?.assistantPanel,
+       view.isDescendant(of: panel), !event.modifierFlags.contains(.command) {
+      return false
+    }
     /// AppKit by default will prioritize menu item key equivalents over arrow key navigation
     /// (although for some reason it is the opposite for `ESC`, `TAB`, `ENTER` or `RETURN`).
     /// Need to add an explicit check here for arrow keys to ensure that they always work when desired.

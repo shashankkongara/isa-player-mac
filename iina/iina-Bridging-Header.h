@@ -19,6 +19,7 @@
 #import "FFmpegController.h"
 #import "ISABlackBarDetector.h"
 #import "ISAAudioExtractor.h"
+#import "ISASubtitleExtractor.h"
 
 #import <CommonCrypto/CommonCrypto.h>
 

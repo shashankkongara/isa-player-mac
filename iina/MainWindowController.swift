@@ -436,6 +436,7 @@ class MainWindowController: PlayerWindowController {
 
   override var mouseActionDisabledViews: [NSView?] {
     sidebars.mouseActionDisabledViews + [currentControlBar, titleBarView] + (isaControlBar?.center?.shownButtons ?? [])
+      + [isaControlBar?.assistantPanel]
   }
 
   // MARK: - PIP
@@ -1325,7 +1326,7 @@ class MainWindowController: PlayerWindowController {
       showUI()
     }
     // check whether mouse is in osc
-    if event.inAnyOf([currentControlBar, titleBarView] + (isaControlBar?.center?.shownButtons ?? [])) {
+    if event.inAnyOf([currentControlBar, titleBarView, isaControlBar?.assistantPanel] + (isaControlBar?.center?.shownButtons ?? [])) {
       destroyTimer()
     } else {
       updateTimer()

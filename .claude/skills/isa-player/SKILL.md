@@ -497,6 +497,28 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 - Test clip: `/Users/Shared/ISA Player test/RajaSaab-DV-head.mkv` = first 640 MB of the DV P5 film (header says
   3 h, data ends at ~5 min; previews past that fail by design).
 
+## AI assistant – Beta only (14 Dec 2026, not merged)
+
+Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.sh --beta` →
+`build-beta.noindex`, installed as `/Applications/ISA Player Beta.app`, never the default app). Branch
+`beta/ai-assistant`. When the user approves a merge: move it into main and remove every Beta trace again.
+- Sparkle button on the bar / `I` key → right-side panel (`ISAAssistantPanel.swift`); chips, streamed
+  markdown, sources, "Watching: <title> · <time>" (click to correct; saved per file in `isaAssistantTitles`).
+- Providers (`ISAAssistantProviders.swift`): Claude (Messages API, `web_search_20260318`, `fallbacks:"default"`,
+  pause_turn resume, refusal), OpenAI (Responses API, `web_search`), Gemini (`streamGenerateContent`, `google_search`).
+  Optional TMDB (title/plot/cast, runtime-checked, cached in Caches/<bundle>/assistant/tmdb) and Google Cloud
+  Vision WEB_DETECTION (reverse image lookup for "who is this").
+- Keys only in the Keychain (service `<bundle id>.assistant`), typed in the panel's gear page. Never in defaults.
+- Context (`ISAAssistantContext.swift`): file-name parse (release codes kept as written), subtitles from 2 min
+  before to 10 s after (`ISASubtitleExtractor.m`, no need to turn subtitles on), exact frame through a second
+  offscreen mpv (`ISAPreviewRenderer(exact: true)`, 1568 px, bars cropped, DV-correct).
+- Testing without real keys: `python3 isa-build/tools/assistant_stub.py` (port 8765) and
+  `defaults write com.isaplayer.beta isaAssistantBaseURL.<anthropic|openai|gemini|tmdb|vision> http://127.0.0.1:8765`
+  (a test key is used only while an override is set; `isaAssistantTestKey bad` gives the bad-key path). Drive
+  with `uitest.sh --beta <file>` and `script-message isa-assistant open|ask <q>|askframe <q>|chip <n>|dump <file>|frame <file>|context <file>|models [file]|selftest <file>`.
+  **Delete every `isaAssistant*` default and the assistant cache after testing.** Never run `uitest.sh`
+  without `--beta` while the user watches in the build copy.
+
 ## Ideas / open items
 
 - Optional HDR → SDR tone-mapping presets for the built-in display vs the 6K monitor.

@@ -633,6 +633,7 @@ final class ISAControlBar: NSView {
   private let speedButton = ISABarButton(symbols: ["gauge.with.dots.needle.67percent", "speedometer"], toolTip: "Playback speed")
   private let settingsButton = ISABarButton(symbols: ["slider.horizontal.3"],
                                             tag: Preference.ToolBarButton.settings.rawValue, toolTip: "Video, audio and subtitle settings")
+  private let assistantButton = ISABarButton(symbols: ["sparkles"], toolTip: "Ask the assistant (I)")
   private let fullScreenButton = ISABarButton(symbols: ["arrow.up.left.and.arrow.down.right"],
                                               tag: Preference.ToolBarButton.fullScreen.rawValue, toolTip: "Full screen (F)")
 
@@ -691,7 +692,7 @@ final class ISAControlBar: NSView {
     addSubview(volumeSlider)
 
     for b in [playButton, backButton, forwardButton, muteButton, audioButton, subButton, barsButton,
-              speedButton, settingsButton, fullScreenButton] {
+              speedButton, settingsButton, assistantButton, fullScreenButton] {
       b.target = self
       addSubview(b)
     }
@@ -710,6 +711,7 @@ final class ISAControlBar: NSView {
     audioButton.action = #selector(showAudioPanel)
     subButton.action = #selector(showSubtitlePanel)
     settingsButton.action = #selector(showSettingsPanel)
+    assistantButton.action = #selector(toggleAssistant)
     for b in [barsButton, fullScreenButton] {
       b.action = #selector(toolbar(_:))
     }
@@ -1050,6 +1052,7 @@ final class ISAControlBar: NSView {
     let narrow = bounds.width < 620, tiny = bounds.width < 470
     speedButton.isHidden = narrow
     settingsButton.isHidden = narrow
+    assistantButton.isHidden = tiny
     backButton.isHidden = tiny
     volumeSlider.isHidden = narrow
 
@@ -1070,7 +1073,7 @@ final class ISAControlBar: NSView {
     let leftEnd = x
 
     var rx = bounds.width - margin + round(8 * s)
-    for b in [fullScreenButton, settingsButton, speedButton, barsButton, subButton, audioButton] where !b.isHidden {
+    for b in [fullScreenButton, settingsButton, speedButton, barsButton, subButton, audioButton, assistantButton] where !b.isHidden {
       b.iconSize = 20 * s
       rx -= box
       b.frame = NSRect(x: rx, y: bottomPad, width: box, height: box)
@@ -1089,6 +1092,83 @@ final class ISAControlBar: NSView {
     titleLabel.frame = NSRect(x: bounds.width / 2 - titleWidth / 2, y: bottomPad + (box - titleHeight) / 2,
                               width: titleWidth, height: titleHeight)
     if hoverFraction != nil { updatePreview() }
+    if let p = assistantPanel, let host = superview {
+      p.place()
+      center?.rightInset = host.bounds.width - p.frame.minX
+    }
+  }
+
+  // MARK: Assistant (Beta)
+
+  private(set) var assistantPanel: ISAAssistantPanel?
+  var isAssistantOpen: Bool { assistantPanel != nil }
+
+  @objc func toggleAssistant() {
+    if assistantPanel != nil { closeAssistant() } else { openAssistant() }
+  }
+
+  func openAssistant() {
+    guard assistantPanel == nil, let host = superview else { return }
+    closePanel(animated: false)
+    hidePreview()
+    let p = ISAAssistantPanel(bar: self)
+    assistantPanel = p
+    assistantButton.isOn = true
+    p.show(in: host)
+    center?.rightInset = host.bounds.width - p.frame.minX
+  }
+
+  func closeAssistant() {
+    assistantPanel?.close()
+    assistantPanel = nil
+    assistantButton.isOn = false
+    center?.rightInset = 0
+  }
+
+  /// `script-message isa-assistant open|close|toggle|settings|chat|ask <text>|chip <n>|clear|stop|
+  /// dump <file>|frame <file>|context <file>|title <text>|selftest <file>`
+  func handleAssistantMessage(_ args: [String]) {
+    let player = mainWindow.player
+    switch args.first ?? "" {
+    case "open": mainWindow.showUI(); openAssistant()
+    case "close": closeAssistant()
+    case "toggle": mainWindow.showUI(); toggleAssistant()
+    case "settings": openAssistant(); assistantPanel?.showSettings(true)
+    case "chat": openAssistant(); assistantPanel?.showSettings(false)
+    case "ask" where args.count > 1:
+      openAssistant()
+      assistantPanel?.showSettings(false)
+      player.isaAssistant.ask(args.dropFirst().joined(separator: " "), attachFrame: false)
+    case "askframe" where args.count > 1:
+      openAssistant()
+      assistantPanel?.showSettings(false)
+      player.isaAssistant.ask(args.dropFirst().joined(separator: " "), attachFrame: true)
+    case "chip" where args.count > 1:
+      if let i = Int(args[1]), ISAAssistant.chips.indices.contains(i) {
+        openAssistant()
+        assistantPanel?.showSettings(false)
+        player.isaAssistant.ask(ISAAssistant.chips[i], attachFrame: i <= 1)
+      }
+    case "clear": player.isaAssistant.clear()
+    case "stop": player.isaAssistant.stop()
+    case "type" where args.count > 1: assistantPanel?.input.stringValue = args.dropFirst().joined(separator: " ")
+    case "dump" where args.count > 1: player.isaAssistant.dump(to: args[1], panelOpen: isAssistantOpen)
+    case "frame" where args.count > 1: player.isaAssistant.saveFrame(to: args[1])
+    case "context" where args.count > 1: player.isaAssistant.saveContext(to: args[1])
+    case "title" where args.count > 1: player.isaAssistant.setTitle(args.dropFirst().joined(separator: " "))
+    case "selftest" where args.count > 1: ISAAssistantSelfTest.run(to: args[1])
+    case "models":
+      // Test hook: press "Refresh list"; "models <file>" writes the status line and the cached list.
+      openAssistant(); assistantPanel?.showSettings(true)
+      if args.count > 1, let settings = assistantPanel?.settings {
+        let p = ISAAssistantSettings.provider
+        let text = settings.modelStatusText + "\n" + ISAAssistantSettings.cachedModels(for: p).joined(separator: "\n")
+        try? text.write(toFile: args[1], atomically: true, encoding: .utf8)
+      } else {
+        assistantPanel?.settings.refreshModels()
+      }
+    default: break
+    }
   }
 
   // MARK: Preview
@@ -1267,6 +1347,7 @@ extension MainWindowController {
     bar.needsLayout = true
     bar.center?.needsLayout = true
     bar.closePanel(animated: false)
+    bar.assistantPanel?.place()
   }
 }
 
@@ -1507,6 +1588,9 @@ final class ISACenterControls: NSView {
     row.isHidden = !ISACenterControls.enabled || !active || bounds.width < 340 || bounds.height < 220
   }
 
+  /// Width covered on the right (the assistant panel).
+  var rightInset: CGFloat = 0 { didSet { if rightInset != oldValue { needsLayout = true } } }
+
   override func layout() {
     super.layout()
     // Same scale as the bar, so both grow together from a small window to a 6K screen.
@@ -1516,7 +1600,9 @@ final class ISACenterControls: NSView {
     // In the middle of the picture, nudged up a little so it stays clear of the bar.
     let barHeight = ISAControlBar.height(forWidth: bounds.width)
     let cy = round(bounds.midY + min(barHeight * 0.25, 24 * s))
-    row.frame = NSRect(x: round(bounds.midX - width / 2), y: round(cy - play / 2), width: width, height: play)
+    // With the assistant panel open on the right, centre them in the picture left of it.
+    let cx = (bounds.width - rightInset) / 2
+    row.frame = NSRect(x: round(cx - width / 2), y: round(cy - play / 2), width: width, height: play)
     backButton.frame = NSRect(x: 0, y: (play - skip) / 2, width: skip, height: skip)
     playButton.frame = NSRect(x: skip + gap, y: 0, width: play, height: play)
     forwardButton.frame = NSRect(x: skip + gap + play + gap, y: (play - skip) / 2, width: skip, height: skip)

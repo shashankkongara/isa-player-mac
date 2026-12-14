@@ -220,6 +220,7 @@ class PlayerCore: NSObject {
   lazy var isaAutoSubtitles = ISAAutoSubtitles(player: self)
   lazy var isaSubtitleCat = ISASubtitleCat(player: self)
   lazy var isaPreviews = ISAPreviews(player: self)
+  lazy var isaAssistant = ISAAssistant(player: self)
   lazy var isaStreamBoost = ISAStreamBoost(player: self)
 
   var receivedEndFileWhileLoading: Bool = false
@@ -959,6 +960,7 @@ class PlayerCore: NSObject {
     guard info.state != .shutDown else { return }
     isaPreviews.close()
     isaStreamBoost.close()
+    isaAssistant.fileClosed()
     savePlaybackPosition()
 
     // The player may already be stopped in which case the state must not be set to stopping.
@@ -2188,6 +2190,10 @@ class PlayerCore: NSObject {
     isaAutoSubtitles.fileLoaded()
     isaStreamBoost.fileLoaded()
     isaPreviews.fileLoaded()
+    if mainWindow.isaControlBar?.isAssistantOpen == true {
+      isaAssistant.refreshFile()
+      isaAssistant.lookUpTMDBIfNeeded()
+    }
 
     // Must force drawing to cover the case where this player was previously used to play a video
     // and is now playing an audio file without an album cover and without using music mode.

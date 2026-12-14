@@ -633,7 +633,7 @@ final class ISAControlBar: NSView {
   private let speedButton = ISABarButton(symbols: ["gauge.with.dots.needle.67percent", "speedometer"], toolTip: "Playback speed")
   private let settingsButton = ISABarButton(symbols: ["slider.horizontal.3"],
                                             tag: Preference.ToolBarButton.settings.rawValue, toolTip: "Video, audio and subtitle settings")
-  private let assistantButton = ISABarButton(symbols: ["sparkles"], toolTip: "Ask \(ISAAssistant.displayName) (I · hold to talk)")
+  private let assistantButton = ISABarButton(symbols: ["sparkles"], toolTip: "Ask \(ISAAssistant.displayName)")
   private let fullScreenButton = ISABarButton(symbols: ["arrow.up.left.and.arrow.down.right"],
                                               tag: Preference.ToolBarButton.fullScreen.rawValue, toolTip: "Full screen (F)")
 
@@ -1118,49 +1118,17 @@ final class ISAControlBar: NSView {
     center?.rightInset = host.bounds.width - p.frame.minX
   }
 
+  /// The sparkle button's centre in `view`'s coordinates (where Isa's panel opens from).
+  func assistantButtonCenter(in view: NSView) -> NSPoint? {
+    guard !assistantButton.isHidden, assistantButton.window != nil else { return nil }
+    return view.convert(NSPoint(x: assistantButton.bounds.midX, y: assistantButton.bounds.midY), from: assistantButton)
+  }
+
   func closeAssistant() {
     assistantPanel?.close()
     assistantPanel = nil
     assistantButton.isOn = false
     center?.rightInset = 0
-  }
-
-  // MARK: The I key: tap to open/close, hold to talk
-
-  private var assistantKeyTimer: DispatchWorkItem?
-  private var assistantKeyHolding = false
-
-  static func isAssistantKey(_ event: NSEvent) -> Bool {
-    let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
-    return mods.isEmpty && event.charactersIgnoringModifiers?.lowercased() == "i"
-  }
-
-  func assistantKeyDown() {
-    assistantKeyTimer?.cancel()
-    assistantKeyHolding = false
-    let item = DispatchWorkItem { [weak self] in
-      guard let self else { return }
-      self.assistantKeyHolding = true
-      self.mainWindow.showUI()
-      self.openAssistant()
-      self.assistantPanel?.showSettings(false)
-      self.assistantPanel?.startListening(hold: true)
-    }
-    assistantKeyTimer = item
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: item)
-  }
-
-  func assistantKeyUp() {
-    assistantKeyTimer?.cancel()
-    assistantKeyTimer = nil
-    if assistantKeyHolding {
-      assistantKeyHolding = false
-      assistantPanel?.finishListening(send: true)
-      return
-    }
-    if assistantPanel?.stopSpeakingIfNeeded() == true { return }
-    mainWindow.showUI()
-    toggleAssistant()
   }
 
   /// `script-message isa-assistant open|close|toggle|settings|chat|ask <text>|chip <n>|clear|stop|
@@ -1218,6 +1186,40 @@ final class ISAControlBar: NSView {
       let sp = assistantPanel?.speaker ?? ISAAssistantSpeaker()
       sp.feed(args.dropFirst().joined(separator: " ")); sp.finish()
     case "transcribe" where args.count > 2: ISAVoiceSelfTest.transcribe(args[1], to: args[2])
+    case "typetest" where args.count > 2:
+      // Types text with real key events through AppKit's own order (window key equivalents, the
+      // menus, then the first responder), as if pressed on the keyboard: typetest <field> <out> <text…>
+      // field = input | key (the settings API key field) | video (keys to the picture).
+      ISAKeyTest.run(bar: self, field: args[1], out: args[2], text: args.dropFirst(3).joined(separator: " "))
+    case "voiceerror" where args.count > 1:
+      let errors: [String: ISAVoiceError] = ["mic": .micDenied, "speech": .speechDenied, "noaudio": .noAudio, "nothing": .nothingHeard]
+      if let e = errors[args[1]] { openAssistant(); assistantPanel?.showVoiceErrorForTest(e) }
+    case "voicefile" where args.count > 1:
+      // The panel's own voice flow (mic button), with a recording in place of the microphone.
+      ISAAssistantListener.testFile = args[1]
+      ISAAssistantListener.debugResults = true
+      openAssistant(); assistantPanel?.startListening()
+    case "mictest" where args.count > 2:
+      // Listens through the real microphone for <seconds>, writes level/buffers/transcript length.
+      ISAKeyTest.micTest(seconds: Double(args[1]) ?? 6, out: args[2])
+    case "openprobe" where args.count > 1:
+      // Opens the panel and samples how it looks every 50 ms for 1 s (opacity, mask, orb scale, bar).
+      mainWindow.showUI()
+      if assistantPanel != nil { closeAssistant() }
+      let t0 = CACurrentMediaTime()
+      openAssistant()
+      var lines: [String] = []
+      for i in 0...20 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.05) { [weak self] in
+          let state = self?.assistantPanel?.settledState ?? "no panel"
+          lines.append(String(format: "%4.0fms %@", (CACurrentMediaTime() - t0) * 1000, state))
+          if i == 20 { try? (lines.joined(separator: "\n") + "\n").write(toFile: args[1], atomically: true, encoding: .utf8) }
+        }
+      }
+    case "orbstats" where args.count > 1:
+      let orbs = [assistantPanel?.bigOrb, assistantPanel?.headerOrb].compactMap { $0 }
+      let text = orbs.map { String(format: "visible=%d frames=%d gpu=%.3fms ", $0.isHiddenOrHasHiddenAncestor ? 0 : 1, $0.framesDrawn, $0.gpuMilliseconds) + $0.debugGeometry }
+      try? (text.joined(separator: "\n") + "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
     case "voices" where args.count > 1:
       let v = ISAAssistantSpeaker.voice
       try? "\(v?.name ?? "none") \(v?.language ?? "") quality=\(v?.quality.rawValue ?? 0)\n".write(toFile: args[1], atomically: true, encoding: .utf8)

@@ -11,7 +11,15 @@ import Cocoa
 class MainWindow: CommonWindow {
   var forceKeyAndMain = false
 
+  /// A text field (or the answer text) inside Isa's panel has the keyboard.
+  var isaPanelHasTextFocus: Bool {
+    guard let view = firstResponder as? NSView,
+          let panel = (windowController as? MainWindowController)?.isaControlBar?.assistantPanel else { return false }
+    return view.isDescendant(of: panel)
+  }
+
   override func keyDown(with event: NSEvent) {
+    if isaPanelHasTextFocus { return }  // Never a player shortcut while typing in Isa's panel.
     if menu?.performKeyEquivalent(with: event) == true {
       return
     }
@@ -26,12 +34,14 @@ class MainWindow: CommonWindow {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    // ISA Player: while typing in the assistant panel, plain keys are text, not player shortcuts
-    // or menu key equivalents (Space, F, arrows…). Command shortcuts (copy, paste, quit) still work.
-    if let view = firstResponder as? NSView,
-       let panel = (windowController as? MainWindowController)?.isaControlBar?.assistantPanel,
-       view.isDescendant(of: panel), !event.modifierFlags.contains(.command) {
-      return false
+    // ISA Player: while typing in Isa's panel, every key without ⌘ is text for the field. The menu
+    // items carry the player's key bindings as key equivalents (Space = pause, F = full screen…) and
+    // AppKit offers keys to the menus before the text field, so returning false here would let them
+    // fire. Hand the key to the field ourselves and report it handled. ⌘ shortcuts (copy, paste,
+    // select all, quit) still go through the menus.
+    if isaPanelHasTextFocus, !event.modifierFlags.contains(.command), let responder = firstResponder {
+      responder.keyDown(with: event)
+      return true
     }
     /// AppKit by default will prioritize menu item key equivalents over arrow key navigation
     /// (although for some reason it is the opposite for `ESC`, `TAB`, `ENTER` or `RETURN`).

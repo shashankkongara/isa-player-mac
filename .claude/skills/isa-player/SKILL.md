@@ -502,7 +502,7 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.sh --beta` →
 `build-beta.noindex`, installed as `/Applications/ISA Player Beta.app`, never the default app). Branch
 `beta/ai-assistant`. When the user approves a merge: move it into main and remove every Beta trace again.
-- Sparkle button on the bar / `I` key → right-side panel (`ISAAssistantPanel.swift`); chips, streamed
+- Sparkle button on the bar → right-side panel (the `I` key was removed in round 3) (`ISAAssistantPanel.swift`); chips, streamed
   markdown, sources, "Watching: <title> · <time>" (click to correct; saved per file in `isaAssistantTitles`).
 - Providers (`ISAAssistantProviders.swift`): Claude (Messages API, `web_search_20260318`, `fallbacks:"default"`,
   pause_turn resume, refusal), OpenAI (Responses API, `web_search`), Gemini (`streamGenerateContent`, `google_search`).
@@ -531,8 +531,7 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
   with his Gemini key: first words 14–22 s → 8.4 s. Timings (no content) go to `/tmp/isa-assistant-timings.log`.
   Turning search off made Gemini invent cast; keep it on.
 - Prompt rule: name only clearly visible faces, `**Actor** as Character`, one line each, no confidence labels.
-- Voice (`ISAAssistantVoice.swift`): mic or orb click (sends after 1.4 s quiet) or hold `I` (sends on release;
-  tap `I` opens/closes; handled in `MainWindowController.keyDown/keyUp`, so `i` is no longer in
+- Voice (`ISAAssistantVoice.swift`): mic or orb click (sends after a short pause; `i` is not in
   `iina-default-input.conf`). On-device SpeechTranscriber (macOS 26; en, also te-IN/hi-IN/ta-IN available).
   The film is turned down to 25 % while listening and restored exactly. Spoken questions get spoken answers
   (AVSpeechSynthesizer, best English voice). Needs `NSMicrophoneUsageDescription` and the
@@ -548,6 +547,43 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
   and pass the test URLs as launch arguments (`open -n ... --args -isaAssistantBaseURL.gemini http://...`) so
   nothing is written to his defaults. A rebuilt ad-hoc-signed Beta makes macOS ask once for his Keychain
   password before reading a saved key (Always Allow).
+- Round 3 (14 Dec), what was wrong and the lessons:
+  - **Typing leaked into the player.** IINA copies key bindings (Space, F, M, arrows…) onto menu items as
+    plain-key equivalents (`MenuController.updateKeyEquivalentsFrom`). AppKit offers a key to
+    `window.performKeyEquivalent` and the main menu *before* the text field, and `MainWindow.performKeyEquivalent`
+    returned false for a focused panel field, so the menu won. Fix: `MainWindow.isaPanelHasTextFocus` → keyDown
+    returns early, performKeyEquivalent sends any non-⌘ key straight to the first responder. `windowDidBecomeKey`
+    no longer steals focus from the field (`panel.hadTextFocus`). Hold-I/I removed. Proof: `typetest
+    input|key|video <out> <text>` types real NSEvents in AppKit's order and asserts text exact, no pause/seek/
+    mute/track/fullscreen change; the old build gave "Whoiinthira?…" and 30+ "menu took" lines.
+  - **Mic heard nothing.** AVAudioEngine's input on macOS builds an input+output aggregate; the film's audio
+    output changes its configuration ~0.1 s after start, the engine stops, no buffers ("_StartIO error 35").
+    Now `ISAMicCapture` = AudioQueue input only (16 kHz Int16 mono, 0.1 s buffers), buffers kept until the
+    recogniser is ready. Watchdog: no buffers 2.5 s → noAudio; words + 1.5 s quiet → send; 7 s nothing →
+    "Didn't catch that". Typed `ISAVoiceError` with System Settings links shown in a banner with a button.
+    `/tmp/isa-voice.log` has events and numbers only. SpeechAnalyzer order: results reader → `prepareToAnalyze`
+    → `start(inputSequence:)` (Apple's order). Hooks: `mictest <s> <out>` (real mic), `voicefile <audio>`
+    (a recording through the mic's exact format and the panel's flow), `voiceerror mic|speech|noaudio|nothing`.
+    The user confirmed live recognition. Fed from a file in real time the recogniser sometimes holds results
+    until input ends; with the real mic it streams.
+  - **Orb** = Metal shader compiled at runtime (`ISAAssistantOrb.swift`): glass sphere, 8-step march through 3
+    light ribbons, fresnel rim, halo outside the view (`haloFraction`), SDR only (bgra8, no EDR). Runs on a
+    display link only while visible; ~0.35–0.6 ms GPU. Themes ISA (default) / Ocean / Aurora / Sunset /
+    Match the scene (`ISASceneColours`: a 64 px key frame every 2 s from its own `ISAPreviewRenderer`, 3 vivid
+    hues, falls back to ISA on grey/black). Glow subtle/normal/strong (default subtle). Render tiles offline
+    with a small Metal harness to tune it; judge by eye.
+  - **Opening**: everything is in its final state first; the round reveal from the sparkle button, orb fade and
+    bar rise are only decoration, ~0.3 s, and `settle()` removes them after 0.5 s whatever happens. No burst
+    (it looked like a flash). Test: `openprobe <out>` samples opacity/mask/scale every 50 ms;
+    `-isaAssistantSlowMotion 10` (launch argument) for frame-by-frame stills. A test window left in slow motion
+    on his screen looked to him like an empty panel: close test copies promptly.
+  - Header: new chat (keeps the old one: "↩ Previous chat" chip) and clear chat (trash). Three chips: one row
+    spanning exactly the input bar when they fit, else stacked full width. Appearance (live, saved):
+    Background 5 steps (tint over the blur, default 2), Panel size, Text size, Orb colour, Glow; settings are in
+    sections Model / Voice / Appearance / Extra keys. Launch-argument values are strings: read ints with
+    `integer(forKey:)`, not `as? Int`.
+  - Never run `perftest.sh` while his main build copy is open: its `pkill` pattern matches it. Measure the test
+    copy over its own IPC socket instead.
 
 ## Ideas / open items
 

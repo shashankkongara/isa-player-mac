@@ -25,6 +25,39 @@ enum ISAAssistantSettings {
   }
 
   /// Read answers aloud when the question was asked by voice.
+  private static func int(_ key: String, _ fallback: Int) -> Int {
+    d.object(forKey: key) == nil ? fallback : d.integer(forKey: key)
+  }
+
+  // Appearance (Isa's settings → Appearance).
+  /// Panel background, 0 (see-through) … 4 (solid). Default 2: a step more solid than the first Beta.
+  static var panelOpacity: Int {
+    get { min(4, max(0, int("isaAssistantOpacity", 2))) }
+    set { d.set(newValue, forKey: "isaAssistantOpacity") }
+  }
+  /// 0 small, 1 medium, 2 large.
+  static var panelSize: Int {
+    get { min(2, max(0, int("isaAssistantPanelSize", 1))) }
+    set { d.set(newValue, forKey: "isaAssistantPanelSize") }
+  }
+  static var textSize: Int {
+    get { min(2, max(0, int("isaAssistantTextSize", 1))) }
+    set { d.set(newValue, forKey: "isaAssistantTextSize") }
+  }
+  static var orbTheme: Int {
+    get { int("isaAssistantOrbTheme", 0) }
+    set { d.set(newValue, forKey: "isaAssistantOrbTheme") }
+  }
+  /// Orb glow: 0 subtle (default), 1 normal, 2 strong.
+  static var orbGlow: Int {
+    get { min(2, max(0, int("isaAssistantOrbGlow", 0))) }
+    set { d.set(newValue, forKey: "isaAssistantOrbGlow") }
+  }
+  static var panelWidthFactor: CGFloat { [0.84, 1.0, 1.2][panelSize] }
+  static var textFactor: CGFloat { [0.9, 1.0, 1.14][textSize] }
+  /// Dark tint over the blurred film, per opacity step.
+  static var tintAlpha: CGFloat { [0.0, 0.25, 0.45, 0.66, 0.94][panelOpacity] }
+
   static var speakAnswers: Bool {
     get { d.object(forKey: "isaAssistantSpeak") as? Bool ?? true }
     set { d.set(newValue, forKey: "isaAssistantSpeak") }

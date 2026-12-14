@@ -217,3 +217,169 @@ enum ISAAssistantSelfTest {
     try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
   }
 }
+
+// MARK: - Real-event tests (Beta)
+
+/// Types with real NSEvents through AppKit's dispatch order and checks the player was untouched.
+enum ISAKeyTest {
+  private static let codes: [Character: UInt16] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
+    "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26,
+    "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49,
+    "?": 44, "/": 44, ",": 43, ".": 47, "'": 39, "-": 27,
+  ]
+
+  static func keyEvent(_ type: NSEvent.EventType, chars: String, code: UInt16, shift: Bool, window: NSWindow) -> NSEvent? {
+    NSEvent.keyEvent(with: type, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                     windowNumber: window.windowNumber, context: nil, characters: chars,
+                     charactersIgnoringModifiers: chars.lowercased(), isARepeat: false, keyCode: code)
+  }
+
+  /// AppKit's order for a key press: the key window's key equivalents, then the menus, then the
+  /// first responder (NSApp.sendEvent does this when the window is key; a test copy in the
+  /// background isn't, so do the same steps by hand).
+  static func press(_ e: NSEvent, window: NSWindow, log: inout [String]) {
+    if window.isKeyWindow { NSApp.sendEvent(e); return }
+    if window.performKeyEquivalent(with: e) { return }
+    if NSApp.mainMenu?.performKeyEquivalent(with: e) == true { log.append("menu took '\(e.characters ?? "")'"); return }
+    window.sendEvent(e)
+  }
+
+  static func type(_ text: String, window: NSWindow, log: inout [String]) {
+    for ch in text {
+      let lower = Character(ch.lowercased())
+      guard let code = codes[lower] else { log.append("no key for \(ch)"); continue }
+      let shift = ch.isUppercase || ch == "?"
+      guard let down = keyEvent(.keyDown, chars: String(ch), code: code, shift: shift, window: window),
+            let up = keyEvent(.keyUp, chars: String(ch), code: code, shift: shift, window: window) else { continue }
+      press(down, window: window, log: &log)
+      window.sendEvent(up)
+    }
+  }
+
+  static func arrow(_ left: Bool, window: NSWindow, log: inout [String]) {
+    let scalar = left ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey
+    let s = String(Character(UnicodeScalar(scalar)!))
+    guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
+                                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                   context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false,
+                                   keyCode: left ? 123 : 124) else { return }
+    press(e, window: window, log: &log)
+  }
+
+  /// A real click (down + up) at a point in window coordinates.
+  static func click(_ point: NSPoint, window: NSWindow) {
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+        NSApp.sendEvent(e)
+      }
+    }
+  }
+
+  struct PlayerState: Equatable {
+    var paused: Bool, pos: Double, mute: Bool, fullscreen: Bool, aid: String, sid: String, volume: Double
+  }
+
+  static func state(_ player: PlayerCore) -> PlayerState {
+    PlayerState(paused: player.info.state != .playing, pos: player.info.videoPosition?.second ?? 0,
+                mute: player.mpv.getFlag(MPVOption.Audio.mute), fullscreen: player.mainWindow.fsState.isFullscreen,
+                aid: player.mpv.getString("aid") ?? "", sid: player.mpv.getString("sid") ?? "",
+                volume: player.mpv.getDouble(MPVOption.Audio.volume))
+  }
+
+  static func run(bar: ISAControlBar, field: String, out: String, text: String) {
+    guard let window = bar.window else { return }
+    let player = bar.mainWindow.player
+    var log: [String] = []
+    if field != "video" {
+      bar.openAssistant()
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+      guard let panel = bar.assistantPanel ?? (field == "video" ? nil : nil) ?? bar.assistantPanel ?? nil, field != "video" else {
+        videoTest(bar: bar, out: out); return
+      }
+      var target: NSTextField = panel.input
+      if field == "key" {
+        panel.showSettings(true)
+        panel.layoutSubtreeIfNeeded()
+        guard let f = panel.settings.apiKeyField else { return }
+        target = f
+      }
+      target.stringValue = ""
+      // Click into the field like a person would.
+      let p = target.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
+      click(p, window: window)
+      let focused = (window.firstResponder as? NSView)?.isDescendant(of: target) ?? false
+      let before = state(player)
+      let t0 = CACurrentMediaTime()
+      type(text, window: window, log: &log)
+      arrow(true, window: window, log: &log)
+      arrow(true, window: window, log: &log)
+      arrow(false, window: window, log: &log)
+      arrow(false, window: window, log: &log)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        let after = state(player)
+        let got = target.stringValue
+        let elapsed = CACurrentMediaTime() - t0
+        // Position moves by itself while playing: allow for the elapsed time, flag a jump (a seek).
+        let expectedPos = before.paused ? before.pos : before.pos + elapsed
+        let seek = abs(after.pos - expectedPos) > 2.0
+        var lines = [
+          "field=\(field) window-key=\(window.isKeyWindow) clicked-in=\(focused)",
+          "text-exact=\(got == text)",
+          "paused-changed=\(before.paused != after.paused) (before paused=\(before.paused))",
+          "seeked=\(seek) mute-changed=\(before.mute != after.mute) fullscreen-changed=\(before.fullscreen != after.fullscreen)",
+          "audio-track-changed=\(before.aid != after.aid) subtitle-changed=\(before.sid != after.sid) volume-changed=\(before.volume != after.volume)",
+          "panel-open=\(bar.assistantPanel != nil)",
+        ]
+        if got != text && field != "key" { lines.append("got: \(got)") }
+        lines += log
+        if field == "key" { target.stringValue = ""; panel.showSettings(false) } else { target.stringValue = "" }
+        try? (lines.joined(separator: "\n") + "\n").write(toFile: out, atomically: true, encoding: .utf8)
+      }
+    }
+  }
+
+  /// With the keyboard on the picture, player shortcuts still work: M mutes, M again unmutes.
+  static func videoTest(bar: ISAControlBar, out: String) {
+    guard let window = bar.window else { return }
+    let player = bar.mainWindow.player
+    var log: [String] = []
+    window.makeFirstResponder(window)
+    let m0 = player.mpv.getFlag(MPVOption.Audio.mute)
+    type("m", window: window, log: &log)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+      let m1 = player.mpv.getFlag(MPVOption.Audio.mute)
+      type("m", window: window, log: &log)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+        let m2 = player.mpv.getFlag(MPVOption.Audio.mute)
+        let lines = ["video focus: M toggled mute=\(m0 != m1), M again restored=\(m2 == m0)"] + log
+        try? (lines.joined(separator: "\n") + "\n").write(toFile: out, atomically: true, encoding: .utf8)
+      }
+    }
+  }
+
+  /// The real microphone path, as the mic button uses it.
+  static func micTest(seconds: Double, out: String) {
+    let listener = ISAAssistantListener()
+    var levels: [Float] = []
+    var text = ""
+    var error = ""
+    listener.onLevel = { levels.append($0) }
+    listener.onText = { text = $0 }
+    listener.onError = { error = $0.localizedDescription }
+    listener.onSilence = {}
+    let t0 = CACurrentMediaTime()
+    listener.start()
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+      listener.stop { final in
+        let peak = levels.max() ?? 0
+        let mean = levels.isEmpty ? 0 : levels.reduce(0, +) / Float(levels.count)
+        let lines = [String(format: "seconds=%.1f level-updates=%d peak=%.2f mean=%.2f", CACurrentMediaTime() - t0, levels.count, peak, mean),
+                     "error=\(error)", "live=\(text)", "final=\(final)"]
+        try? (lines.joined(separator: "\n") + "\n").write(toFile: out, atomically: true, encoding: .utf8)
+      }
+    }
+  }
+}

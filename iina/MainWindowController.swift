@@ -1073,17 +1073,8 @@ class MainWindowController: PlayerWindowController {
 
   // MARK: - Mouse / Trackpad events
 
-  override func keyUp(with event: NSEvent) {
-    if ISAControlBar.isAssistantKey(event) { isaControlBar?.assistantKeyUp(); return }
-    super.keyUp(with: event)
-  }
 
   override func keyDown(with event: NSEvent) {
-    // ISA Player: the I key opens Isa (tap) or talks to her (hold).
-    if ISAControlBar.isAssistantKey(event) {
-      if !event.isARepeat { isaControlBar?.assistantKeyDown() }
-      return
-    }
     if isShowingPersistentOSD {
       let keyCode = KeyCodeHelper.mpvKeyCode(from: event)
       let normalizedKeyCode = KeyCodeHelper.normalizeMpv(keyCode)
@@ -2054,7 +2045,13 @@ class MainWindowController: PlayerWindowController {
   }
 
   func windowDidBecomeKey(_ notification: Notification) {
-    window!.makeFirstResponder(window!)
+    // ISA Player: coming back to the window (after a permission dialog, another app…) keeps typing
+    // in Isa's field if that is where it was.
+    if let panel = isaControlBar?.assistantPanel, panel.hadTextFocus {
+      window!.makeFirstResponder(panel.input)
+    } else {
+      window!.makeFirstResponder(window!)
+    }
     if Preference.bool(for: .pauseWhenInactive) && isPausedDueToInactive {
       player.resume()
       isPausedDueToInactive = false

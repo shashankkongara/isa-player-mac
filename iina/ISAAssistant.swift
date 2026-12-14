@@ -92,6 +92,7 @@ final class ISAAssistant {
     if fileKey != "none" { ISAAssistant.histories[fileKey] = messages }
     cancel()
     fileKey = key
+    previousMessages = []
     messages = ISAAssistant.histories[key] ?? []
     tmdb = ISAAssistant.tmdbMemory[key] ?? loadTMDBCache(key)
     grabber.close()
@@ -101,7 +102,29 @@ final class ISAAssistant {
   func clear() {
     cancel()
     messages = []
+    previousMessages = []
     ISAAssistant.histories[fileKey] = []
+    onChange?()
+  }
+
+  /// The chat set aside by "New chat", one step back (per window, until the file changes).
+  private(set) var previousMessages: [ISAAssistantMessage] = []
+
+  /// Starts a fresh chat and keeps the current one one click away.
+  func newChat() {
+    cancel()
+    if !messages.isEmpty { previousMessages = messages }
+    messages = []
+    ISAAssistant.histories[fileKey] = []
+    onChange?()
+  }
+
+  /// Brings back the chat set aside by `newChat()`.
+  func restorePrevious() {
+    guard !previousMessages.isEmpty, !isBusy else { return }
+    messages = previousMessages
+    previousMessages = []
+    ISAAssistant.histories[fileKey] = messages
     onChange?()
   }
 
@@ -162,7 +185,7 @@ final class ISAAssistant {
   /// The assistant's name, everywhere it is shown or told to the model.
   static let displayName = "Isa"
 
-  static let chips = ["Who is in this frame?", "What is happening here?", "Recap so far", "What did they just say?"]
+  static let chips = ["Who is in this frame?", "What is happening here?", "What did they just say?"]
 
   /// Whether a question is about the picture (then the frame is sent).
   static func wantsFrame(_ q: String) -> Bool {
@@ -392,6 +415,12 @@ final class ISAAssistant {
         self?.onChange?()
       }
     }
+  }
+
+  static func timestamp() -> String {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f.string(from: Date())
   }
 
   static func logTiming(_ line: String) {

@@ -2,8 +2,9 @@
 //  ISAAssistantSettingsView.swift
 //  ISA Player
 //
-//  Isa's settings (Beta), drawn in the style of the control bar's panels: on/off, provider, the
-//  provider's API key, model, "Speak answers", and two optional keys (TMDB, Google Vision).
+//  Isa's settings (Beta), drawn in the style of the control bar's panels, in four short sections:
+//  Model (provider, API key, model), Voice (speak answers), Appearance (background, panel size,
+//  text size, orb colour, glow; applied live) and Extra keys (TMDB, Google Vision).
 //  Keys go straight to the Keychain; nothing else is stored here.
 //
 
@@ -47,6 +48,9 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
   }
 
   func reload() { build() }
+
+  /// Test hook: the provider's API key field.
+  var apiKeyField: NSTextField? { keyField?.field }
 
   // MARK: Building
 
@@ -99,6 +103,28 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
     y += h
   }
 
+  /// A section heading: Model, Voice, Appearance, Extra keys.
+  private func groupTitle(_ title: String) {
+    let l = label(title, size: 13, weight: .semibold, alpha: 0.95)
+    let h = ceil(l.intrinsicContentSize.height)
+    place(l, height: h)
+    y += h + round(10 * scale)
+  }
+
+  /// A compact row: a title on the left, a control filling the right part.
+  private func controlRow(_ title: String, _ control: NSView, height: CGFloat? = nil) {
+    let h = round(30 * scale)
+    let t = label(title, size: 12.5, alpha: 0.8)
+    let th = ceil(t.intrinsicContentSize.height)
+    let titleW = round(96 * scale)
+    t.frame = NSRect(x: pad, y: y + (h - th) / 2, width: titleW, height: th)
+    content.addSubview(t)
+    let ch = height ?? h
+    control.frame = NSRect(x: pad + titleW, y: y + (h - ch) / 2, width: inner - titleW, height: ch)
+    content.addSubview(control)
+    y += h + round(8 * scale)
+  }
+
   private func separator() {
     y += round(8 * scale)
     let line = NSView()
@@ -120,6 +146,7 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
     }
     separator()
 
+    groupTitle("Model")
     sectionLabel("Provider")
     let seg = ISASegments(titles: ISAAssistantProviderID.allCases.map { $0.displayName }, scale: scale)
     seg.selected = ISAAssistantProviderID.allCases.firstIndex(of: p) ?? 0
@@ -164,9 +191,35 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
     }
     separator()
 
+    groupTitle("Voice")
     switchRow("Speak answers", on: ISAAssistantSettings.speakAnswers) { on in ISAAssistantSettings.speakAnswers = on }
     separator()
 
+    groupTitle("Appearance")
+    let opacity = ISASnapSlider(steps: 5, scale: scale)
+    opacity.value = ISAAssistantSettings.panelOpacity
+    opacity.toolTip = "See-through … solid"
+    opacity.onChange = { [weak self] v in ISAAssistantSettings.panelOpacity = v; self?.onChange?() }
+    controlRow("Background", opacity, height: round(22 * scale))
+    let size = ISASegments(titles: ["Small", "Medium", "Large"], scale: scale)
+    size.selected = ISAAssistantSettings.panelSize
+    size.onChange = { [weak self] i in ISAAssistantSettings.panelSize = i; self?.onChange?() }
+    controlRow("Panel size", size, height: round(26 * scale))
+    let text = ISASegments(titles: ["Small", "Medium", "Large"], scale: scale)
+    text.selected = ISAAssistantSettings.textSize
+    text.onChange = { [weak self] i in ISAAssistantSettings.textSize = i; self?.onChange?() }
+    controlRow("Text size", text, height: round(26 * scale))
+    let themes = ISAOrbThemePicker(scale: scale)
+    themes.selected = ISAAssistantSettings.orbTheme
+    themes.onChange = { [weak self] i in ISAAssistantSettings.orbTheme = i; self?.onChange?() }
+    controlRow("Orb colour", themes, height: round(26 * scale))
+    let glow = ISASegments(titles: ["Subtle", "Normal", "Strong"], scale: scale)
+    glow.selected = ISAAssistantSettings.orbGlow
+    glow.onChange = { [weak self] i in ISAAssistantSettings.orbGlow = i; self?.onChange?() }
+    controlRow("Glow", glow, height: round(26 * scale))
+    separator()
+
+    groupTitle("Extra keys")
     sectionLabel("TMDB key", tick: ISAAssistantKeychain.has(.tmdb))
     tmdbField = ISAKeyField(scale: scale, placeholder: ISAAssistantKeychain.has(.tmdb) ? "Paste a new key to replace" : "Optional · title, plot and cast")
     tmdbField.onSave = { [weak self] value in self?.saveKey(value, account: .tmdb, refresh: false) }
@@ -549,4 +602,121 @@ final class ISAMenuButton: NSView {
   override func mouseExited(with event: NSEvent) { hovering = false }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with event: NSEvent) { onClick?() }
+}
+
+// MARK: - Snap slider
+
+/// A slider with a few fixed stops (dots on the track); click or drag, it snaps to the nearest stop.
+final class ISASnapSlider: NSView {
+  let steps: Int
+  var value = 0 { didSet { needsDisplay = true } }
+  var onChange: ((Int) -> Void)?
+  private let scale: CGFloat
+
+  init(steps: Int, scale: CGFloat) {
+    self.steps = steps
+    self.scale = scale
+    super.init(frame: .zero)
+    setAccessibilityRole(.slider)
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  private var inset: CGFloat { round(9 * scale) }
+  private func x(for step: Int) -> CGFloat {
+    inset + (bounds.width - 2 * inset) * CGFloat(step) / CGFloat(max(1, steps - 1))
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let midY = bounds.midY
+    let track = NSBezierPath(roundedRect: NSRect(x: inset, y: midY - 2 * scale, width: bounds.width - 2 * inset, height: 4 * scale),
+                             xRadius: 2 * scale, yRadius: 2 * scale)
+    NSColor(white: 1, alpha: 0.14).setFill()
+    track.fill()
+    let filled = NSBezierPath(roundedRect: NSRect(x: inset, y: midY - 2 * scale, width: x(for: value) - inset, height: 4 * scale),
+                              xRadius: 2 * scale, yRadius: 2 * scale)
+    ISAControlBar.accentHot.withAlphaComponent(0.9).setFill()
+    filled.fill()
+    for i in 0..<steps {
+      let r = 2.2 * scale
+      let dot = NSBezierPath(ovalIn: NSRect(x: x(for: i) - r, y: midY - r, width: 2 * r, height: 2 * r))
+      NSColor(white: 1, alpha: i <= value ? 0.9 : 0.35).setFill()
+      dot.fill()
+    }
+    let k = 8 * scale
+    let knob = NSBezierPath(ovalIn: NSRect(x: x(for: value) - k, y: midY - k, width: 2 * k, height: 2 * k))
+    NSColor.white.setFill()
+    knob.fill()
+  }
+
+  private func pick(_ event: NSEvent) {
+    let px = convert(event.locationInWindow, from: nil).x
+    let f = (px - inset) / max(1, bounds.width - 2 * inset)
+    let step = min(steps - 1, max(0, Int((f * CGFloat(steps - 1)).rounded())))
+    if step != value { value = step; onChange?(step) }
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) { pick(event) }
+  override func mouseDragged(with event: NSEvent) { pick(event) }
+  override func accessibilityValue() -> Any? { value }
+}
+
+// MARK: - Orb colour picker
+
+/// Four small swatches, one per orb theme, with the theme's name under the chosen one as a tooltip.
+final class ISAOrbThemePicker: NSView {
+  var selected = 0 { didSet { needsDisplay = true } }
+  var onChange: ((Int) -> Void)?
+  private let scale: CGFloat
+  private let themes = ISAAssistantOrb.Theme.allCases
+
+  init(scale: CGFloat) {
+    self.scale = scale
+    super.init(frame: .zero)
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  private func rect(_ i: Int) -> NSRect {
+    let d = bounds.height - 4
+    let gap = round(10 * scale)
+    return NSRect(x: 2 + CGFloat(i) * (d + gap), y: 2, width: d, height: d)
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    for (i, theme) in themes.enumerated() {
+      let r = rect(i)
+      let c = theme.colours
+      let cols = theme == .scene
+        ? [NSColor.systemOrange, .systemPink, .systemPurple, .systemBlue, .systemTeal, .systemGreen]
+        : [c[0], c[1], c[2]].map { NSColor(srgbRed: CGFloat($0.x), green: CGFloat($0.y), blue: CGFloat($0.z), alpha: 1) }
+      NSGraphicsContext.saveGraphicsState()
+      NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2)).addClip()
+      NSGradient(colors: cols)?.draw(in: r, angle: -45)
+      NSGraphicsContext.restoreGraphicsState()
+      if i == selected {
+        let ring = NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5))
+        ring.lineWidth = 1.5
+        NSColor.white.setStroke()
+        ring.stroke()
+      }
+    }
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) {
+    let p = convert(event.locationInWindow, from: nil)
+    if let i = themes.indices.first(where: { rect($0).contains(p) }), i != selected { selected = i; onChange?(i) }
+  }
+
+  override func updateTrackingAreas() {
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    let p = convert(event.locationInWindow, from: nil)
+    toolTip = themes.indices.first(where: { rect($0).contains(p) }).map { themes[$0].title }
+  }
 }

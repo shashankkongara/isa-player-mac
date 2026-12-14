@@ -3,18 +3,19 @@
 //  ISA Player
 //
 //  Isa's panel (Beta): a dark translucent column on the right of the picture in the style of the
-//  control bar's panels, sized with the bar. A new chat shows Isa's orb with a few quiet
-//  suggestions; once there is a conversation the orb moves into the header as a live indicator.
-//  The bar at the bottom has the frame toggle, the question field, the microphone and send.
-//  Answers show a small "Sources" row (collapsed), "Search deeper" and the model's name.
-//  The gear shows the settings.
+//  control bar's panels, sized with the bar. It opens out of the sparkle button: a round reveal
+//  from the button, the orb blooming in the middle, then the bar and suggestions sliding in.
+//  A new chat shows the orb and a few quiet suggestions (wrapped, never cut off); once there is a
+//  conversation the orb moves into the header as a live indicator. Header: new chat, clear chat,
+//  settings, close. The bar at the bottom has the frame toggle, the question field (grows for long
+//  questions; Shift-Return for a new line), the microphone and send.
 //
-//  Voice: click the mic or the orb to talk (sends after a short silence), or hold I anywhere in
-//  the window (sends on release). While listening the film is turned down; it is restored after.
-//  Answers to spoken questions are read out (setting "Speak answers").
+//  Voice: click the mic or the orb and speak; Isa sends after a short pause. The film is turned down
+//  while listening and restored exactly. Answers to spoken questions are read out ("Speak answers").
 //
-//  Typing in its fields never reaches the player's key bindings (see MainWindow), clicks inside it
-//  never reach the picture, and it stays open when the controls fade.
+//  Typing: while a field here has the keyboard, every key without ⌘ goes to it (MainWindow), so no
+//  player shortcut can fire. Clicks inside never reach the picture; a click on the picture gives
+//  the keys back to the player. The panel stays open when the controls fade.
 //
 
 import Cocoa
@@ -26,43 +27,51 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private(set) var scale: CGFloat
 
   private let effect = NSVisualEffectView()
+  /// Dark tint over the blur: how see-through the panel is (Settings → Appearance → Background).
+  private let tint = NSView()
   let headerOrb = ISAAssistantOrb()
   let bigOrb = ISAAssistantOrb()
   private let heading = NSTextField(labelWithString: ISAAssistant.displayName)
+  private let newChatButton = ISAPanelIconButton(symbol: "square.and.pencil", tip: "New chat")
+  private let clearButton = ISAPanelIconButton(symbol: "trash", tip: "Clear chat")
   private let gearButton = ISAPanelIconButton(symbol: "gearshape", tip: "Settings")
-  private let clearButton = ISAPanelIconButton(symbol: "square.and.pencil", tip: "New chat")
-  private let closeButton = ISAPanelIconButton(symbol: "xmark", tip: "Close (Esc)")
+  private let closeButton = ISAPanelIconButton(symbol: "xmark", tip: "Close")
   private let watching = NSButton(title: "", target: nil, action: nil)
   private let titleField = NSTextField()
   private let chatScroll = NSScrollView()
   private let chatView = NSTextView()
   private let emptyLabel = NSTextField(labelWithString: "")
-  private let chipScroll = NSScrollView()
-  private let chipStrip = ISAFlippedView()
+  private let chipBox = ISAFlippedView()
   private var chips: [ISAChip] = []
+  private let previousChip = ISAChip(title: "↩ Previous chat")
+  private let banner = ISAVoiceBanner()
   private let inputBack = NSView()
   let input = NSTextField()
   private let frameButton = ISAPanelIconButton(symbol: "photo", tip: "Send the current frame with the question")
-  private let micButton = ISAPanelIconButton(symbol: "mic", tip: "Talk (or hold I)")
+  private let micButton = ISAPanelIconButton(symbol: "mic", tip: "Talk to Isa")
   private let sendButton = ISAPanelIconButton(symbol: "arrow.up.circle.fill", tip: "Ask (Return)")
   let settings: ISAAssistantSettingsView
   private var showingSettings = false
   private var timer: Timer?
   private var clickMonitor: Any?
+  private var resignObserver: Any?
   private var attachFrame = false { didSet { frameButton.isOn = attachFrame } }
   private var pendingRender = false
   private var lastErrorCount = 0
   private var errorUntil: CFTimeInterval = 0
   private var preparedAt: Double?
+  private var lastFileKey = ""
+  /// The question field had the keyboard when the window lost focus (restored when it comes back).
+  private(set) var hadTextFocus = false
+  private var closing = false
 
   // Voice.
   private let listener = ISAAssistantListener()
   let speaker = ISAAssistantSpeaker()
   private(set) var isListening = false
-  private var holdToTalk = false
   private var savedVolume: Double?
   private var speaking = false
-  private var voiceError: String?
+  private var voiceError: ISAVoiceError?
   /// For screenshots: pin the orb in one state (`script-message isa-assistant orb <state>`).
   var forcedOrbState: ISAAssistantOrb.State? { didSet { updateOrb() } }
 
@@ -87,11 +96,14 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     effect.layer?.borderWidth = 1
     effect.layer?.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
     addSubview(effect)
+    tint.wantsLayer = true
+    effect.addSubview(tint)
 
     heading.textColor = .white
-    for v in [headerOrb, heading, gearButton, clearButton, closeButton, bigOrb] as [NSView] { effect.addSubview(v) }
+    for v in [headerOrb, heading, newChatButton, clearButton, gearButton, closeButton, bigOrb] as [NSView] { effect.addSubview(v) }
+    newChatButton.onClick = { [weak self] in self?.newChat() }
+    clearButton.onClick = { [weak self] in self?.clearChat() }
     gearButton.onClick = { [weak self] in self?.toggleSettings() }
-    clearButton.onClick = { [weak self] in self?.newChat() }
     closeButton.onClick = { [weak self] in self?.bar.closeAssistant() }
     headerOrb.onClick = { [weak self] in self?.orbClicked() }
     bigOrb.onClick = { [weak self] in self?.orbClicked() }
@@ -135,23 +147,26 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     effect.addSubview(emptyLabel)
 
     settings.isHidden = true
-    settings.onChange = { [weak self] in self?.render() }
+    settings.onChange = { [weak self] in self?.applyAppearance(); self?.render() }
     effect.addSubview(settings)
 
-    chipScroll.documentView = chipStrip
-    chipScroll.drawsBackground = false
-    chipScroll.hasHorizontalScroller = false
-    chipScroll.hasVerticalScroller = false
-    chipScroll.horizontalScrollElasticity = .allowed
-    chipScroll.verticalScrollElasticity = .none
-    chipScroll.borderType = .noBorder
-    effect.addSubview(chipScroll)
+    effect.addSubview(chipBox)
+    previousChip.onClick = { [weak self] in self?.assistant.restorePrevious() }
+    previousChip.toolTip = "Bring back the chat before “New chat”"
+    chipBox.addSubview(previousChip)
     for (i, title) in ISAAssistant.chips.enumerated() {
       let chip = ISAChip(title: title)
       chip.onClick = { [weak self] in self?.chipClicked(i) }
       chips.append(chip)
-      chipStrip.addSubview(chip)
+      chipBox.addSubview(chip)
     }
+
+    banner.isHidden = true
+    banner.onAction = { [weak self] in
+      if let url = self?.voiceError?.settingsURL { NSWorkspace.shared.open(url) }
+    }
+    banner.onClose = { [weak self] in self?.setVoiceError(nil) }
+    effect.addSubview(banner)
 
     inputBack.wantsLayer = true
     inputBack.layer?.backgroundColor = NSColor(white: 1, alpha: 0.09).cgColor
@@ -162,10 +177,13 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     input.drawsBackground = false
     input.focusRingType = .none
     input.textColor = .white
-    input.placeholderString = "Ask \(ISAAssistant.displayName)…"
+    setPlaceholder("Ask \(ISAAssistant.displayName)…")
     input.delegate = self
-    input.cell?.isScrollable = true
-    input.cell?.wraps = false
+    input.usesSingleLineMode = false
+    input.cell?.wraps = true
+    input.cell?.isScrollable = false
+    input.lineBreakMode = .byWordWrapping
+    input.maximumNumberOfLines = 0
     effect.addSubview(input)
     frameButton.onClick = { [weak self] in self?.attachFrame.toggle() }
     micButton.onClick = { [weak self] in self?.micClicked() }
@@ -173,27 +191,62 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     sendButton.tint = ISAControlBar.accentHot
     for b in [frameButton, micButton, sendButton] { effect.addSubview(b) }
 
-    listener.onText = { [weak self] text in self?.input.stringValue = text; self?.updateChips() }
+    listener.onText = { [weak self] text in
+      guard let self else { return }
+      self.input.stringValue = text
+      self.inputChanged()
+    }
     listener.onLevel = { [weak self] level in
-      guard self?.forcedOrbState == nil else { return }
-      self?.bigOrb.setLevel(level); self?.headerOrb.setLevel(level)
+      guard let self, self.forcedOrbState == nil else { return }
+      self.bigOrb.setLevel(level); self.headerOrb.setLevel(level)
     }
-    listener.onSilence = { [weak self] in
-      guard let self, !self.holdToTalk else { return }
-      self.finishListening(send: true)
-    }
+    listener.onSilence = { [weak self] in self?.finishListening(send: true) }
     listener.onError = { [weak self] error in
       guard let self else { return }
-      self.voiceError = error.localizedDescription
       self.endListeningUI()
-      self.render()
+      self.input.stringValue = ""
+      self.inputChanged()
+      self.setVoiceError(error)
+      self.errorUntil = CACurrentMediaTime() + 1.4
+      self.updateOrb()
     }
     speaker.onSpeaking = { [weak self] on in self?.speaking = on; self?.updateOrb() }
 
-    applyScale()
+    applyAppearance()
   }
 
   required init?(coder: NSCoder) { fatalError() }
+
+  private let sceneColours = ISASceneColours()
+
+  private var placeholderText = "Ask \(ISAAssistant.displayName)…"
+  /// The question field's hint, bright enough to read over a light scene.
+  private func setPlaceholder(_ text: String) {
+    placeholderText = text
+    input.placeholderAttributedString = NSAttributedString(string: text, attributes: [
+      .foregroundColor: NSColor(white: 1, alpha: 0.55), .font: input.font ?? .systemFont(ofSize: round(13.5 * textScale))])
+  }
+
+  /// Text size inside the panel: the bar's scale times the Text size setting.
+  private var textScale: CGFloat { scale * ISAAssistantSettings.textFactor }
+
+  /// Background, panel size, text size and orb colours, applied live from the settings.
+  func applyAppearance() {
+    tint.layer?.backgroundColor = NSColor(srgbRed: 0.05, green: 0.045, blue: 0.06, alpha: ISAAssistantSettings.tintAlpha).cgColor
+    let theme = ISAAssistantOrb.Theme(rawValue: ISAAssistantSettings.orbTheme) ?? .isa
+    bigOrb.theme = theme
+    headerOrb.theme = theme
+    bigOrb.glow = ISAAssistantOrb.glow(forSetting: ISAAssistantSettings.orbGlow)
+    headerOrb.glow = bigOrb.glow
+    if theme == .scene, window != nil, !closing {
+      sceneColours.onColours = { [weak self] c in self?.bigOrb.setSceneColours(c); self?.headerOrb.setSceneColours(c) }
+      sceneColours.start(player: player)
+    } else {
+      sceneColours.stop()
+    }
+    applyScale()
+    place()
+  }
 
   // MARK: Showing
 
@@ -203,47 +256,143 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     assistant.onChange = { [weak self] in self?.scheduleRender() }
     assistant.speaker = speaker
     assistant.refreshFile()
+    lastFileKey = assistant.fileKey
     assistant.lookUpTMDBIfNeeded()
     assistant.prepareFrame()
     if !ISAAssistantSettings.enabled { showingSettings = true }
     updateMode()
     render()
-    timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-      guard let self else { return }
-      self.updateWatching()
-      // Paused on a new spot: draw that frame now, so a question about it doesn't wait.
-      let p = self.player
-      if p.info.state == .paused, let pos = p.info.videoPosition?.second, pos != self.preparedAt {
-        self.preparedAt = pos
-        self.assistant.prepareFrame()
-      }
-    }
+    layoutSubtreeIfNeeded()
+    timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.everySecond() }
     clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
       // A click outside the panel gives the keys back to the player (Space pauses again).
       guard let self, event.window === self.window else { return event }
-      if !self.bounds.contains(self.convert(event.locationInWindow, from: nil)),
-         let fr = self.window?.firstResponder as? NSView, fr.isDescendant(of: self) {
-        self.window?.makeFirstResponder(nil)
+      if !self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+        self.hadTextFocus = false
+        if let fr = self.window?.firstResponder as? NSView, fr.isDescendant(of: self) {
+          self.window?.makeFirstResponder(nil)
+        }
       }
       return event
     }
-    layer?.opacity = 1
-    let fade = CABasicAnimation(keyPath: "opacity")
-    fade.fromValue = 0
-    fade.toValue = 1
-    fade.duration = 0.18
-    layer?.add(fade, forKey: "isa.fade")
-    let grow = CASpringAnimation(keyPath: "transform.scale")
-    grow.fromValue = 0.6
-    grow.toValue = 1
-    grow.damping = 14
-    grow.initialVelocity = 4
-    grow.duration = grow.settlingDuration
-    bigOrb.layer?.add(grow, forKey: "isa.grow")
+    resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+      guard let self else { return }
+      self.hadTextFocus = (self.window?.firstResponder as? NSView)?.isDescendant(of: self) ?? false
+    }
+    applyAppearance()
+    animateOpen()
     window?.makeFirstResponder(ISAAssistantSettings.enabled ? input : nil)
   }
 
+  /// Point (in this view) where the sparkle button sits, for the reveal.
+  private var revealOrigin: NSPoint {
+    guard let p = bar.assistantButtonCenter(in: self) else { return NSPoint(x: bounds.maxX - 30, y: 0) }
+    return p
+  }
+
+  private func revealPath(radius: CGFloat) -> CGPath {
+    let o = convert(revealOrigin, to: effect)
+    return CGPath(ellipseIn: CGRect(x: o.x - radius, y: o.y - radius, width: 2 * radius, height: 2 * radius), transform: nil)
+  }
+
+  private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+  /// Opens out of the sparkle button, quickly: everything is already in its final place and fully
+  /// visible underneath; these are only visual flourishes on top (a round reveal from the button, the
+  /// orb springing up, the bar rising). Present within ~0.1 s, settled by ~0.3 s. A watchdog clears
+  /// every flourish after 0.5 s so nothing can ever be left half-shown.
+  private func animateOpen() {
+    guard let layer, let effectLayer = effect.layer else { return }
+    // Test only (launch argument): slow motion, to check the animation frame by frame.
+    let slow = UserDefaults.standard.double(forKey: "isaAssistantSlowMotion")
+    if slow > 1 { layer.speed = Float(1 / slow) }
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 0
+    fade.toValue = 1
+    fade.duration = reduceMotion ? 0.15 : 0.12
+    layer.add(fade, forKey: "isa.fade")
+    guard !reduceMotion else { return }
+
+    let o = convert(revealOrigin, to: effect)
+    let far = [NSPoint(x: 0, y: 0), NSPoint(x: effect.bounds.maxX, y: 0), NSPoint(x: 0, y: effect.bounds.maxY),
+               NSPoint(x: effect.bounds.maxX, y: effect.bounds.maxY)].map { hypot($0.x - o.x, $0.y - o.y) }.max() ?? 800
+    let mask = CAShapeLayer()
+    mask.path = revealPath(radius: far + 4)
+    effectLayer.mask = mask
+    let reveal = CABasicAnimation(keyPath: "path")
+    reveal.fromValue = revealPath(radius: far * 0.18)
+    reveal.toValue = mask.path
+    reveal.duration = 0.26
+    reveal.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 0.84, 0.3, 1)
+    CATransaction.begin()
+    CATransaction.setCompletionBlock { [weak self] in
+      if self?.closing == false { self?.effect.layer?.mask = nil }
+    }
+    mask.add(reveal, forKey: "isa.reveal")
+    CATransaction.commit()
+
+    // The orb fades in at its calm resting brightness and settles from slightly smaller: no flash,
+    // no overshoot.
+    if !bigOrb.isHidden, let orbLayer = bigOrb.layer {
+      orbLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+      orbLayer.position = CGPoint(x: bigOrb.frame.midX, y: bigOrb.frame.midY)
+      let grow = CABasicAnimation(keyPath: "transform.scale")
+      grow.fromValue = 0.9
+      grow.toValue = 1
+      grow.duration = 0.3
+      grow.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.3, 1)
+      orbLayer.add(grow, forKey: "isa.grow")
+      let fadeIn = CABasicAnimation(keyPath: "opacity")
+      fadeIn.fromValue = 0
+      fadeIn.toValue = 1
+      fadeIn.duration = 0.3
+      fadeIn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      orbLayer.add(fadeIn, forKey: "isa.orbfade")
+    }
+    // The bar, suggestions and header rise a few points into place.
+    let rising: [NSView] = [inputBack, input, frameButton, micButton, sendButton, chipBox, heading, watching,
+                            newChatButton, clearButton, gearButton, closeButton, headerOrb, chatScroll, emptyLabel]
+    for (i, v) in rising.enumerated() where !v.isHidden {
+      guard let l = v.layer ?? { v.wantsLayer = true; return v.layer }() else { continue }
+      let up = CABasicAnimation(keyPath: "transform.translation.y")
+      up.fromValue = -6 * scale
+      up.toValue = 0
+      up.duration = 0.22
+      up.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.25, 1)
+      up.beginTime = l.convertTime(CACurrentMediaTime(), from: nil) + 0.02 + Double(min(i, 6)) * 0.008
+      up.fillMode = .backwards
+      l.add(up, forKey: "isa.rise")
+    }
+    // Watchdog: whatever happens (window hidden, run loop busy, layer replaced), end in the final state.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 * max(1, slow)) { [weak self] in self?.settle() }
+  }
+
+  /// Removes every opening flourish: the panel as it is meant to look.
+  private func settle() {
+    guard !closing else { return }
+    effect.layer?.mask = nil
+    layer?.opacity = 1
+    var stack: [NSView] = [self]
+    while let v = stack.popLast() {
+      if let l = v.layer, let keys = l.animationKeys() {
+        for k in keys where k.hasPrefix("isa.") && k != "isa.sources" { l.removeAnimation(forKey: k) }
+      }
+      stack.append(contentsOf: v.subviews)
+    }
+  }
+
+  /// Test hook: what the panel looks like right now (for the quick-open check).
+  var settledState: String {
+    let l = layer?.presentation()
+    return String(format: "opacity=%.2f mask=%d orbScale=%.2f inputAlpha=%.2f", l?.opacity ?? -1,
+                  effect.layer?.mask == nil ? 0 : 1,
+                  (bigOrb.layer?.presentation()?.value(forKeyPath: "transform.scale") as? CGFloat) ?? 1,
+                  inputBack.layer?.presentation()?.opacity ?? -1)
+  }
+
   func close() {
+    closing = true
+    sceneColours.stop()
     if isListening { listener.cancel(); endListeningUI() }
     speaker.stop()
     if assistant.speaker === speaker { assistant.speaker = nil }
@@ -251,21 +400,50 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     timer = nil
     if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
     clickMonitor = nil
+    if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+    resignObserver = nil
     if assistant.onChange != nil { assistant.onChange = nil }
     if let fr = window?.firstResponder as? NSView, fr.isDescendant(of: self) { window?.makeFirstResponder(nil) }
-    removeFromSuperview()
+    // Shrink back into the sparkle button, then go.
+    guard let layer, let effectLayer = effect.layer, !reduceMotion, superview != nil else {
+      removeFromSuperview(); return
+    }
+    let mask = CAShapeLayer()
+    mask.path = revealPath(radius: 8)
+    effectLayer.mask = mask
+    let o = convert(revealOrigin, to: effect)
+    let far = [NSPoint(x: 0, y: 0), NSPoint(x: effect.bounds.maxX, y: 0), NSPoint(x: 0, y: effect.bounds.maxY),
+               NSPoint(x: effect.bounds.maxX, y: effect.bounds.maxY)].map { hypot($0.x - o.x, $0.y - o.y) }.max() ?? 800
+    let shrink = CABasicAnimation(keyPath: "path")
+    shrink.fromValue = revealPath(radius: far + 4)
+    shrink.toValue = mask.path
+    shrink.duration = 0.18
+    shrink.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.75, 0.4)
+    let fade = CABasicAnimation(keyPath: "opacity")
+    fade.fromValue = 1
+    fade.toValue = 0
+    fade.duration = 0.18
+    fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
+    layer.opacity = 0
+    CATransaction.begin()
+    CATransaction.setCompletionBlock { [weak self] in self?.removeFromSuperview() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.removeFromSuperview() }
+    mask.add(shrink, forKey: "isa.unreveal")
+    layer.add(fade, forKey: "isa.fadeout")
+    CATransaction.commit()
   }
 
   /// Right side of the picture, from near the top down to just above the control bar.
   func place() {
-    guard let host = superview else { return }
+    guard let host = superview, !closing else { return }
     let newScale = bar.scale
     if newScale != scale { scale = newScale; settings.scale = newScale; applyScale() }
     let s = scale
     let margin = round(14 * s)
     let floor = bar.frame.maxY + round(4 * s)
     let top = host.bounds.height - round(40 * s)
-    let width = min(round(400 * s), max(280, host.bounds.width * 0.42))
+    let f = ISAAssistantSettings.panelWidthFactor
+    let width = min(host.bounds.width - 2 * margin, min(round(400 * s * f), max(round(280 * f), host.bounds.width * 0.42 * f)))
     frame = NSRect(x: host.bounds.width - width - margin, y: floor, width: width, height: max(220, top - floor))
     needsLayout = true
   }
@@ -274,21 +452,33 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     let s = scale
     effect.layer?.cornerRadius = 16 * s
     heading.font = .systemFont(ofSize: round(15 * s), weight: .semibold)
-    for b in [gearButton, clearButton, closeButton, frameButton, micButton] { b.iconSize = round(14 * s) }
+    for b in [newChatButton, clearButton, gearButton, closeButton, frameButton, micButton] { b.iconSize = round(14 * s) }
     sendButton.iconSize = round(22 * s)
     watching.font = .systemFont(ofSize: round(12 * s))
     titleField.font = .systemFont(ofSize: round(12.5 * s))
-    input.font = .systemFont(ofSize: round(13.5 * s))
-    emptyLabel.font = .systemFont(ofSize: round(12 * s))
-    chips.forEach { $0.scale = s }
-    inputBack.layer?.cornerRadius = round(19 * s)
+    let t = textScale
+    input.font = .systemFont(ofSize: round(13.5 * t))
+    setPlaceholder(placeholderText)
+    emptyLabel.font = .systemFont(ofSize: round(12 * t))
+    chips.forEach { $0.scale = t }
+    previousChip.scale = t
+    banner.scale = s
     render()
+  }
+
+  /// Height of the question field for its text: one line, growing to five.
+  private func inputHeight(width: CGFloat) -> CGFloat {
+    let line = ceil(input.font?.boundingRectForFont.height ?? 17)
+    guard let cell = input.cell, !input.stringValue.isEmpty else { return line }
+    let h = ceil(cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10_000)).height)
+    return min(max(line, h), line * 5)
   }
 
   override func layout() {
     super.layout()
     let s = scale
     effect.frame = bounds
+    tint.frame = effect.bounds
     let w = bounds.width, h = bounds.height
     let pad = round(14 * s)
     // Header: orb (once there is a chat), name, buttons.
@@ -299,10 +489,10 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     headerOrb.isHidden = !chatting
     let headH = ceil(heading.intrinsicContentSize.height)
     let headX = chatting ? headerOrb.frame.maxX + round(8 * s) : pad
-    heading.frame = NSRect(x: headX, y: h - headerH + (headerH - headH) / 2, width: 160 * s, height: headH)
+    heading.frame = NSRect(x: headX, y: h - headerH + (headerH - headH) / 2, width: 120 * s, height: headH)
     let b = round(28 * s)
     var x = w - pad - b + round(4 * s)
-    for button in [closeButton, gearButton, clearButton] {
+    for button in [closeButton, gearButton, clearButton, newChatButton] {
       button.frame = NSRect(x: x, y: h - headerH + (headerH - b) / 2, width: b, height: b)
       x -= b + round(2 * s)
     }
@@ -312,46 +502,70 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     watching.frame = NSRect(x: pad, y: lineY, width: w - 2 * pad, height: lineH)
     titleField.frame = NSRect(x: pad, y: lineY - 2, width: w - 2 * pad, height: lineH + 4)
 
-    // Input bar: frame · field · mic · send.
-    let inputH = round(38 * s)
+    // Input bar: frame · field · mic · send. The field grows upward for long questions.
+    let ib = round(30 * s)
+    let fieldX = pad + round(4 * s) + ib + round(4 * s)
+    let fieldW = (w - pad - ib - round(4 * s) - ib) - fieldX - round(4 * s)
+    let fieldH = inputHeight(width: fieldW)
+    let minBar = round(38 * s)
+    let inputH = max(minBar, fieldH + round(20 * s))
     let bottom = pad
     inputBack.frame = NSRect(x: pad, y: bottom, width: w - 2 * pad, height: inputH)
-    let ib = round(30 * s)
-    let iy = bottom + (inputH - ib) / 2
+    inputBack.layer?.cornerRadius = min(round(19 * s), inputH / 2)
+    let iy = bottom + (minBar - ib) / 2   // buttons stay on the bottom line
     frameButton.frame = NSRect(x: pad + round(4 * s), y: iy, width: ib, height: ib)
     sendButton.frame = NSRect(x: w - pad - ib - round(4 * s), y: iy, width: ib, height: ib)
     micButton.frame = NSRect(x: sendButton.frame.minX - ib, y: iy, width: ib, height: ib)
-    let fieldH = ceil(input.intrinsicContentSize.height)
-    input.frame = NSRect(x: frameButton.frame.maxX + round(4 * s), y: bottom + (inputH - fieldH) / 2,
-                         width: micButton.frame.minX - frameButton.frame.maxX - round(8 * s), height: fieldH)
+    input.frame = NSRect(x: fieldX, y: bottom + (inputH - fieldH) / 2, width: fieldW, height: fieldH)
 
-    // Suggestions: one quiet row that scrolls sideways.
-    let chipH = round(22 * s)
-    let gap = round(6 * s)
-    var cx: CGFloat = 0
-    for chip in chips {
-      let cw = chip.preferredWidth
-      chip.frame = NSRect(x: cx, y: 0, width: cw, height: chipH)
-      cx += cw + gap
+    // Voice message just above the bar.
+    var above = bottom + inputH + round(8 * s)
+    if !banner.isHidden {
+      let bh = banner.height(forWidth: w - 2 * pad)
+      banner.frame = NSRect(x: pad, y: above, width: w - 2 * pad, height: bh)
+      above += bh + round(8 * s)
     }
-    chipStrip.frame = NSRect(x: 0, y: 0, width: max(cx - gap, 1), height: chipH)
-    let chipY = bottom + inputH + round(8 * s)
-    chipScroll.frame = NSRect(x: pad, y: chipY, width: w - 2 * pad, height: chipH)
+
+    // Suggestions: one row spanning exactly the input bar's width when all three fit (the spare
+    // room shared out evenly), otherwise stacked full-width, one per line. "Previous chat" gets
+    // its own full-width line on top. Recomputed on every layout (resize, full screen, settings).
+    let t = textScale
+    let chipH = round(26 * t)
+    let gap = round(6 * s)
+    let maxW = w - 2 * pad
+    let need = chips.reduce(0) { $0 + $1.preferredWidth } + CGFloat(chips.count - 1) * gap
+    var rows: [[ISAChip]] = need <= maxW ? [chips] : chips.map { [$0] }
+    if !previousChip.isHidden { rows.insert([previousChip], at: 0) }
+    let boxH = CGFloat(rows.count) * chipH + CGFloat(max(0, rows.count - 1)) * gap
+    chipBox.frame = NSRect(x: pad, y: above, width: maxW, height: boxH)
+    for (r, row) in rows.enumerated() {
+      let rowY = CGFloat(r) * (chipH + gap)   // chipBox is flipped: first row on top
+      let natural = row.reduce(0) { $0 + $1.preferredWidth } + CGFloat(row.count - 1) * gap
+      let extra = (maxW - natural) / CGFloat(row.count)
+      var cx: CGFloat = 0
+      for chip in row {
+        let cw = row.count == 1 ? maxW : chip.preferredWidth + extra
+        chip.frame = NSRect(x: round(cx), y: rowY, width: round(cw), height: chipH)
+        cx += cw + gap
+      }
+    }
+    if !chipBox.isHidden && boxH > 0 { above += boxH + round(8 * s) }
 
     let bodyTop = lineY - round(6 * s)
-    let bodyBottom = bottom + inputH + round(6 * s)
+    let bodyBottom = bottom + inputH + round(6 * s) + (banner.isHidden ? 0 : banner.frame.height + round(8 * s))
     chatScroll.frame = NSRect(x: pad - round(4 * s), y: bodyBottom, width: w - 2 * pad + round(8 * s), height: max(40, bodyTop - bodyBottom))
     chatView.textContainerInset = NSSize(width: round(4 * s), height: round(6 * s))
     chatView.frame.size.width = chatScroll.contentSize.width
     settings.frame = NSRect(x: 0, y: bottom, width: w, height: max(40, bodyTop - bottom))
 
     // The big orb in the middle of an empty chat.
-    let big = min(round(112 * s), (w - 2 * pad) * 0.42, max(40, (bodyTop - chipY - chipH) * 0.55))
-    let midY = (bodyTop + chipY + chipH) / 2 + round(10 * s)
+    let free = bodyTop - above
+    let big = max(40, min(round(128 * s), (w - 2 * pad) * 0.46, free * 0.5))
+    let midY = above + free / 2 + round(8 * s)
     bigOrb.frame = NSRect(x: (w - big) / 2, y: midY - big / 2, width: big, height: big)
     let labelW = w - 4 * pad
     let labelH = ceil(emptyLabel.sizeThatFits(NSSize(width: labelW, height: 200)).height)
-    emptyLabel.frame = NSRect(x: 2 * pad, y: bigOrb.frame.minY - round(18 * s) - labelH, width: labelW, height: labelH)
+    emptyLabel.frame = NSRect(x: 2 * pad, y: bigOrb.frame.minY - big * ISAAssistantOrb.haloFraction * 0.6 - labelH, width: labelW, height: labelH)
   }
 
   // MARK: Mode
@@ -372,16 +586,27 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     settings.isHidden = !showingSettings
     if showingSettings { settings.reload() }
     for v in [chatScroll, inputBack, input, frameButton, micButton, sendButton] as [NSView] { v.isHidden = showingSettings }
+    if showingSettings { banner.isHidden = true } else { banner.isHidden = voiceError == nil }
     updateChips()
     updateEmpty()
+    updateHeaderButtons()
     needsLayout = true
     if !showingSettings { window?.makeFirstResponder(input) }
   }
 
   private func updateChips() {
-    let show = !showingSettings && assistant.messages.isEmpty && input.stringValue.isEmpty && !isListening
-      && ISAAssistantSettings.enabled
-    chipScroll.isHidden = !show
+    let fresh = assistant.messages.isEmpty
+    let show = !showingSettings && fresh && input.stringValue.isEmpty && !isListening && ISAAssistantSettings.enabled && voiceError == nil
+    if chipBox.isHidden == show { chipBox.isHidden = !show; needsLayout = true }
+    let prev = assistant.previousMessages.isEmpty
+    if previousChip.isHidden != prev { previousChip.isHidden = prev; needsLayout = true }
+  }
+
+  private func updateHeaderButtons() {
+    let has = !assistant.messages.isEmpty
+    for b in [newChatButton, clearButton] {
+      b.isEnabled = has && !showingSettings
+    }
   }
 
   private func updateEmpty() {
@@ -392,9 +617,8 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     chatScroll.isHidden = empty || showingSettings
     if wasHidden != bigOrb.isHidden { needsLayout = true }
     let p = ISAAssistantSettings.provider
-    if let voiceError {
-      emptyLabel.stringValue = voiceError
-    } else if !ISAAssistantSettings.enabled {
+    let old = emptyLabel.stringValue
+    if !ISAAssistantSettings.enabled {
       emptyLabel.stringValue = "\(ISAAssistant.displayName) is off. Turn it on in settings."
     } else if !ISAAssistantKeychain.usable(ISAAssistantKeychain.account(for: p)) {
       emptyLabel.stringValue = "Add your \(p.displayName) key in settings to start."
@@ -403,30 +627,70 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     } else {
       emptyLabel.stringValue = ""
     }
+    if old != emptyLabel.stringValue { needsLayout = true }
+  }
+
+  /// Test hook: show a voice message as if it had happened.
+  func showVoiceErrorForTest(_ error: ISAVoiceError) { setVoiceError(error) }
+
+  private func setVoiceError(_ error: ISAVoiceError?) {
+    voiceError = error
+    banner.message = error?.localizedDescription ?? ""
+    banner.actionTitle = error?.settingsURL == nil ? nil : "Open Settings"
+    banner.isHidden = error == nil || showingSettings
+    updateChips()
+    needsLayout = true
+    if case .nothingHeard? = error {
+      // A gentle note: it goes away by itself.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+        if case .nothingHeard? = self?.voiceError { self?.setVoiceError(nil) }
+      }
+    }
   }
 
   // MARK: Actions
 
   private func newChat() {
     speaker.stop()
-    assistant.clear()
+    if isListening { listener.cancel(); endListeningUI() }
+    assistant.newChat()
     if showingSettings { showSettings(false) }
+    window?.makeFirstResponder(input)
+  }
+
+  private func clearChat() {
+    speaker.stop()
+    if isListening { listener.cancel(); endListeningUI() }
+    assistant.clear()
+    input.stringValue = ""
+    inputChanged()
+    if showingSettings { showSettings(false) }
+    window?.makeFirstResponder(input)
   }
 
   private func chipClicked(_ i: Int) {
+    speaker.stop()
     assistant.ask(ISAAssistant.chips[i], attachFrame: i <= 1 || attachFrame)
   }
 
+  /// The send button: ask, or stop an answer in progress.
   private func sendOrStop() {
     if isListening { finishListening(send: true); return }
-    if assistant.isBusy { assistant.stop(); return }
-    let q = input.stringValue
-    guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    if assistant.isBusy && input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { assistant.stop(); return }
+    send()
+  }
+
+  /// Return: ask. Never stops an answer (pressing Return twice must not cancel the first question).
+  private func send() {
+    let q = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !q.isEmpty else { return }
+    if assistant.isBusy { assistant.stop() }   // a new question replaces the one still answering
     input.stringValue = ""
+    inputChanged()
     speaker.stop()
+    setVoiceError(nil)
     assistant.ask(q, attachFrame: attachFrame)
     attachFrame = false
-    updateChips()
   }
 
   func ask(_ q: String) {
@@ -448,8 +712,16 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     updateWatching()
   }
 
+  private var lastInputHeight: CGFloat = 0
+  private func inputChanged() {
+    updateChips()
+    updateSend()
+    let h = inputHeight(width: input.frame.width)
+    if h != lastInputHeight { lastInputHeight = h; needsLayout = true }
+  }
+
   func controlTextDidChange(_ obj: Notification) {
-    if (obj.object as? NSTextField) === input { updateChips(); updateSend() }
+    if (obj.object as? NSTextField) === input { inputChanged() }
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -459,11 +731,25 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
       return false
     }
     if control === input {
-      if selector == #selector(insertNewline(_:)) { sendOrStop(); return true }
+      if selector == #selector(insertNewline(_:)) {
+        if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+          textView.insertNewlineIgnoringFieldEditor(nil)
+          inputChanged()
+        } else {
+          if isListening { finishListening(send: true) } else { send() }
+        }
+        return true
+      }
+      if selector == #selector(insertLineBreak(_:)) || selector == #selector(insertNewlineIgnoringFieldEditor(_:)) {
+        textView.insertNewlineIgnoringFieldEditor(nil)
+        inputChanged()
+        return true
+      }
       if selector == #selector(cancelOperation(_:)) {
-        if isListening { listener.cancel(); endListeningUI(); input.stringValue = ""; return true }
+        if isListening { listener.cancel(); endListeningUI(); input.stringValue = ""; inputChanged(); return true }
         if speaking { speaker.stop(); return true }
-        if input.stringValue.isEmpty { bar.closeAssistant() } else { input.stringValue = ""; updateChips() }
+        if assistant.isBusy { assistant.stop(); return true }
+        if input.stringValue.isEmpty { bar.closeAssistant() } else { input.stringValue = ""; inputChanged() }
         return true
       }
     }
@@ -508,24 +794,22 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private func orbClicked() {
     if isListening { finishListening(send: true); return }
     if speaking { speaker.stop(); return }
-    startListening(hold: false)
+    startListening()
   }
 
   private func micClicked() {
-    if isListening { finishListening(send: true) } else { startListening(hold: false) }
+    if isListening { finishListening(send: true) } else { startListening() }
   }
 
-  /// `hold`: hold-to-talk with the I key (sends on release); otherwise sends after a short silence.
-  func startListening(hold: Bool) {
+  /// Listens until a short pause after speech (or a click on the mic/orb), then asks.
+  func startListening(hold: Bool = false) {
     guard !isListening, ISAAssistantSettings.enabled else { return }
     if showingSettings { showSettings(false) }
     speaker.stop()
-    if assistant.isBusy { assistant.stop() }
-    voiceError = nil
-    holdToTalk = hold
+    setVoiceError(nil)
     isListening = true
     input.stringValue = ""
-    input.placeholderString = "Listening…"
+    setPlaceholder("Listening…")
     micButton.isOn = true
     micButton.symbol = "mic.fill"
     micButton.tint = ISAControlBar.accentHot
@@ -533,10 +817,10 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     if !player.mpv.getFlag(MPVOption.Audio.mute) {
       let v = player.mpv.getDouble(MPVOption.Audio.volume)
       savedVolume = v
-      player.mpv.setDouble(MPVOption.Audio.volume, v * 0.25)
+      player.mpv.setDouble(MPVOption.Audio.volume, v * 0.2)
     }
     listener.start()
-    updateChips()
+    inputChanged()
     updateEmpty()
     updateOrb()
   }
@@ -549,29 +833,31 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     listener.stop { [weak self] text in
       guard let self else { return }
       self.input.stringValue = ""
-      self.updateChips()
-      guard send, !text.isEmpty else { self.render(); return }
+      self.inputChanged()
+      let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard send else { self.render(); return }
+      guard !q.isEmpty else { self.setVoiceError(.nothingHeard); self.render(); return }
       // A question about the picture is about the frame that was on screen: hold it there.
-      if wasPlaying, ISAAssistant.wantsFrame(text) { self.player.pause() }
-      self.assistant.ask(text, attachFrame: self.attachFrame, spoken: true)
+      if wasPlaying, ISAAssistant.wantsFrame(q) { self.player.pause() }
+      self.assistant.ask(q, attachFrame: self.attachFrame, spoken: true)
       self.attachFrame = false
     }
   }
 
   private func endListeningUI() {
     isListening = false
-    holdToTalk = false
-    input.placeholderString = "Ask \(ISAAssistant.displayName)…"
+    setPlaceholder("Ask \(ISAAssistant.displayName)…")
     micButton.isOn = false
     micButton.symbol = "mic"
     micButton.tint = .white
     if let v = savedVolume { player.mpv.setDouble(MPVOption.Audio.volume, v) }
     savedVolume = nil
+    bigOrb.setLevel(0); headerOrb.setLevel(0)
     updateEmpty()
+    updateChips()
     updateOrb()
   }
 
-  /// The I key: a tap opens or closes the panel (or stops speaking); holding it talks.
   func stopSpeakingIfNeeded() -> Bool {
     guard speaking else { return false }
     speaker.stop()
@@ -580,22 +866,36 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func updateOrb() {
     var state: ISAAssistantOrb.State = .idle
+    let errors = assistant.messages.filter { $0.error != nil }.count
+    if errors > lastErrorCount { errorUntil = CACurrentMediaTime() + 1.4 }
+    lastErrorCount = errors
     if let forcedOrbState { state = forcedOrbState }
     else if isListening { state = .listening }
     else if assistant.isBusy {
       state = (assistant.messages.last?.text.isEmpty ?? true) ? .thinking : .answering
     } else if speaking { state = .answering }
-    else {
-      let errors = assistant.messages.filter { $0.error != nil }.count
-      if errors > lastErrorCount { errorUntil = CACurrentMediaTime() + 1.4 }
-      lastErrorCount = errors
-      if CACurrentMediaTime() < errorUntil { state = .error }
-    }
+    else if CACurrentMediaTime() < errorUntil { state = .error }
     bigOrb.state = state
     headerOrb.state = state
   }
 
   // MARK: Rendering
+
+  private func everySecond() {
+    updateWatching()
+    // Another file opened in this window: show its chat.
+    assistant.refreshFile()
+    if assistant.fileKey != lastFileKey {
+      lastFileKey = assistant.fileKey
+      assistant.lookUpTMDBIfNeeded()
+      render()
+    }
+    // Paused on a new spot: draw that frame now, so a question about it doesn't wait.
+    if player.info.state == .paused, let pos = player.info.videoPosition?.second, pos != preparedAt {
+      preparedAt = pos
+      assistant.prepareFrame()
+    }
+  }
 
   private func updateWatching() {
     let p = bar.mainWindow.player
@@ -605,11 +905,14 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
       title = t.title + (t.year.map { " (\($0))" } ?? "")
       if let n = assistant.name.season, let e = assistant.name.episode { title += String(format: " · S%02dE%02d", n, e) }
     }
+    if p.info.currentURL == nil { title = "No video open" }
     let s = scale
     let text = NSMutableAttributedString(string: title, attributes: [
       .font: NSFont.systemFont(ofSize: round(12 * s), weight: .medium), .foregroundColor: NSColor(white: 1, alpha: 0.7)])
-    text.append(NSAttributedString(string: "  ·  \(pos)", attributes: [
-      .font: NSFont.monospacedDigitSystemFont(ofSize: round(12 * s), weight: .regular), .foregroundColor: NSColor(white: 1, alpha: 0.4)]))
+    if p.info.currentURL != nil {
+      text.append(NSAttributedString(string: "  ·  \(pos)", attributes: [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: round(12 * s), weight: .regular), .foregroundColor: NSColor(white: 1, alpha: 0.4)]))
+    }
     let para = NSMutableParagraphStyle()
     para.lineBreakMode = .byTruncatingTail
     text.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: text.length))
@@ -626,7 +929,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func updateSend() {
-    let busy = assistant.isBusy
+    let busy = assistant.isBusy && input.stringValue.isEmpty
     sendButton.symbol = busy ? "stop.circle.fill" : "arrow.up.circle.fill"
     sendButton.toolTip = busy ? "Stop" : "Ask (Return)"
     sendButton.alphaValue = busy || !input.stringValue.isEmpty || isListening ? 1 : 0.45
@@ -638,13 +941,14 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     updateChips()
     updateEmpty()
     updateOrb()
+    updateHeaderButtons()
     needsLayout = true
     guard !showingSettings else { return }
     let clip = chatScroll.contentView
     let atBottom = clip.bounds.maxY >= chatView.frame.height - 30
     let scrollY = clip.bounds.origin.y
     let width = max(100, chatScroll.contentSize.width - 2 * chatView.textContainerInset.width - 10)
-    chatView.textStorage?.setAttributedString(ISAAssistantChatRenderer(scale: scale, width: width)
+    chatView.textStorage?.setAttributedString(ISAAssistantChatRenderer(scale: textScale, width: width)
       .render(assistant.messages))
     chatView.sizeToFit()
     if keepScroll { clip.scroll(to: NSPoint(x: 0, y: scrollY)); chatScroll.reflectScrolledClipView(clip) }
@@ -654,8 +958,87 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   // Clicks and scrolls inside the panel stay inside it.
   override func mouseDown(with event: NSEvent) {}
   override func rightMouseDown(with event: NSEvent) {}
+  override func scrollWheel(with event: NSEvent) {}
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override var mouseDownCanMoveWindow: Bool { false }
+}
+
+// MARK: - Voice message
+
+/// One line under the chat about the microphone, with a button to the right System Settings page.
+final class ISAVoiceBanner: NSView {
+  var message = "" { didSet { label.stringValue = message; needsLayout = true } }
+  var actionTitle: String? { didSet { button.isHidden = actionTitle == nil; update() } }
+  var scale: CGFloat = 1 { didSet { update() } }
+  var onAction: (() -> Void)?
+  var onClose: (() -> Void)?
+  private let icon = NSImageView()
+  private let label = NSTextField(wrappingLabelWithString: "")
+  private let button = NSButton(title: "", target: nil, action: nil)
+  private let close = ISAPanelIconButton(symbol: "xmark", tip: "Dismiss")
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layer?.backgroundColor = NSColor(srgbRed: 1, green: 0.45, blue: 0.35, alpha: 0.12).cgColor
+    layer?.borderWidth = 1
+    layer?.borderColor = NSColor(srgbRed: 1, green: 0.5, blue: 0.4, alpha: 0.25).cgColor
+    icon.image = NSImage(systemSymbolName: "mic.slash", accessibilityDescription: nil)
+    icon.contentTintColor = NSColor(srgbRed: 1, green: 0.62, blue: 0.52, alpha: 1)
+    label.textColor = NSColor(white: 1, alpha: 0.85)
+    label.isSelectable = false
+    button.isBordered = false
+    button.wantsLayer = true
+    button.layer?.backgroundColor = NSColor(white: 1, alpha: 0.16).cgColor
+    button.isHidden = true
+    button.target = self
+    button.action = #selector(act)
+    close.onClick = { [weak self] in self?.onClose?() }
+    for v in [icon, label, button, close] as [NSView] { addSubview(v) }
+    update()
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  @objc private func act() { onAction?() }
+
+  private func update() {
+    label.font = .systemFont(ofSize: round(11.5 * scale))
+    button.attributedTitle = NSAttributedString(string: actionTitle ?? "", attributes: [
+      .font: NSFont.systemFont(ofSize: round(11.5 * scale), weight: .semibold), .foregroundColor: NSColor.white])
+    close.iconSize = round(9 * scale)
+    icon.symbolConfiguration = .init(pointSize: round(12 * scale), weight: .medium)
+    needsLayout = true
+  }
+
+  private var textX: CGFloat { round(32 * scale) }
+  private var textRight: CGFloat { round(26 * scale) }
+
+  func height(forWidth w: CGFloat) -> CGFloat {
+    let tw = w - textX - textRight
+    let th = ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: tw, height: 400)).height ?? 16)
+    let bh: CGFloat = button.isHidden ? 0 : ceil(button.intrinsicContentSize.height) + round(14 * scale)
+    return th + bh + round(16 * scale)
+  }
+
+  override func layout() {
+    super.layout()
+    let s = scale
+    layer?.cornerRadius = round(10 * s)
+    let tw = bounds.width - textX - textRight
+    let th = ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: tw, height: 400)).height ?? 16)
+    label.frame = NSRect(x: textX, y: bounds.height - round(8 * s) - th, width: tw, height: th)
+    let isz = icon.intrinsicContentSize
+    icon.frame = NSRect(x: round(10 * s), y: label.frame.maxY - isz.height - 1, width: isz.width, height: isz.height)
+    let cb = round(20 * s)
+    close.frame = NSRect(x: bounds.width - cb - round(4 * s), y: bounds.height - cb - round(4 * s), width: cb, height: cb)
+    if !button.isHidden {
+      let bs = button.intrinsicContentSize
+      let bh = bs.height + round(6 * s)
+      button.frame = NSRect(x: textX, y: round(8 * s), width: bs.width + round(20 * s), height: bh)
+      button.layer?.cornerRadius = bh / 2
+    }
+  }
 }
 
 // MARK: - Suggestion chip
@@ -672,6 +1055,8 @@ final class ISAChip: NSView {
     super.init(frame: .zero)
     wantsLayer = true
     layer?.borderWidth = 1
+    label.alignment = .center
+    label.lineBreakMode = .byTruncatingTail
     addSubview(label)
     setAccessibilityRole(.button)
     setAccessibilityLabel(title)
@@ -684,7 +1069,7 @@ final class ISAChip: NSView {
 
   private func update() {
     label.stringValue = title
-    label.font = .systemFont(ofSize: round(11 * scale))
+    label.font = .systemFont(ofSize: round(11.5 * scale))
     label.textColor = NSColor(white: 1, alpha: hovering ? 0.95 : 0.66)
     layer?.backgroundColor = NSColor(white: 1, alpha: hovering ? 0.12 : 0.05).cgColor
     layer?.borderColor = NSColor(white: 1, alpha: 0.10).cgColor
@@ -695,7 +1080,7 @@ final class ISAChip: NSView {
     super.layout()
     layer?.cornerRadius = bounds.height / 2
     let h = ceil(label.intrinsicContentSize.height)
-    label.frame = NSRect(x: round(9 * scale), y: (bounds.height - h) / 2, width: bounds.width - round(18 * scale) + 2, height: h)
+    label.frame = NSRect(x: round(9 * scale), y: (bounds.height - h) / 2, width: bounds.width - round(18 * scale), height: h)
   }
 
   override func updateTrackingAreas() {
@@ -943,6 +1328,7 @@ final class ISAPanelIconButton: NSView {
   var iconSize: CGFloat = 14 { didSet { updateImage() } }
   var tint: NSColor = .white { didSet { updateImage() } }
   var isOn = false { didSet { updateBackground() } }
+  var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.3; setAccessibilityEnabled(isEnabled) } }
   var onClick: (() -> Void)?
   private let image = NSImageView()
   private var hovering = false { didSet { updateBackground() } }
@@ -988,6 +1374,7 @@ final class ISAPanelIconButton: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func mouseDown(with event: NSEvent) {
+    guard isEnabled else { return }
     layer?.backgroundColor = NSColor(white: 1, alpha: 0.3).cgColor
     while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       if e.type == .leftMouseUp {

@@ -1965,11 +1965,9 @@ class PlayerCore: NSObject {
 
   /** Scale is a double value in [-100, -1] + [1, 100] */
   func setSubScale(_ scale: Double) {
-    if scale > 0 {
-      mpv.setDouble(MPVOption.Subtitles.subScale, scale, level: .verbose)
-    } else {
-      mpv.setDouble(MPVOption.Subtitles.subScale, -scale, level: .verbose)
-    }
+    // ISA Player: while Fill screen is on, subtitles are drawn smaller by the zoom (see ISAFillScreen).
+    let fillZoom = info.isaBlackBars.fill.subtitleZoom
+    mpv.setDouble(MPVOption.Subtitles.subScale, abs(scale) / fillZoom, level: .verbose)
   }
 
   func setSubPos(_ pos: Int, forPrimary: Bool = true) {

@@ -518,6 +518,15 @@ class ViewLayer: CAOpenGLLayer {
 
   var isaHandoverPending: Bool { isaZoomLock.withLock { isaHandover != nil } }
 
+  /// Give up on a queued hand-over that wasn't drawn in time and show its transform now.
+  func isaForceHandover() {
+    let pending = isaZoomLock.withLock { () -> ISAHandover? in let h = isaHandover; isaHandover = nil; return h }
+    guard let pending else { return }
+    CATransaction.begin(); CATransaction.setDisableActions(true)
+    transform = pending.transform
+    CATransaction.commit()
+  }
+
   /// Drop any queued hand-over and show the picture untransformed (file change, player closing).
   func isaResetZoomTransform() {
     isaZoomLock.withLock { isaHandover = nil; isaHoldDraws = false }

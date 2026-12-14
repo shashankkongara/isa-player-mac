@@ -629,7 +629,7 @@ final class ISAControlBar: NSView {
   private let subButton = ISABarButton(symbols: ["captions.bubble"],
                                        tag: Preference.ToolBarButton.subTrack.rawValue, toolTip: "Subtitles (V)")
   private let barsButton = ISABarButton(symbols: ["rectangle.expand.vertical", "arrow.up.and.down.square"],
-                                        tag: Preference.ToolBarButton.blackBars.rawValue, toolTip: "Remove black bars (B)")
+                                        tag: Preference.ToolBarButton.blackBars.rawValue, toolTip: "Fill screen (B)")
   private let speedButton = ISABarButton(symbols: ["gauge.with.dots.needle.67percent", "speedometer"], toolTip: "Playback speed")
   private let settingsButton = ISABarButton(symbols: ["slider.horizontal.3"],
                                             tag: Preference.ToolBarButton.settings.rawValue, toolTip: "Video, audio and subtitle settings")
@@ -883,20 +883,14 @@ final class ISAControlBar: NSView {
   private func settingsSections() -> [ISAMenuPanel.Section] {
     let p = player, w = mainWindow
     func seconds(_ v: Double) -> String { abs(v) < 0.05 ? "0 s" : String(format: "%+.1f s", v) }
-    let subScale = p.mpv.getDouble(MPVOption.Subtitles.subScale)
+    let subScale = p.isaUserSubScale
     let subDelay = p.mpv.getDouble(MPVOption.Subtitles.subDelay)
     let audioDelay = p.mpv.getDouble(MPVOption.Audio.audioDelay)
-    let keepWhole = Preference.bool(for: .isaBlackBarsKeepWholePicture)
     let auto = Preference.bool(for: .isaAutoRemoveBlackBars)
     let picture: [ISAMenuPanel.Item] = [
-      .init(title: "Remove black bars", detail: "B", checked: p.isBlackBarRemovalOn, symbol: "rectangle.expand.vertical",
+      .init(title: "Fill screen", detail: "B", checked: p.isBlackBarRemovalOn, symbol: "rectangle.expand.vertical",
             staysOpen: true) { p.toggleBlackBars() },
-      .init(title: "Keep the whole picture", detail: "Only cut the bars, don't zoom to fill",
-            checked: keepWhole, symbol: "rectangle", staysOpen: true) {
-        Preference.set(!keepWhole, for: .isaBlackBarsKeepWholePicture)
-        p.isaReapplyBlackBars()
-      },
-      .init(title: "Remove black bars automatically", checked: auto, symbol: "wand.and.stars", staysOpen: true) {
+      .init(title: "Fill screen automatically", checked: auto, symbol: "wand.and.stars", staysOpen: true) {
         Preference.set(!auto, for: .isaAutoRemoveBlackBars)
         if !auto, !p.isBlackBarRemovalOn, p.info.state.active { p.setBlackBarRemoval(true) }
       },
@@ -1332,6 +1326,13 @@ final class ISAControlBar: NSView {
       ISAUIText.dump(to: args[1])
       return
     }
+    if args.first == "toexternal", let win = mainWindow.window,
+       let screen = NSScreen.screens.first(where: { $0.frame.origin != .zero }) {
+      // Tests: move the window onto the external display (top-left), like tobuiltin.
+      let v = screen.visibleFrame
+      win.setFrameTopLeftPoint(NSPoint(x: v.minX + 40, y: v.maxY - 40))
+      return
+    }
     if args.first == "tobuiltin", let win = mainWindow.window,
        let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero }) {
       // Tests: move the window onto the built-in (main) screen, top-left, so it is on screen even
@@ -1343,7 +1344,7 @@ final class ISAControlBar: NSView {
     if args.first == "layerinfo", args.count > 1 {
       // Tests: the video layer's transform and hand-over state.
       let l = mainWindow.videoView.videoLayer, t = l.transform
-      try? "scale \(t.m11) \(t.m22) move \(t.m41) \(t.m42) pending \(l.isaHandoverPending) timer \(player.info.isaBlackBars.zoomTimer != nil)"
+      try? "scale \(t.m11) \(t.m22) move \(t.m41) \(t.m42) pending \(l.isaHandoverPending) timer \(player.info.isaBlackBars.fill.timer != nil) zoom \(player.info.isaBlackBars.fill.mpvGeometry.zoom)"
         .write(toFile: args[1], atomically: true, encoding: .utf8)
       return
     }

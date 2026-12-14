@@ -644,10 +644,11 @@ class MPVController: NSObject {
     // Initialize an uninitialized mpv instance. If the mpv instance is already running, an error is returned.
     chkErr(mpv_initialize(mpv))
 
-    // ISA Player: black bar removal sets these per file, so don't restore them from watch later.
-    _ = command(rawString: "change-list watch-later-options remove video-crop")
-    _ = command(rawString: "change-list watch-later-options remove panscan")
-    _ = command(rawString: "change-list watch-later-options remove video-zoom")
+    // ISA Player: Fill screen sets these per file (and corrects the subtitle size and margin while
+    // filled), so none of them is saved for resume or restored from it.
+    for option in ["video-crop", "panscan", "video-zoom", "video-pan-x", "video-pan-y", "sub-margin-y", "sub-scale"] {
+      _ = command(rawString: "change-list watch-later-options remove \(option)")
+    }
     // ISA Player: every open starts with subtitles off and the audio track picked by language
     // (ISATrackDefaults), so a resumed film doesn't bring back old track choices.
     if ISATrackDefaults.subtitlesOff {

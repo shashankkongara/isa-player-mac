@@ -82,7 +82,7 @@ enum ISAAssistantTools {
                   description: "Choose the audio track by language (e.g. \"Telugu\") or track id.",
                   parameters: object(["track": ["type": "string"]], required: ["track"])),
       ISAToolSpec(name: "set_black_bars",
-                  description: "Remove (true) or bring back (false) the black bars.",
+                  description: "Fill the screen (true: the picture zooms to cover the whole screen, pushing black bars off) or back to the normal picture (false).",
                   parameters: object(["remove": ["type": "boolean"]], required: ["remove"])),
       ISAToolSpec(name: "set_fullscreen",
                   description: "Enter (true) or leave (false) full screen.",
@@ -301,7 +301,7 @@ final class ISAToolRunner: @unchecked Sendable {
       "Volume: \(Int(p.mpv.getDouble(MPVOption.Audio.volume)))%\(p.mpv.getFlag(MPVOption.Audio.mute) ? ", muted" : ""), speed \(p.mpv.getDouble(MPVOption.PlaybackControl.speed))×",
       "Audio tracks: " + (info.audioTracks.isEmpty ? "none" : tracks(info.audioTracks)),
       "Subtitle tracks: " + (info.subTracks.isEmpty ? "none" : tracks(info.subTracks)) + (info.sid == 0 || info.sid == nil ? " (subtitles off)" : ""),
-      "Black bars removed: \(p.isBlackBarRemovalOn ? "yes" : "no"); full screen: \(p.mainWindow.fsState.isFullscreen ? "yes" : "no")",
+      "Fill screen (picture zoomed to cover the screen, black bars pushed off): \(p.isBlackBarRemovalOn ? "on" : "off"); full screen: \(p.mainWindow.fsState.isFullscreen ? "yes" : "no")",
     ]
     if !info.chapters.isEmpty {
       let current = p.mpv.getInt(MPVProperty.chapter)

@@ -60,6 +60,8 @@ AVC Telugu/Hindi (ISA Mount), Suits S04E04/E06 cuts (English, embedded subs), BK
 | Menus, Settings windows, About, welcome | pass | uitext: every menu, every Settings page, About, welcome window read as text |
 | No upstream name visible | pass with the known exceptions | uitext: only About's licence text/contributors and the bundled OpenSubtitles plugin's own description |
 | B fills the screen in real full screen with his settings (Keep whole picture off) | pass | zoomsuite.sh full NO on Hridayapoorvam (16 presses) and the letterbox film (16): after B 0 black rows top and bottom, ~30 moving frames per zoom, 0 black frames; B again brings the bars back |
+| Fill screen covers exactly, centred, no crop | laptop full screen: letterbox film white bar 142 px vs 142.9 expected; 0 black rows; video-crop always empty |
+| Fast presses reverse smoothly and land right | rapid.py-style: 2/3/2/5 presses 0.1–0.35 s apart end normal/filled/filled/normal, transform identity |
 | One move per press, then still (no second zoom) | pass | zoomsuite.sh records 6 s per press; zoommoves.py finds every separate move; zoom log shows one zoom and one hand-over per press (Doctor, Hridayapoorvam, letterbox film; key and button; full screen, window, playing, paused) |
 | Zoom stops exactly where the picture covers the screen | pass | letterbox film in full screen on the laptop: white bar 142 px measured, 142.9 px expected (cover scale 1.191) |
 | Tests leave his preferences byte-identical | pass | his com.isaplayer.app.plist sha1 and history.plist identical before and after round6, regress, barsedge and zoomsuite |

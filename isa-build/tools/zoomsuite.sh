@@ -55,12 +55,13 @@ for n in $(seq $N); do
   want=$fullh; [[ -n $crop && $crop != None ]] && want=${${crop#*x}%%+*}
   verdict=ok
   [[ $outh != $want ]] && verdict="BAD(crop not on picture)"
-  [[ $zoom != 0.0 ]] && verdict="BAD(zoom left $zoom)"
+  # Fill screen never crops; the zoom is the fill (0 when normal).
+  [[ -n $crop && $crop != None ]] && verdict="BAD(crop set: $crop)"
   [[ $rec == *"black 0"* || $rec == "no move" ]] || verdict="BAD(black frame)"
   [[ $rec == *"backward 0"* || $rec == "no move" ]] || verdict="BAD(jumped back)"
   [[ $moves == "moves 0 "* || $moves == "moves 1 "* ]] || verdict="BAD(second move: $moves)"
   # Fill (Keep whole picture off, bars removed): no black band may be left on the screen.
-  if [[ $KW == NO && -n $crop && $crop != None && $MODE != window ]]; then
+  if [[ $KW == NO && $zoom != 0.0 && $MODE != window ]]; then
     [[ $bars == "0 0"* ]] || verdict="BAD(not filling: black rows $bars)"
   fi
   [[ $verdict == ok ]] && ok=$((ok+1)) || bad=$((bad+1))

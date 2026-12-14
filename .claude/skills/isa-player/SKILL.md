@@ -963,3 +963,23 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   - Black bars: see Black bar removal → "Found before the click".
   - Pre-existing, not from these changes: 3–17 dropped frames *while entering full screen* on the 4K DV
     clip (same with background detection off); 0 in steady playback.
+
+## Fill screen (rebuilt 14 Dec 2026, branch fill-screen, Beta app)
+
+His words: "the idea is not to remove the black bars. The idea is expand the video and fill the
+screen, whichever screen it is, monitor or laptop ... slowly zoom in from the center to the point
+where it reaches the end of the screen on all sides." The old black bar removal (video-crop + panscan,
+crop checks, nudges, watchdogs, "Keep whole picture") is gone. `ISAFillScreen.swift`:
+- Never crops. Filled = mpv `video-zoom` = log2(k) and `video-pan-x/y` centring the real picture, where
+  k = max(viewW/(picW·fit), viewH/(picH·fit)), fit = mpv's fit of the whole frame, pic = detected picture
+  (bars left out; whole frame until detection finishes, then one more glide if it differs).
+- The motion is the video layer's transform (screen refresh rate), from wherever the picture is,
+  ~0.5 s sine ease, zoom even in log space. mpv changes only at rest, through the same-frame hand-over
+  (ViewLayer.isaQueueHandover); a hand-over not drawn in 0.6 s is shown anyway (`isaForceHandover`).
+- A press while moving reverses from the current position. View changes (full screen, window resize,
+  other display, backing scale) recompute k at once. New file: normal, then filled again if on.
+- Subtitles (blended into the frame): while filled `sub-scale` = user/k and `sub-margin-y` raised to the
+  lowest row on screen, so they look as they do normally. `isaUserSubScale` is the user's size.
+- Not saved for resume: video-zoom/pan, sub-margin-y, sub-scale (watch-later-options).
+- Settings: "Fill screen" (B) and "Fill screen automatically" (old key isaAutoRemoveBlackBars kept).
+- Beta: `zsh isa-build/build.sh --beta --install` → /Applications/ISA Player Beta.app (com.isaplayer.beta).

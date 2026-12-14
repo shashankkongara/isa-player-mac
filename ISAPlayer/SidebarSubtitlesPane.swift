@@ -522,7 +522,7 @@ fileprivate class SubStyleView: NSView {
       NSLocalizedString("sidebar.font", comment: "");
     fontChooser.title = subFont
 
-    let currSubScale = player.mpv.getDouble(MPVOption.Subtitles.subScale).clamped(to: 0.1...10)
+    let currSubScale = player.isaUserSubScale.clamped(to: 0.1...10)
     let displaySubScale = Utility.toDisplaySubScale(fromRealSubScale: currSubScale)
     scaleSlider.doubleValue = displaySubScale + (displaySubScale > 0 ? -1 : 1)
   }

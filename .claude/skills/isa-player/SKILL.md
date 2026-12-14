@@ -274,6 +274,17 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
   full screen and he thought the fill was broken. uitest/perftest/subtest.sh and the Python tools
   (`testcopy.require_test_copy`) refuse any other copy. Launch arguments go to the argument domain, but
   `Preference.set` from a clicked setting writes the app domain, so isolation by bundle id is the only safe way.
+- **Second zoom (14 Dec, his report "it zooms in, then zooms in again").** A new crop reaches the screen
+  only with new film frames. The layer zoom gave up waiting after 1.0 s (and the watchdog after 1.5 s)
+  and applied the fill anyway; with the crop not there yet the fill draws the uncropped 16:9 frame,
+  which on his 16:9 monitor is the letterboxed picture again, and the late crop then zooms it a second
+  time. The mpv (window/paused) path did the same after 0.6 s. Now both hold the zoom until the crop is on
+  the picture (up to `isaCropWaitLimit` = 10 s), the mpv path sets the crop first and the zoom only once it
+  shows (when the crop alone changes nothing on screen), and the "crop dropped" nudge only fires after the
+  film has moved on 6+ frames without it (a buffering stream isn't nudged). Not reproduced on the test copy
+  (crop arrived in 0.15 s every time); this was the one code path that could zoom twice. zoomsuite now
+  records 6 s per press and fails on a second move (`zoommoves.py`); `key|button|click` input
+  (`isa-ui clickbars` = the button's own action; `click` moves the real pointer, only when he is away).
 - zoomsuite also checks the fill: after B with Keep whole off, the window capture must have 0 black rows
   (`edgebars.py`). Its motion verdict comes from content edges; a dark scene can fake a "jump back" on one edge
   (Hridayapoorvam ~5415 s): check the other edge in `r<n>.txt` before calling it a bug.

@@ -21,6 +21,7 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 | `titletest.py` | titles follow the file, one window per file |
 | `round5test.py`, `round6test.py`, `agenttest.py`, `isa-assistant selftest` | Isa: chats, history, voice, tools, providers (stub servers) |
 | `brandscan.sh` | no upstream name in any text a user can read |
+| `zoommoves.py <r.txt>` | separate moves of the picture edges in a zoomrec recording (a second zoom shows as a second move) |
 | `unregister.sh <app>\|--all` | keeps build/test copies out of Finder's Open With; build.sh, uitest.sh --quit, perftest.sh and subtest.sh call it |
 
 ## Results
@@ -59,6 +60,8 @@ AVC Telugu/Hindi (ISA Mount), Suits S04E04/E06 cuts (English, embedded subs), BK
 | Menus, Settings windows, About, welcome | pass | uitext: every menu, every Settings page, About, welcome window read as text |
 | No upstream name visible | pass with the known exceptions | uitext: only About's licence text/contributors and the bundled OpenSubtitles plugin's own description |
 | B fills the screen in real full screen with his settings (Keep whole picture off) | pass | zoomsuite.sh full NO on Hridayapoorvam (16 presses) and the letterbox film (16): after B 0 black rows top and bottom, ~30 moving frames per zoom, 0 black frames; B again brings the bars back |
+| One move per press, then still (no second zoom) | pass | zoomsuite.sh records 6 s per press; zoommoves.py finds every separate move; zoom log shows one zoom and one hand-over per press (Doctor, Hridayapoorvam, letterbox film; key and button; full screen, window, playing, paused) |
+| Zoom stops exactly where the picture covers the screen | pass | letterbox film in full screen on the laptop: white bar 142 px measured, 142.9 px expected (cover scale 1.191) |
 | Tests leave his preferences byte-identical | pass | his com.isaplayer.app.plist sha1 and history.plist identical before and after round6, regress, barsedge and zoomsuite |
 | Only one ISA Player in Open With | pass (fixed) | Open With for mkv/mp4 lists /Applications/ISA Player.app only; launching and quitting a test copy leaves 1 registration |
 | Default app | pass | mkv, mp4, mov, avi, m4v, webm, ts open in /Applications/ISA Player.app |

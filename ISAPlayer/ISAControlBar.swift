@@ -1348,6 +1348,17 @@ final class ISAControlBar: NSView {
       return
     }
     if args.first == "bars" { player.toggleBlackBars(); return }
+    // Test: the button's own click path (bar shown as a click would show it), without moving the mouse.
+    if args.first == "clickbars" { mainWindow.showUI(); barsButton.sendAction(barsButton.action, to: barsButton.target); return }
+    if args.first == "barsbutton", args.count > 1 {
+      // Test: where the bars button is on screen (Quartz coordinates, top-left origin), to click it for real.
+      // (the caller moves the mouse there first, which brings the bar up)
+      guard let win = barsButton.window else { return }
+      let r = win.convertToScreen(barsButton.convert(barsButton.bounds, to: nil))
+      let top = NSScreen.screens.first?.frame.maxY ?? 0
+      try? String(format: "%.0f %.0f\n", r.midX, top - r.midY).write(toFile: args[1], atomically: true, encoding: .utf8)
+      return
+    }
     if args.first == "probe", args.count > 1 {
       if args[1] == "off" { ViewLayer.isaProbeFlush(); ViewLayer.isaProbePath = nil } else { ViewLayer.isaProbePath = args[1] }
       return

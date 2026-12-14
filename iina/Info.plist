@@ -553,7 +553,7 @@
 			<key>CFBundleTypeIconSystemGenerated</key>
 			<integer>0</integer>
 			<key>CFBundleTypeName</key>
-			<string>IINA Plugin</string>
+			<string>ISA Player Plugin</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -575,7 +575,7 @@
 			<key>CFBundleTypeIconSystemGenerated</key>
 			<integer>0</integer>
 			<key>CFBundleTypeName</key>
-			<string>IINA Plugin Package</string>
+			<string>ISA Player Plugin Package</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -594,10 +594,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>IINA wrapper</string>
+			<string>ISA Player link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>iina</string>
+				<string>isaplayer</string>
 			</array>
 		</dict>
 	</array>
@@ -630,7 +630,7 @@
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
-				<string>IINA: Open URL</string>
+				<string>ISA Player: Open URL</string>
 			</dict>
 			<key>NSMessage</key>
 			<string>droppedText</string>
@@ -656,7 +656,7 @@
 				<string>com.pkware.zip-archive</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>IINA Plugin Package</string>
+			<string>ISA Player Plugin Package</string>
 			<key>UTTypeIconFile</key>
 			<string>doc_plugin</string>
 			<key>UTTypeIcons</key>
@@ -678,7 +678,7 @@
 				<string>com.apple.package</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>IINA Plugin</string>
+			<string>ISA Player Plugin</string>
 			<key>UTTypeIconFile</key>
 			<string>doc_plugin</string>
 			<key>UTTypeIcons</key>

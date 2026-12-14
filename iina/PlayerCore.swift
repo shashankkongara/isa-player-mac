@@ -599,7 +599,7 @@ class PlayerCore: NSObject {
   static func loadKeyBindings() {
     Logger.log("Loading key bindings")
     let userConfigs = PrefKeyBindingViewController.userConfigs
-    let iinaDefaultConfPath = PrefKeyBindingViewController.defaultConfigs["IINA Default"]!
+    let iinaDefaultConfPath = PrefKeyBindingViewController.defaultConfigs["ISA Player Default"]!
     var inputConfPath = iinaDefaultConfPath
     if let confFromUd = Preference.string(for: .currentInputConfigName) {
       if let currentConfigFilePath = Utility.getFilePath(Configs: userConfigs, forConfig: confFromUd, showAlert: false) {

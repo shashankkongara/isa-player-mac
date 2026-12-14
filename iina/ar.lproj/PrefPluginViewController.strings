@@ -49,7 +49,7 @@
 /* Class = "NSTabViewItem"; label = "Settings"; ObjectID = "eyS-eb-H4e"; */
 "eyS-eb-H4e.label" = "التفضيلات";
 
-/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .iinaplgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
+/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .plgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
 "fnl-uA-X7r.title" = "يمكنك تثبيت إضافة جديدة من GitHub أو حُزمة iinaplgz. محلية. يمكن تحديث الإضافات المثبتة من GitHub تلقائياً.";
 
 /* Class = "NSButtonCell"; title = "Reload"; ObjectID = "ixN-OS-w87"; */

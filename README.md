@@ -529,8 +529,8 @@ flowchart LR
   copy next to the installed app. `--install` doesn't quit an open ISA Player; the new version starts
   the next time it's opened.
 - The app is ad-hoc signed for your own Mac and builds for arm64 only.
-- ISA Player uses its own bundle id (`com.isaplayer.app`) and settings, so it installs alongside IINA
-  without touching it. IINA's auto-updater is disabled.
+- ISA Player uses its own bundle id (`com.isaplayer.app`) and settings. It has no auto-updater: new
+  versions come from building this repo.
 
 ---
 

@@ -49,8 +49,8 @@
 /* Class = "NSTabViewItem"; label = "Settings"; ObjectID = "eyS-eb-H4e"; */
 "eyS-eb-H4e.label" = "Indstillinger";
 
-/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .iinaplgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
-"fnl-uA-X7r.title" = "Du kan installere en ny tilføjelse fra GitHub eller en lokal .iinaplgz-pakke. Tilføjelser installeret fra GitHub kan opdateres automatisk.";
+/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .plgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
+"fnl-uA-X7r.title" = "Du kan installere en ny tilføjelse fra GitHub eller en lokal .plgz-pakke. Tilføjelser installeret fra GitHub kan opdateres automatisk.";
 
 /* Class = "NSButtonCell"; title = "Reload"; ObjectID = "ixN-OS-w87"; */
 "ixN-OS-w87.title" = "Genindlæs";

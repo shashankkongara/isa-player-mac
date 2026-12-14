@@ -14,7 +14,7 @@
 "KTN-5r-mMm.ibShadowedLabels[1]" = "Autorizzazioni";
 
 /* Class = "NSSegmentedCell"; KTN-5r-mMm.ibShadowedLabels[0] = "About"; ObjectID = "KTN-5r-mMm"; */
-"KTN-5r-mMm.ibShadowedLabels[0]" = "Informazioni su IINA";
+"KTN-5r-mMm.ibShadowedLabels[0]" = "Informazioni su ISA Player";
 
 /* Class = "NSSegmentedCell"; KTN-5r-mMm.ibShadowedLabels[2] = "Settings"; ObjectID = "KTN-5r-mMm"; */
 "KTN-5r-mMm.ibShadowedLabels[2]" = "Preferenze";
@@ -49,8 +49,8 @@
 /* Class = "NSTabViewItem"; label = "Settings"; ObjectID = "eyS-eb-H4e"; */
 "eyS-eb-H4e.label" = "Preferenze";
 
-/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .iinaplgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
-"fnl-uA-X7r.title" = "Puoi installare un plug-in da GitHub o da un pacchetto locale .iinaplgz. I plug-in installati da GitHub possono essere aggiornati automaticamente.";
+/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .plgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
+"fnl-uA-X7r.title" = "Puoi installare un plug-in da GitHub o da un pacchetto locale .plgz. I plug-in installati da GitHub possono essere aggiornati automaticamente.";
 
 /* Class = "NSButtonCell"; title = "Reload"; ObjectID = "ixN-OS-w87"; */
 "ixN-OS-w87.title" = "Ricarica";

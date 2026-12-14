@@ -30,11 +30,11 @@
 "guide.faq" = "常见问题";
 
 // Initial Window
-"initial.announcement" = "您正在使用 IINA 的 %@ 版本";
-"initial.beta.desc" = "如果你想回滚到发布版本，请从“设置” > “通用” 中取消勾选 “接收测试版本（Beta）更新”，并从我们的<a href=\"https://iina.io\">官方网站</a>安装一个稳定版本。";
-"initial.nightly.desc" = "我们不建议将 Nightly 作为日常使用的版本。目前 Nightly 不支持自动更新。请从我们的<a href=\"https://nightly.iina.io\"> Nightly 网站</a>手动下载更新的版本。";
+"initial.announcement" = "您正在使用 ISA Player 的 %@ 版本";
+"initial.beta.desc" = "如果你想回滚到发布版本，请从“设置” > “通用” 中取消勾选 “接收测试版本（Beta）更新”，并从我们的官方网站安装一个稳定版本。";
+"initial.nightly.desc" = "我们不建议将 Nightly 作为日常使用的版本。目前 Nightly 不支持自动更新。请从我们的 Nightly 网站手动下载更新的版本。";
 "initial.debug.desc" = "调试版本（Debug）通常没有对性能进行优化，所以不建议日常用。调试版本（Debug）不支持自动更新。";
-"initial.bug_report" = "通过<a href=\"https://github.com/iina/iina/issues\">GitHub issues</a>报告。";
+"initial.bug_report" = "通过GitHub issues报告。";
 
 // Inspector Window
 "inspector.error" = "错误";
@@ -283,7 +283,7 @@
 "alert.add_filter.title" = "添加新滤镜";
 "alert.add_filter.message" = "请输入符合 mpv 的 vf 或 af 格式的滤镜字符串。";
 
-"alert.keybinding_config.error" = "无法读取快捷键配置文件“%@”！已回退至 IINA 默认的键位设置。请检查你的快捷键配置。";
+"alert.keybinding_config.error" = "无法读取快捷键配置文件“%@”！已回退至 ISA Player 默认的键位设置。请检查你的快捷键配置。";
 "alert.delete_keybindingset.title" = "删除快捷键配置";
 "alert.delete_keybindingset.message" = "您确定要删除此快捷键配置？";
 
@@ -302,8 +302,8 @@
 "alert.sub.cannot_login" = "无法登录。请检查您的用户名、密码及网络状态。\n\n%@";
 "alert.sub.save_downloaded.title" = "保存已下载字幕";
 
-"alert.set_default.title" = "正在将 IINA 设为默认程序";
-"alert.set_default.message" = "IINA 将作为默认程序打开所有支持文件类型。";
+"alert.set_default.title" = "正在将 ISA Player 设为默认程序";
+"alert.set_default.message" = "ISA Player 将作为默认程序打开所有支持文件类型。";
 "alert.set_default.success" = "已完成。%d 成功，%d 失败。";
 
 "alert.add_watch.title" = "添加监视属性";
@@ -492,7 +492,7 @@
 "plugin.install_error.file_not_found" = "找不到软件包文件。";
 "plugin.install_error.cannot_download" = "下载插件失败。\n\n输出: %@\n";
 "plugin.install_error.cannot_unpackage" = "解包插件失败。\n\n输出: %@\n";
-"plugin.install_error.cannot_load" = "IINA无法加载此插件，可能是格式错误。";
+"plugin.install_error.cannot_load" = "ISA Player无法加载此插件，可能是格式错误。";
 "plugin.check_for_updates" = "检查更新";
 "plugin.updating" = "下载更新中……";
 
@@ -626,7 +626,7 @@
 "settings.pauseWhenOpen.label" = "暂停";
 "settings.pauseresumeWhen" = "自动暂停/播放";
 "settings.playWhenEnteringFullScreen.label" = "进入全屏后播放";
-"settings.playlistAutoAdd.desc" = "重启 IINA 后生效。";
+"settings.playlistAutoAdd.desc" = "重启 ISA Player 后生效。";
 "settings.playlistAutoAdd.label" = "自动添加同文件夹中的其他视频";
 "settings.playlistAutoPlayNext.label" = "自动播放播放列表中下一个项目";
 "settings.playlistShowMetadata.label" = "显示音频文件的曲目和艺术家信息";
@@ -669,7 +669,7 @@
 "settings.toneMappingAlgorithm.desc" = "用于将图像的色调映射到目标显示器上的算法。";
 "settings.toneMappingParamOverride.desc" = "用于调整色调映射算法的参数。默认情况下，该参数设置为特定算法的默认值。启用此设置可覆盖该默认值。";
 "settings.toneMappingParamOverride.label" = "调整参数";
-"settings.toneMappingTargetPeak.desc" = "显示器的测量峰值亮度。默认情况下，IINA 会自动检测此值。如果检测失败，目标峰值将根据显示器的传输特性设置为一个合适的值。启用此设置可手动指定显示器的亮度。";
+"settings.toneMappingTargetPeak.desc" = "显示器的测量峰值亮度。默认情况下，ISA Player 会自动检测此值。如果检测失败，目标峰值将根据显示器的传输特性设置为一个合适的值。启用此设置可手动指定显示器的亮度。";
 "settings.toneMappingTargetPeak.label" = "目标峰值";
 "settings.videoThreads.desc" = "默认：0（自动）";
 "settings.videoThreads.label" = "线程数";
@@ -772,7 +772,7 @@
 "settings.defaultCacheSize.desc" = "默认值：153,600";
 "settings.defaultCacheSize.label" = "缓存缓冲大小（KiB）";
 "settings.enableCache.label" = "预取和缓冲网络数据";
-"settings.httpProxy.desc" = "重启 IINA 后生效。";
+"settings.httpProxy.desc" = "重启 ISA Player 后生效。";
 "settings.httpProxy.label" = "HTTP 代理";
 "settings.secPrefech.desc" = "默认值：36,000";
 "settings.secPrefech.label" = "预读取秒数";
@@ -784,11 +784,11 @@
 "settings.ytdlEnabled.label" = "启用mpv的youtube-dl脚本";
 "settings.ytdlRawOptions.desc" = "格式: <key>=<value>[,<key>=<value>[,…]]";
 "settings.ytdlRawOptions.label" = "额外参数";
-"settings.ytdlSearchPath.desc" = "IINA 会在此文件夹中搜索 youtube-dl。需要重新启动。";
+"settings.ytdlSearchPath.desc" = "ISA Player 会在此文件夹中搜索 youtube-dl。需要重新启动。";
 "settings.ytdlSearchPath.label" = "自定义 youtube-dl 路径";
 
 // Settings - Subtitles
-"settings.autoSearchOnlineSub.desc" = "启用该选项时，IINA 只会针对没有加载字幕、长度超过 20 分钟的视频自动搜索在线字幕。";
+"settings.autoSearchOnlineSub.desc" = "启用该选项时，ISA Player 只会针对没有加载字幕、长度超过 20 分钟的视频自动搜索在线字幕。";
 "settings.autoSearchOnlineSub.label" = "自动搜索在线字幕";
 "settings.displayInLetterBox.label" = "全屏时将字幕显示在黑边";
 "settings.subAlignX.items.0" = "左";
@@ -799,7 +799,7 @@
 "settings.subAlignY.items.2" = "底部";
 "settings.subAutoLoadIINA.items.0" = "禁用";
 "settings.subAutoLoadIINA.items.1" = "包含媒体文件名的字幕";
-"settings.subAutoLoadIINA.items.2" = "由 IINA 智能选择";
+"settings.subAutoLoadIINA.items.2" = "由 ISA Player 智能选择";
 "settings.subAutoLoadIINA.label" = "自动加载";
 "settings.subAutoLoadPriorityString.desc" = "请输入一系列逗号分隔的字符串。";
 "settings.subAutoLoadPriorityString.label" = "优先加载文件名含有以下字符串的字幕";
@@ -838,7 +838,7 @@
 "settings.arrowBtnAction.label" = "左/右箭头按钮的功能";
 "settings.controlBarAutoHideTimeout.label" = "自动隐藏延迟";
 "settings.controlBarStickToCenter.label" = "拖动时吸附到窗口中心";
-"settings.disableAnimations.desc" = "当启用 macOS 的减少动态效果辅助功能设置时，IINA 将减少已知会对前庭障碍患者造成问题的用户界面动画。如果这还不够，可以使用此设置通过消除用户界面动画来进一步减少动态效果。";
+"settings.disableAnimations.desc" = "当启用 macOS 的减少动态效果辅助功能设置时，ISA Player 将减少已知会对前庭障碍患者造成问题的用户界面动画。如果这还不够，可以使用此设置通过消除用户界面动画来进一步减少动态效果。";
 "settings.disableAnimations.label" = "禁用动画";
 "settings.disableOSDFileStartMsg.label" = "文件开始";
 "settings.disableOSDPauseResumeMsgs.label" = "暂停 / 继续";
@@ -882,7 +882,7 @@
 "settings.windowBehaviorWhenPip.label" = "窗口";
 
 // Settings - Advanced
-"settings.enableAdvancedSettings.desc" = "以下所有设置需要重启 IINA 才会生效。";
+"settings.enableAdvancedSettings.desc" = "以下所有设置需要重启 ISA Player 才会生效。";
 "settings.enableAdvancedSettings.label" = "启用高级设置";
 "settings.enableLogging.label" = "记录日志";
 "settings.logLevel.desc" = "通过从菜单中选择“窗口 - 日志查看器”来查看日志。";
@@ -938,7 +938,7 @@
 "settings.$FailedToLoadThePage" = "无法加载此页面";
 "settings.$Firefox" = "Firefox";
 "settings.$Font" = "字体";
-"settings.$GetBrowserExtensionsForIINA" = "获取 IINA 的浏览器插件";
+"settings.$GetBrowserExtensionsForIINA" = "获取 ISA Player 的浏览器插件";
 "settings.$GetPlugins" = "获取插件…";
 "settings.$Hardware" = "硬件";
 "settings.$Height" = "高";
@@ -973,7 +973,7 @@
 "settings.$OnScreenController" = "播放控制条";
 "settings.$OnScreenDisplay" = "屏幕显示 (OSD)";
 "settings.$OnlineSubtitles" = "在线字幕";
-"settings.$OpenLinksOrCurrentWebpage" = "一键在 IINA 中打开网页中的链接或当前页面。网站需要 youtube-dl 的支持。";
+"settings.$OpenLinksOrCurrentWebpage" = "一键在 ISA Player 中打开网页中的链接或当前页面。网站需要 youtube-dl 的支持。";
 "settings.$OpenLogDirectory" = "打开日志目录";
 "settings.$OpenLogWindow" = "打开日志查看器";
 "settings.$OrSelectFrom" = "或从可用插件中进行选择";
@@ -983,7 +983,7 @@
 "settings.$Percent" = "%";
 "settings.$PictureinnPicture" = "画中画";
 "settings.$Playlist" = "播放列表";
-"settings.$PleaseSelectTheMediaTypes" = "请选择希望将 IINA 设为默认应用程序的文件类型。";
+"settings.$PleaseSelectTheMediaTypes" = "请选择希望将 ISA Player 设为默认应用程序的文件类型。";
 "settings.$Position" = "位置";
 "settings.$PreferredLanguage" = "偏好语言";
 "settings.$RestoreAlerts" = "重置警告提醒";
@@ -993,7 +993,7 @@
 "settings.$SPDIFOutputWarning" = "应使用压缩音频直通功能的编解码器列表。\n\n警告：使用此设置的理由并不充分。HDMI 支持未压缩的多声道 PCM，且可通过 FFmpeg 的 DCA 解码器实现无损 DTS-HD 解码。如果输出设备不支持 S/PDIF 且此设置已启用，则可能无法开始播放。";
 "settings.$Safari" = "Safari浏览器";
 "settings.$Screenshots" = "截图";
-"settings.$SetIINAAsTheDefault" = "将 IINA 设为默认应用";
+"settings.$SetIINAAsTheDefault" = "将 ISA Player 设为默认应用";
 "settings.$Settings" = "设置";
 "settings.$Shadow" = "阴影";
 "settings.$ShowInFinder" = "在访达中显示";
@@ -1022,7 +1022,7 @@
 "settings.$Y" = "Y";
 "settings.$YOffset" = "Y 方向";
 "settings.$YTDL" = "在线视频 (yt-dlp)";
-"settings.$YouCanInstallANew" = "你可以从GitHub或本地的 .iinaplgz包安装新插件。从GitHub安装的插件可以自动更新。";
+"settings.$YouCanInstallANew" = "你可以从GitHub或本地的 .plgz包安装新插件。从GitHub安装的插件可以自动更新。";
 "settings.$bottom" = "底";
 "settings.$dB" = "分贝";
 "settings.$left" = "左";
@@ -1036,4 +1036,4 @@
 "settings.$sideOfTheScreen" = "侧";
 "settings.$toThe" = "距离屏幕";
 "settings.$top" = "顶";
-"settings.$ytdlWarning" = "“在线媒体”插件还具备切换画质和下载视频等附加功能。如果该插件已安装并启用，IINA 将使用该插件。以下设置仅在该插件不可用时才生效。";
+"settings.$ytdlWarning" = "“在线媒体”插件还具备切换画质和下载视频等附加功能。如果该插件已安装并启用，ISA Player 将使用该插件。以下设置仅在该插件不可用时才生效。";

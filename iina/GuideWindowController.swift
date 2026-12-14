@@ -56,7 +56,7 @@ class GuideWindowController: NSWindowController {
   }
 
   @IBAction func visitIINAWebsite(_ sender: Any) {
-    NSWorkspace.shared.open(URL(string: AppData.websiteLink)!)
+    NSWorkspace.shared.open(URL(string: AppData.githubLink)!)
   }
 }
 

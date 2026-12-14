@@ -117,17 +117,6 @@ class InitialWindowController: NSWindowController {
     mainView.addSubview(overlayView)
     overlayView.padding(.all)
 
-    let infoButton = NSButton()
-    infoButton.translatesAutoresizingMaskIntoConstraints = false
-    infoButton.bezelStyle = .circular
-    infoButton.isBordered = false
-    infoButton.controlSize = .large
-    infoButton.image = .sf("info.circle")?.tinted(.systemOrange)
-    infoButton.target = self
-    infoButton.action = #selector(showBetaInfoPopover)
-    mainView.addSubview(infoButton)
-    infoButton.padding(.trailing(16), .top(16))
-
     // header
 
     let iconImage = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
@@ -213,19 +202,8 @@ class InitialWindowController: NSWindowController {
     appIcon.unregisterDraggedTypes()
     contentView.registerForDraggedTypes([.nsFilenames, .nsURL, .string])
 
-    let infoDict = InfoDictionary.shared
-    let (version, build) = infoDict.version
-    switch infoDict.buildType {
-    case .release:
-      versionLabel.stringValue = version
-      infoButton.isHidden = true
-    case .beta:
-      versionLabel.stringValue = "\(version) (build \(build))"
-    case .nightly:
-      versionLabel.stringValue = "\(version)+g\(infoDict.shortCommitSHA ?? "")"
-    case .debug:
-      versionLabel.stringValue = "\(version)+g\(infoDict.shortCommitSHA ?? "")"
-    }
+    // ISA Player's own version number, nothing else.
+    versionLabel.stringValue = InfoDictionary.shared.version.0
 
     recentFilesTableView.delegate = self
     recentFilesTableView.dataSource = self
@@ -237,41 +215,6 @@ class InitialWindowController: NSWindowController {
     reloadData()
   }
 
-  @objc private func showBetaInfoPopover(_ sender: NSButton) {
-    let width = CGFloat(240)
-    let labels = [
-      "H7D-2H-wQn.title",
-      "s3U-4u-gYp.title",
-      "3aN-Hg-GkT.title",
-      "I6R-Jl-2Jk.title",
-      "BIz-NQ-0qD.title"
-    ].enumerated().map { (index, key) in
-      let label = ui.label(key, wrapping: true, canCompress: false)
-      label.size(width: width)
-      if index == 0 {
-        label.textColor = .secondaryLabelColor
-        label.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
-      } else {
-        label.font = if index % 2 == 1 {
-          NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)
-        } else {
-          NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        }
-      }
-      label.setHTMLValue(ui.localized(key))
-      return label
-    }
-    let view = NSView()
-    let stackView = ui.vStack(spacing: 10, labels)
-    view.addSubview(stackView)
-    stackView.padding(.all(20))
-    let popover = NSPopover()
-    popover.behavior = .transient
-    popover.contentViewController = NSViewController()
-    popover.contentViewController?.view = view
-    popover.contentSize = NSSize(width: width + 20 * 2, height: 200)
-    popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
-  }
 
   private func makeRecentDocumentsList() -> [URL] {
     // Need to call resolvingSymlinksInPath() on both sides, because it changes "/private/var" to "/var" as a special case,

@@ -14,7 +14,7 @@
 "KTN-5r-mMm.ibShadowedLabels[1]" = "Povolenia";
 
 /* Class = "NSSegmentedCell"; KTN-5r-mMm.ibShadowedLabels[0] = "About"; ObjectID = "KTN-5r-mMm"; */
-"KTN-5r-mMm.ibShadowedLabels[0]" = "O aplikácii IINA";
+"KTN-5r-mMm.ibShadowedLabels[0]" = "O aplikácii ISA Player";
 
 /* Class = "NSSegmentedCell"; KTN-5r-mMm.ibShadowedLabels[2] = "Settings"; ObjectID = "KTN-5r-mMm"; */
 "KTN-5r-mMm.ibShadowedLabels[2]" = "Nastavenia";
@@ -49,8 +49,8 @@
 /* Class = "NSTabViewItem"; label = "Settings"; ObjectID = "eyS-eb-H4e"; */
 "eyS-eb-H4e.label" = "Nastavenia";
 
-/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .iinaplgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
-"fnl-uA-X7r.title" = "Nový plug-in môžte nainštalovať z GitHub alebo miestneho .iinaplgz balíčku. Plug-iny nainštalované z GitHub sa dajú aktualizovať automaticky.";
+/* Class = "NSTextFieldCell"; title = "You can install a new plugin from GitHub or a local .plgz package. Plugins installed from GitHub can be updated automatically."; ObjectID = "fnl-uA-X7r"; */
+"fnl-uA-X7r.title" = "Nový plug-in môžte nainštalovať z GitHub alebo miestneho .plgz balíčku. Plug-iny nainštalované z GitHub sa dajú aktualizovať automaticky.";
 
 /* Class = "NSButtonCell"; title = "Reload"; ObjectID = "ixN-OS-w87"; */
 "ixN-OS-w87.title" = "Obnoviť";

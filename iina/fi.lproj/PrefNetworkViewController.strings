@@ -22,11 +22,11 @@
 /* Class = "NSTextFieldCell"; title = "Cache:"; ObjectID = "LNk-io-MM7"; */
 "LNk-io-MM7.title" = "Välimuisti:";
 
-/* Class = "NSTextFieldCell"; title = "Requires restarting IINA to take effect."; ObjectID = "RwW-JS-iTv"; */
-"RwW-JS-iTv.title" = "Edellyttää IINA:n uudelleenkäynnistämistä voimaantullakseen.";
+/* Class = "NSTextFieldCell"; title = "Requires restarting ISA Player to take effect."; ObjectID = "RwW-JS-iTv"; */
+"RwW-JS-iTv.title" = "Edellyttää ISA Player:n uudelleenkäynnistämistä voimaantullakseen.";
 
-/* Class = "NSTextFieldCell"; title = "IINA will search youtube-dl in this folder. Restart needed."; ObjectID = "YqE-yV-BvQ"; */
-"YqE-yV-BvQ.title" = "IINA hakee youtube-dl tästä kansiosta. Uudelleenkäynnistys vaaditaan.";
+/* Class = "NSTextFieldCell"; title = "ISA Player will search youtube-dl in this folder. Restart needed."; ObjectID = "YqE-yV-BvQ"; */
+"YqE-yV-BvQ.title" = "ISA Player hakee youtube-dl tästä kansiosta. Uudelleenkäynnistys vaaditaan.";
 
 /* Class = "NSMenuItem"; title = "Auto"; ObjectID = "aNr-lv-K0r"; */
 "aNr-lv-K0r.title" = "Automaattinen";

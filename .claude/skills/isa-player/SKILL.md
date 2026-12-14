@@ -431,12 +431,30 @@ stops any generation and forgets in-memory transcripts. The menu shows count and
 
 - Changed: `PRODUCT_NAME = ISA Player`, `PRODUCT_BUNDLE_IDENTIFIER = com.isaplayer.app`
   (Safari extension `com.isaplayer.app.OpenInIINA`), menu titles, welcome window label, Sparkle
-  feed removed + automatic checks off (`Info.plist`), new icon (`iina/iina.icon`, Icon Composer:
+  removed (see round 9 below), new icon (`iina/iina.icon`, Icon Composer:
   ring/orbit/play/spark SVG layers + `icon.json`; `docs/images/icon.svg` is a flat copy for docs).
 - Kept: Swift module name `IINA` (`PRODUCT_MODULE_NAME`, so `IINA-Swift.h` and Swift code keep
   working), entitlements file `iina/IINA.entitlements`, internal queue labels, target/scheme name
   `iina`, file names. Logs: `~/Library/Logs/com.isaplayer.app/` (enable logging in Settings →
   Advanced); settings: `defaults read com.isaplayer.app`.
+- **14 Dec, round 9 – no upstream name anywhere a user can see** (the user: the app is his own; the
+  upstream name must not appear in the app). Removed: the welcome window's orange (i) "beta version"
+  button and popover, the Sparkle updater (controller object, "Check for Updates…" menu item, both
+  Settings update rows; the framework is still linked but never started), Help → Release Highlights
+  and Website, the highlights window on first launch. Version is ISA Player's own: `MARKETING_VERSION
+  = 1.0`, `CURRENT_PROJECT_VERSION` = build date (`Configs/Deployment.xcconfig`; the bundled
+  OpenSubtitles plugin wants build >= 140). Welcome window shows the version only. Key binding
+  preset renamed "ISA Player Default" (a saved "IINA Default" is migrated at launch). URL scheme
+  `isaplayer://` (Safari extension too). Help → ISA Player Help / GitHub open this repo.
+  All user-visible text: `python3 isa-build/tools/rebrand.py` rewrites values in every `.strings`
+  (all languages; keys untouched) and titles/text in `.xib`s; it keeps the Crowdin translators credit.
+  Check a build: `zsh isa-build/tools/brandscan.sh <app>` (Info.plists, string values, nibs, rtf) and
+  `script-message isa-ui uitext <file>` (every menu, both Settings windows page by page, About and the
+  welcome window, as text). Deliberately left: the About window's License tab (`Contribution.rtf`,
+  GPL notice with the upstream copyright) and Contributors tab (upstream contributors and
+  translators), Finder Get Info copyright (`NSHumanReadableCopyright` in `InfoPlist.strings`), the
+  bundled plugins' own names/authors, the OpenSubtitles user agent (registered with the API key) and
+  Keychain item names (renaming would lose saved logins).
 - If the Dock shows the old icon: remove from Dock and add again (icon cache).
 
 ## Default video player

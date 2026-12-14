@@ -8,7 +8,6 @@
 
 import Cocoa
 import MediaPlayer
-import Sparkle
 
 let IINA_ENABLE_PLUGIN_SYSTEM = true
 
@@ -21,7 +20,7 @@ fileprivate let AlternativeMenuItemTag = 1
 
 
 @NSApplicationMain
-class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// The `AppDelegate` singleton object.
   static var shared: AppDelegate { NSApp.delegate as! AppDelegate }
@@ -189,18 +188,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     }
   }
 
-  // MARK: - SPUUpdaterDelegate
-  @IBOutlet var updaterController: SPUStandardUpdaterController!
-
-  func feedURLString(for updater: SPUUpdater) -> String? {
-    return Preference.bool(for: .receiveBetaUpdate) ? AppData.appcastBetaLink : AppData.appcastLink
-  }
-
   // MARK: - App Delegate
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     // Must setup preferences before logging so log level is set correctly.
     registerUserDefaultValues()
+    // The built-in key binding preset was renamed; keep a saved choice of it pointing at it.
+    if Preference.string(for: .currentInputConfigName) == "IINA Default" {
+      Preference.set("ISA Player Default", for: .currentInputConfigName)
+    }
 
     observedPrefKeys.forEach { key in
       UserDefaults.standard.addObserver(self, forKeyPath: key.rawValue, options: .new, context: nil)
@@ -209,7 +205,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     // Start the log file by logging the version of IINA producing the log file.
     let (version, build) = InfoDictionary.shared.version
     let type = InfoDictionary.shared.buildTypeIdentifier
-    Logger.log("IINA \(version) Build \(build)" + (type == nil ? "" : " " + type!))
+    Logger.log("ISA Player \(version) Build \(build)" + (type == nil ? "" : " " + type!))
 
     // The copyright is used in the Finder "Get Info" window which is a narrow window so the
     // copyright consists of multiple lines.
@@ -252,16 +248,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     // Check for legacy pref entries and migrate them to their modern equivalents.
     LegacyMigration.shared.migrateLegacyPreferences()
     LegacyMigration.shared.migrateToneMappingTargetPeak()
-
-    // guide window
-    switch InfoDictionary.shared.buildType {
-    case .release, .beta:
-      if FirstRunManager.isFirstRun(for: .init("firstLaunchAfter\(version)")) {
-        guideWindow.show(pages: [.highlights])
-      }
-    default:
-      break
-    }
 
     // Hide Window > "Enter Full Screen" menu item, because this is already present in the Video menu
     UserDefaults.standard.set(false, forKey: "NSFullScreenMenuItemEverywhere")
@@ -337,7 +323,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     Logger.log("Filenames from args: \(iinaArgFilenames)")
     Logger.log("Derived mpv properties from args: \(commandLineStatus.mpvArguments)")
 
-    print("IINA \(version) Build \(build)")
+    print("ISA Player \(version) Build \(build)")
 
     guard !iinaArgFilenames.isEmpty || commandLineStatus.isStdin else {
       print("This binary is not intended for being used as a command line tool. Please use the bundled iina-cli.")
@@ -365,9 +351,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     if !isReady {
       getReady()
     }
-
-    // see https://sparkle-project.org/documentation/api-reference/Classes/SPUUpdater.html#/c:objc(cs)SPUUpdater(im)clearFeedURLFromUserDefaults
-    updaterController.updater.clearFeedURLFromUserDefaults()
 
     // show alpha in color panels
     NSColorPanel.shared.showsAlpha = true
@@ -850,10 +833,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
 
   /**
-   Parses the pending iina:// url.
+   Parses the pending isaplayer:// url.
    - Parameter url: the pending URL.
    - Note:
-   The iina:// URL scheme currently supports the following actions:
+   The isaplayer:// URL scheme currently supports the following actions:
 
    __/open__
    - `url`: a url or string to open.
@@ -871,7 +854,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
       return
     }
     
-    if parsed.scheme != "iina" {
+    if parsed.scheme != "isaplayer" {
       // try to open the URL directly
       PlayerCore.activeOrNew.openURLString(url)
       return
@@ -1020,20 +1003,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     logWindow.showWindow(self)
   }
 
-  @IBAction func showHighlights(_ sender: AnyObject) {
-    guideWindow.show(pages: [.highlights])
-  }
-
   @IBAction func helpAction(_ sender: AnyObject) {
     NSWorkspace.shared.open(URL(string: AppData.wikiLink)!)
   }
 
   @IBAction func githubAction(_ sender: AnyObject) {
     NSWorkspace.shared.open(URL(string: AppData.githubLink)!)
-  }
-
-  @IBAction func websiteAction(_ sender: AnyObject) {
-    NSWorkspace.shared.open(URL(string: AppData.websiteLink)!)
   }
 
   @objc func reloadAllPlugins(_ sender: NSMenuItem) {

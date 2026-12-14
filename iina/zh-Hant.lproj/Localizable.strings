@@ -30,11 +30,11 @@
 "guide.faq" = "常見問題";
 
 // Initial Window
-"initial.announcement" = "您正在使用IINA的%@版本";
-"initial.beta.desc" = "如果您希望回到正式版，請進入「設定 > 一般」，將「接收 Beta 更新」取消勾選，然後從 <a href=\"https://iina.io\">官方網站</a>下載正式版進行安裝。";
-"initial.nightly.desc" = "不推薦您使用「每日構建版 Nightly Build」做為日常使用首選。每日構建版不支援自動更新，請至 <a href=\"https://nightly.iina.io\">每日構建版網站頁面</a> 自行下載更新。";
+"initial.announcement" = "您正在使用ISA Player的%@版本";
+"initial.beta.desc" = "如果您希望回到正式版，請進入「設定 > 一般」，將「接收 Beta 更新」取消勾選，然後從 官方網站下載正式版進行安裝。";
+"initial.nightly.desc" = "不推薦您使用「每日構建版 Nightly Build」做為日常使用首選。每日構建版不支援自動更新，請至 每日構建版網站頁面 自行下載更新。";
 "initial.debug.desc" = "「除錯版本 Debug Build」通常沒有針對性能進行最佳化。因此不推薦作為日常使用首選，且此版本不支援自動更新。";
-"initial.bug_report" = "通過<a href=\"https://github.com/iina/iina/issues\">GitHub issues</a>發送報告.";
+"initial.bug_report" = "通過GitHub issues發送報告.";
 
 // Inspector Window
 "inspector.error" = "錯誤";
@@ -251,7 +251,7 @@
 "alert.title_warning" = "警告";
 "alert.title_info" = "資訊";
 
-"alert.fatal_error" = "ㄧ嚴重錯誤：%@ \n，IINA 即將關閉。";
+"alert.fatal_error" = "ㄧ嚴重錯誤：%@ \n，ISA Player 即將關閉。";
 "alert.mpv_error" = "發生內部錯誤 %@（%@）（設定 %@ 時）";
 
 "alert.unsupported_audio" = "不支援載入此音訊檔";
@@ -283,7 +283,7 @@
 "alert.add_filter.title" = "新增濾鏡";
 "alert.add_filter.message" = "請輸入符合 mpv 的 vf 或 af 格式的濾鏡指令";
 
-"alert.keybinding_config.error" = "剖析快速鍵設定檔「%@」時發生錯誤，即將使用 IINA 預設快速鍵設定檔替代。請檢查您的設定檔。";
+"alert.keybinding_config.error" = "剖析快速鍵設定檔「%@」時發生錯誤，即將使用 ISA Player 預設快速鍵設定檔替代。請檢查您的設定檔。";
 "alert.delete_keybindingset.title" = "刪除快速鍵設定";
 "alert.delete_keybindingset.message" = "確認刪除此快速鍵設定？";
 
@@ -302,8 +302,8 @@
 "alert.sub.cannot_login" = "登入失敗，請檢查您的使用者帳戶、密碼、網路連線。\n\n%@";
 "alert.sub.save_downloaded.title" = "儲存已下載的字幕";
 
-"alert.set_default.title" = "將 IINA 設為預設應用程式";
-"alert.set_default.message" = "即將把 IINA 設為所有受支援檔案格式的預設應用程式";
+"alert.set_default.title" = "將 ISA Player 設為預設應用程式";
+"alert.set_default.message" = "即將把 ISA Player 設為所有受支援檔案格式的預設應用程式";
 "alert.set_default.success" = "已成功 %d 個，失敗 %d 個";
 
 "alert.add_watch.title" = "加入監視屬性";
@@ -493,7 +493,7 @@
 "plugin.install_error.file_not_found" = "無法找到套件檔案。";
 "plugin.install_error.cannot_download" = "無法下載外掛程式。\n\n詳細內容:%@\n";
 "plugin.install_error.cannot_unpackage" = "無法打開外掛程式。\n\n詳細內容：%@\n";
-"plugin.install_error.cannot_load" = "IINA 無法載入此外掛程式，可能使用了錯誤的格式。";
+"plugin.install_error.cannot_load" = "ISA Player 無法載入此外掛程式，可能使用了錯誤的格式。";
 "plugin.check_for_updates" = "檢查更新";
 "plugin.updating" = "正在下載更新…";
 
@@ -627,7 +627,7 @@
 "settings.pauseWhenOpen.label" = "暫停";
 "settings.pauseresumeWhen" = "自動暫停/繼續播放";
 "settings.playWhenEnteringFullScreen.label" = "進入全螢幕時播放";
-"settings.playlistAutoAdd.desc" = "必須重新啟動 IINA 來讓設定生效";
+"settings.playlistAutoAdd.desc" = "必須重新啟動 ISA Player 來讓設定生效";
 "settings.playlistAutoAdd.label" = "自動加入同一檔案夾內的其他檔案";
 "settings.playlistAutoPlayNext.label" = "自動播放下一個項目";
 "settings.playlistShowMetadata.label" = "顯示音訊檔案的曲目和藝術家資訊";
@@ -670,7 +670,7 @@
 "settings.toneMappingAlgorithm.desc" = "用於將圖像的色調映射到目標顯示器上的算法。";
 "settings.toneMappingParamOverride.desc" = "用於調整色調映射算法的參數。默認情況下，該參數設置為特定算法的默認值。啓用此設置可覆蓋該默認值。";
 "settings.toneMappingParamOverride.label" = "調整參數";
-"settings.toneMappingTargetPeak.desc" = "顯示器的測量峰值亮度。默認情況下，IINA 會自動檢測此值。如果檢測失敗，目標峰值將根據顯示器的傳輸特性設置為一個合適的值。啓用此設定可手動指定顯示器的亮度。";
+"settings.toneMappingTargetPeak.desc" = "顯示器的測量峰值亮度。默認情況下，ISA Player 會自動檢測此值。如果檢測失敗，目標峰值將根據顯示器的傳輸特性設置為一個合適的值。啓用此設定可手動指定顯示器的亮度。";
 "settings.toneMappingTargetPeak.label" = "目標峰值";
 "settings.videoThreads.desc" = "預設：0 (自動)";
 "settings.videoThreads.label" = "執行緒數";
@@ -774,7 +774,7 @@
 "settings.defaultCacheSize.desc" = "預設：153,600";
 "settings.defaultCacheSize.label" = "緩存緩衝大小（KiB）";
 "settings.enableCache.label" = "預取和緩衝網絡數據";
-"settings.httpProxy.desc" = "必須重新啟動 IINA 來讓設定生效";
+"settings.httpProxy.desc" = "必須重新啟動 ISA Player 來讓設定生效";
 "settings.httpProxy.label" = "HTTP 代理";
 "settings.secPrefech.desc" = "預設：36,000";
 "settings.secPrefech.label" = "預先擷取秒數";
@@ -786,11 +786,11 @@
 "settings.ytdlEnabled.label" = "啟用 mpv 的 youtube-dl 腳本";
 "settings.ytdlRawOptions.desc" = "格式: <key>=<value>[,<key>=<value>[,…]]";
 "settings.ytdlRawOptions.label" = "額外參數";
-"settings.ytdlSearchPath.desc" = "IINA 將在此檔案夾內搜尋 youtube-dl，需要重新啟動";
+"settings.ytdlSearchPath.desc" = "ISA Player 將在此檔案夾內搜尋 youtube-dl，需要重新啟動";
 "settings.ytdlSearchPath.label" = "自定 youtube-dl 路徑";
 
 // Settings - Subtitles
-"settings.autoSearchOnlineSub.desc" = "此功能會讓 IINA 自動幫尚無載入字幕且片長超過 20 分鐘的影片在網路上搜尋字幕。";
+"settings.autoSearchOnlineSub.desc" = "此功能會讓 ISA Player 自動幫尚無載入字幕且片長超過 20 分鐘的影片在網路上搜尋字幕。";
 "settings.autoSearchOnlineSub.label" = "自動搜尋線上字幕";
 "settings.displayInLetterBox.label" = "全螢幕時在黑邊顯示字幕";
 "settings.subAlignX.items.0" = "齊左";
@@ -801,7 +801,7 @@
 "settings.subAlignY.items.2" = "底部";
 "settings.subAutoLoadIINA.items.0" = "停用";
 "settings.subAutoLoadIINA.items.1" = "包含媒體檔名的字幕";
-"settings.subAutoLoadIINA.items.2" = "由 IINA 自動偵測";
+"settings.subAutoLoadIINA.items.2" = "由 ISA Player 自動偵測";
 "settings.subAutoLoadIINA.label" = "自動載入";
 "settings.subAutoLoadPriorityString.desc" = "請輸入由逗號分隔的字串列表。";
 "settings.subAutoLoadPriorityString.label" = "優先載入檔名包含下列字串的字幕";
@@ -840,7 +840,7 @@
 "settings.arrowBtnAction.label" = "左/右箭頭按鈕的功能";
 "settings.controlBarAutoHideTimeout.label" = "自動隱藏延遲";
 "settings.controlBarStickToCenter.label" = "拖移時吸附到視窗中心";
-"settings.disableAnimations.desc" = "當 macOS 的『減少動態效果』輔助功能設定開啟時，IINA 會減少可能對視覺變化敏感的使用者造成不適的動態效果。如果需要進一步減少動態效果，可以透過此設定來完全消除這些效果。";
+"settings.disableAnimations.desc" = "當 macOS 的『減少動態效果』輔助功能設定開啟時，ISA Player 會減少可能對視覺變化敏感的使用者造成不適的動態效果。如果需要進一步減少動態效果，可以透過此設定來完全消除這些效果。";
 "settings.disableAnimations.label" = "禁用視窗動態效果";
 "settings.disableOSDFileStartMsg.label" = "開始檔案";
 "settings.disableOSDPauseResumeMsgs.label" = "暫停 / 繼續";
@@ -884,7 +884,7 @@
 "settings.windowBehaviorWhenPip.label" = "視窗";
 
 // Settings - Advanced
-"settings.enableAdvancedSettings.desc" = "您必須重新啟動 IINA 來讓以下所有設定生效。";
+"settings.enableAdvancedSettings.desc" = "您必須重新啟動 ISA Player 來讓以下所有設定生效。";
 "settings.enableAdvancedSettings.label" = "啟用進階設定";
 "settings.enableLogging.label" = "記錄日誌";
 "settings.logLevel.desc" = "通過從菜單中選擇“窗口 - 日誌查看器”來查看日誌。";
@@ -940,7 +940,7 @@
 "settings.$FailedToLoadThePage" = "頁面讀取失敗";
 "settings.$Firefox" = "Firefox";
 "settings.$Font" = "字體";
-"settings.$GetBrowserExtensionsForIINA" = "取得 IINA 的瀏覽器擴充功能";
+"settings.$GetBrowserExtensionsForIINA" = "取得 ISA Player 的瀏覽器擴充功能";
 "settings.$GetPlugins" = "獲取插件…";
 "settings.$Hardware" = "硬件";
 "settings.$Height" = "高";
@@ -975,7 +975,7 @@
 "settings.$OnScreenController" = "播放控制器";
 "settings.$OnScreenDisplay" = "狀態改變資訊";
 "settings.$OnlineSubtitles" = "線上字幕";
-"settings.$OpenLinksOrCurrentWebpage" = "在 IINA 中打開連結或目前的網站。網站需要 youtube-dl 的支援。";
+"settings.$OpenLinksOrCurrentWebpage" = "在 ISA Player 中打開連結或目前的網站。網站需要 youtube-dl 的支援。";
 "settings.$OpenLogDirectory" = "開啟日誌檔案夾";
 "settings.$OpenLogWindow" = "打開日誌查看器";
 "settings.$OrSelectFrom" = "或從可用插件中進行選擇";
@@ -985,7 +985,7 @@
 "settings.$Percent" = "%";
 "settings.$PictureinnPicture" = "子母畫面";
 "settings.$Playlist" = "播放列表";
-"settings.$PleaseSelectTheMediaTypes" = "請選擇您要將 IINA 設為預設應用程式的媒體類型。";
+"settings.$PleaseSelectTheMediaTypes" = "請選擇您要將 ISA Player 設為預設應用程式的媒體類型。";
 "settings.$Position" = "位置";
 "settings.$PreferredLanguage" = "偏好的語言";
 "settings.$RestoreAlerts" = "復原警告";
@@ -995,7 +995,7 @@
 "settings.$SPDIFOutputWarning" = "應使用壓縮音頻直通功能的編解碼器列表。\n\n警告：使用此設置的理由並不充分。HDMI 支持未壓縮的多聲道 PCM，且可通過 FFmpeg 的 DCA 解碼器實現無損 DTS-HD 解碼。如果輸出設備不支持 S/PDIF 且此設置已啓用，則可能無法開始播放。";
 "settings.$Safari" = "Safari";
 "settings.$Screenshots" = "螢幕快照";
-"settings.$SetIINAAsTheDefault" = "將 IINA 設為默認應用程式";
+"settings.$SetIINAAsTheDefault" = "將 ISA Player 設為默認應用程式";
 "settings.$Settings" = "設定";
 "settings.$Shadow" = "陰影";
 "settings.$ShowInFinder" = "顯示於 Finder";
@@ -1024,7 +1024,7 @@
 "settings.$Y" = "垂直";
 "settings.$YOffset" = "Y 位移";
 "settings.$YTDL" = "在線影片(yt-dlp)";
-"settings.$YouCanInstallANew" = "您可以從 GitHub 或利用 .iinaplgz 包安裝新外掛程式。從 GitHub 安裝的外掛程式支援自動更新。";
+"settings.$YouCanInstallANew" = "您可以從 GitHub 或利用 .plgz 包安裝新外掛程式。從 GitHub 安裝的外掛程式支援自動更新。";
 "settings.$bottom" = "底";
 "settings.$dB" = "分貝";
 "settings.$left" = "左";
@@ -1038,4 +1038,4 @@
 "settings.$sideOfTheScreen" = "側";
 "settings.$toThe" = "距離螢幕";
 "settings.$top" = "頂";
-"settings.$ytdlWarning" = "“在線媒體”插件還具備切換畫質和下載影片等附加功能。如果該插件已安裝並啓用，IINA 將使用該插件。以下設定僅在該插件不可用時才生效。";
+"settings.$ytdlWarning" = "“在線媒體”插件還具備切換畫質和下載影片等附加功能。如果該插件已安裝並啓用，ISA Player 將使用該插件。以下設定僅在該插件不可用時才生效。";

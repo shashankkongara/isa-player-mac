@@ -1326,6 +1326,12 @@ final class ISAControlBar: NSView {
       win.setFrame(f, display: true)
       return
     }
+    if args.first == "uitext", args.count > 1 {
+      // Tests: write every text a user can read in the menus, both Settings windows, About and
+      // the welcome window to a file (one "where<TAB>text" line each).
+      ISAUIText.dump(to: args[1])
+      return
+    }
     if args.first == "tobuiltin", let win = mainWindow.window,
        let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero }) {
       // Tests: move the window onto the built-in (main) screen, top-left, so it is on screen even
@@ -1766,5 +1772,79 @@ final class ISACenterControls: NSView {
     backButton.frame = NSRect(x: 0, y: (play - skip) / 2, width: skip, height: skip)
     playButton.frame = NSRect(x: skip + gap, y: 0, width: play, height: play)
     forwardButton.frame = NSRect(x: skip + gap + play + gap, y: (play - skip) / 2, width: skip, height: skip)
+  }
+}
+
+
+// MARK: - Tests: every visible text
+
+enum ISAUIText {
+  private static func texts(in view: NSView, _ out: inout [String]) {
+    if view.isHidden { return }
+    switch view {
+    case let v as NSPopUpButton: out += v.itemTitles
+    case let v as NSButton: out.append(v.title); if let a = v.alternateTitle as String?, !a.isEmpty { out.append(a) }
+    case let v as NSTextField: out.append(v.stringValue); out.append(v.placeholderString ?? "")
+    case let v as NSTextView: out.append(v.string)
+    case let v as NSTabView: v.tabViewItems.forEach { out.append($0.label); if let tv = $0.view { texts(in: tv, &out) } }
+    case let v as NSSegmentedControl: (0..<v.segmentCount).forEach { out.append(v.label(forSegment: $0) ?? "") }
+    default: break
+    }
+    if let tip = view.toolTip { out.append(tip) }
+    if let t = view as? NSTableView {
+      for r in 0..<min(t.numberOfRows, 200) {
+        for c in 0..<t.numberOfColumns { if let cell = t.view(atColumn: c, row: r, makeIfNecessary: true) { texts(in: cell, &out) } }
+      }
+    }
+    view.subviews.forEach { texts(in: $0, &out) }
+  }
+  private static func menu(_ m: NSMenu, _ path: String, _ out: inout [String]) {
+    m.update()
+    for item in m.items where !item.isSeparatorItem && !item.isHidden {
+      out.append("menu \(path)>\(item.title)\t\(item.title)")
+      if let tip = item.toolTip { out.append("menu \(path)>\(item.title)\t\(tip)") }
+      if let sub = item.submenu { menu(sub, path + ">" + item.title, &out) }
+    }
+  }
+  private static func add(_ place: String, _ list: [String], _ out: inout [String]) {
+    for t in list where !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      out.append("\(place)\t\(t.replacingOccurrences(of: "\n", with: " "))")
+    }
+  }
+  static func dump(to path: String) {
+    var out: [String] = []
+    if let m = NSApp.mainMenu { menu(m, "", &out) }
+    for w in NSApp.windows where w.isVisible {
+      var t: [String] = [w.title]; if let v = w.contentView { texts(in: v, &t) }; add("window \(w.title)", t, &out)
+    }
+    let welcome = PlayerCore.newPlayerCore.initialWindow!
+    welcome.showWindow(nil)
+    if let v = welcome.window?.contentView { var t: [String] = []; texts(in: v, &t); add("welcome", t, &out) }
+    welcome.close()
+    let delegate = AppDelegate.shared
+    let about = delegate.aboutWindow
+    about.showWindow(nil)
+    if let v = about.window?.contentView { var t: [String] = []; texts(in: v, &t); add("about", t, &out) }
+    about.close()
+    let settings = SettingsWindow.default
+    settings.show()
+    for i in settings.pages.indices {
+      settings.loadPage(at: i)
+      settings.layoutIfNeeded()
+      var t: [String] = []; if let v = settings.contentView { texts(in: v, &t) }
+      add("settings page \(i)", t, &out)
+    }
+    settings.close()
+    let old = delegate.preferenceWindowController
+    old.showWindow(nil)
+    for name in ["PrefGeneralViewController", "PrefUIViewController", "PrefCodecViewController", "PrefSubViewController",
+                 "PrefNetworkViewController", "PrefControlViewController", "PrefKeyBindingViewController",
+                 "PrefAdvancedViewController", "PrefPluginViewController", "PrefUtilsViewController"] {
+      _ = old.openPreferenceView(withNibName: name)
+      var t: [String] = []; if let v = old.window?.contentView { texts(in: v, &t) }
+      add("old settings \(name)", t, &out)
+    }
+    old.close()
+    try? out.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
   }
 }

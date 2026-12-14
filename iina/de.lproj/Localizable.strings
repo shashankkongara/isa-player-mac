@@ -30,11 +30,11 @@
 "guide.faq" = "Häufig gestellte Fragen (FAQ)";
 
 // Initial Window
-"initial.announcement" = "Du benutzt Version %@ von IINA";
-"initial.beta.desc" = "Wenn du eine Release Version benutzen willst, entferne den Haken bei „Betaupdates erhalten“ in Einstellungen -> Allgemein und installiere eine stabile Version von unserer <a href=\"https://iina.io\">offiziellen Webseite</a>.";
-"initial.nightly.desc" = "Nightly-Versionen sollten nicht für den täglichen Gebrauch eingesetzt werden. Aktuell unterstützen diese keine automatischen Updates. Bitte lade neuere Versionen von unserer <a href=\"https://nightly.iina.io\">Nightly-Website</a>.";
+"initial.announcement" = "Du benutzt Version %@ von ISA Player";
+"initial.beta.desc" = "Wenn du eine Release Version benutzen willst, entferne den Haken bei „Betaupdates erhalten“ in Einstellungen -> Allgemein und installiere eine stabile Version von unserer offiziellen Webseite.";
+"initial.nightly.desc" = "Nightly-Versionen sollten nicht für den täglichen Gebrauch eingesetzt werden. Aktuell unterstützen diese keine automatischen Updates. Bitte lade neuere Versionen von unserer Nightly-Website.";
 "initial.debug.desc" = "Debug-Builds sind normalerweise nicht auf Leistung optimiert, daher wird es nicht empfohlen diese für den täglichen Gebrauch einzusetzen. Debug-Builds unterstützen keine automatischen Updates.";
-"initial.bug_report" = "Melde via <a href=\"https://github.com/iina/iina/issues\">GitHub Tickets</a>.";
+"initial.bug_report" = "Melde via GitHub Tickets.";
 
 // Inspector Window
 "inspector.error" = "Fehler";
@@ -283,7 +283,7 @@
 "alert.add_filter.title" = "Neuer Filter";
 "alert.add_filter.message" = "Bitte gib die Zeichenkette für den Filter im Stil der vf- bzw. af-Kommandos von mpv an.";
 
-"alert.keybinding_config.error" = "Fehler beim Einlesen der Kurzbefehl-Konfiguration „%@“! Standard-Kurzbefehle von IINA werden benutzt. Bitte überprüfe die Einstellungen.";
+"alert.keybinding_config.error" = "Fehler beim Einlesen der Kurzbefehl-Konfiguration „%@“! Standard-Kurzbefehle von ISA Player werden benutzt. Bitte überprüfe die Einstellungen.";
 "alert.delete_keybindingset.title" = "Tastenbelegung löschen";
 "alert.delete_keybindingset.message" = "Sind Sie sicher, dass Sie diese Tastenbelegung löschen wollen?";
 
@@ -302,8 +302,8 @@
 "alert.sub.cannot_login" = "Anmelden nicht möglich. Bitte überprüfe Benutzername, Passwort und Netzwerkverbindung.\n\n%@";
 "alert.sub.save_downloaded.title" = "Geladene Untertitel sichern";
 
-"alert.set_default.title" = "IINA als Standardprogramm setzten";
-"alert.set_default.message" = "IINA wird zum Standardprogramm für alle unterstützten Dateiformate.";
+"alert.set_default.title" = "ISA Player als Standardprogramm setzten";
+"alert.set_default.message" = "ISA Player wird zum Standardprogramm für alle unterstützten Dateiformate.";
 "alert.set_default.success" = "Abgeschlossen. %d erfolgreich, %d gescheitert.";
 
 "alert.add_watch.title" = "Zu beobachtenden Wert hinzufügen";
@@ -492,7 +492,7 @@
 "plugin.install_error.file_not_found" = "Die Paketdatei wurde nicht gefunden.";
 "plugin.install_error.cannot_download" = "Die Erweiterung konnte nicht heruntergeladen werden.\n\nAusgabe: %@\n";
 "plugin.install_error.cannot_unpackage" = "Die Erweiterung konnte nicht entpackt werden.\n\nAusgabe: %@\n";
-"plugin.install_error.cannot_load" = "IINA kann diese Erweiterung nicht laden. Es könnte im falschen Format sein.";
+"plugin.install_error.cannot_load" = "ISA Player kann diese Erweiterung nicht laden. Es könnte im falschen Format sein.";
 "plugin.check_for_updates" = "Nach Updates suchen";
 "plugin.updating" = "Update herunterladen …";
 
@@ -626,7 +626,7 @@
 "settings.pauseWhenOpen.label" = "Wiedergabe pausieren";
 "settings.pauseresumeWhen" = "Pause/Wiedergabe, wenn";
 "settings.playWhenEnteringFullScreen.label" = "Wiedergabe, wenn Vollbildmodus gestartet wurde";
-"settings.playlistAutoAdd.desc" = "IINA muss hierfür neu gestartet werden.";
+"settings.playlistAutoAdd.desc" = "ISA Player muss hierfür neu gestartet werden.";
 "settings.playlistAutoAdd.label" = "Dateien im selben Ordner automatisch hinzufügen";
 "settings.playlistAutoPlayNext.label" = "Nächste Datei automatisch abspielen";
 "settings.playlistShowMetadata.label" = "Interpret und Titel für Audiodateien anzeigen, wenn verfügbar";
@@ -669,7 +669,7 @@
 "settings.toneMappingAlgorithm.desc" = "Algorithm to use for tone-mapping images onto the target display.";
 "settings.toneMappingParamOverride.desc" = "Parameter for tuning the tone mapping algorithm. By default this is set to an algorithm-specific default value. Enable this setting to override that default.";
 "settings.toneMappingParamOverride.label" = "Tuning parameter";
-"settings.toneMappingTargetPeak.desc" = "Gemessener Helligkeits-Spitzenwert des Bildschirms. Dieser Wert wird von IINA automatisch erkannt. Falls die Erkennung fehlschlägt, wird der angestrebte Spitzenwert anhand der Übertragungscharakteristik des Bildschirms festgelegt. Durch Aktivieren dieser Einstellung kann die Helligkeit des Displays manuell angegeben werden.";
+"settings.toneMappingTargetPeak.desc" = "Gemessener Helligkeits-Spitzenwert des Bildschirms. Dieser Wert wird von ISA Player automatisch erkannt. Falls die Erkennung fehlschlägt, wird der angestrebte Spitzenwert anhand der Übertragungscharakteristik des Bildschirms festgelegt. Durch Aktivieren dieser Einstellung kann die Helligkeit des Displays manuell angegeben werden.";
 "settings.toneMappingTargetPeak.label" = "Angestrebter Spitzenwert";
 "settings.videoThreads.desc" = "Standard: 0 (Automatisch)";
 "settings.videoThreads.label" = "Anzahl der Threads";
@@ -772,7 +772,7 @@
 "settings.defaultCacheSize.desc" = "Standard: 153600";
 "settings.defaultCacheSize.label" = "Cache buffer size (KiB)";
 "settings.enableCache.label" = "Prefetch and buffer network data";
-"settings.httpProxy.desc" = "Neustart von IINA erforderlich.";
+"settings.httpProxy.desc" = "Neustart von ISA Player erforderlich.";
 "settings.httpProxy.label" = "HTTP-Proxy";
 "settings.secPrefech.desc" = "Standard: 36000";
 "settings.secPrefech.label" = "Sekunden vorladen";
@@ -784,11 +784,11 @@
 "settings.ytdlEnabled.label" = "Enable mpv's youtube-dl script";
 "settings.ytdlRawOptions.desc" = "Format <key>=<value>[,<key>=<value>[,…]]";
 "settings.ytdlRawOptions.label" = "RAW-Optionen";
-"settings.ytdlSearchPath.desc" = "IINA wird in diesem Ordner nach „youtube-dl“ suchen. Neustart erforderlich.";
+"settings.ytdlSearchPath.desc" = "ISA Player wird in diesem Ordner nach „youtube-dl“ suchen. Neustart erforderlich.";
 "settings.ytdlSearchPath.label" = "Eigener „youtube-dl“-Pfad";
 
 // Settings - Subtitles
-"settings.autoSearchOnlineSub.desc" = "If enabled, IINA will automatically search online subtitles only for videos without loaded subtitles and longer than 20 minutes.";
+"settings.autoSearchOnlineSub.desc" = "If enabled, ISA Player will automatically search online subtitles only for videos without loaded subtitles and longer than 20 minutes.";
 "settings.autoSearchOnlineSub.label" = "Automatisch nach Untertiteln suchen";
 "settings.displayInLetterBox.label" = "Untertitel im Vollbildmodus als Letterbox anzeigen";
 "settings.subAlignX.items.0" = "Links";
@@ -799,7 +799,7 @@
 "settings.subAlignY.items.2" = "Unten";
 "settings.subAutoLoadIINA.items.0" = "Deaktiviert";
 "settings.subAutoLoadIINA.items.1" = "Untertitel, die den Dateinamen enthalten";
-"settings.subAutoLoadIINA.items.2" = "Von IINA automatisch erkennen";
+"settings.subAutoLoadIINA.items.2" = "Von ISA Player automatisch erkennen";
 "settings.subAutoLoadIINA.label" = "Automatisch laden";
 "settings.subAutoLoadPriorityString.desc" = "Bitte gib durch Komma getrennte Werte ein.";
 "settings.subAutoLoadPriorityString.label" = "Untertitel priorisieren, deren Dateiname folgendes enthält";
@@ -838,7 +838,7 @@
 "settings.arrowBtnAction.label" = "Links-/Rechts-Button";
 "settings.controlBarAutoHideTimeout.label" = "Automatisch ausblenden nach";
 "settings.controlBarStickToCenter.label" = "Beim Bewegen am Mittelpunkt kleben";
-"settings.disableAnimations.desc" = "Wenn die macOS-Bedienungshilfe „Bewegung reduzieren“ aktiviert ist, reduziert IINA Animationen, die bei Personen mit vestibulären Störungen Probleme verursachen können. Falls dies nicht ausreicht, können mit dieser Einstellung weitere Animationen der Benutzeroberfläche deaktiviert werden.";
+"settings.disableAnimations.desc" = "Wenn die macOS-Bedienungshilfe „Bewegung reduzieren“ aktiviert ist, reduziert ISA Player Animationen, die bei Personen mit vestibulären Störungen Probleme verursachen können. Falls dies nicht ausreicht, können mit dieser Einstellung weitere Animationen der Benutzeroberfläche deaktiviert werden.";
 "settings.disableAnimations.label" = "Animationen deaktivieren";
 "settings.disableOSDFileStartMsg.label" = "Dateianfang";
 "settings.disableOSDPauseResumeMsgs.label" = "Pause/Wiedergabe";
@@ -882,7 +882,7 @@
 "settings.windowBehaviorWhenPip.label" = "Fenster";
 
 // Settings - Advanced
-"settings.enableAdvancedSettings.desc" = "Für die folgenden Einstellungen muss IINA neu gestartet werden.";
+"settings.enableAdvancedSettings.desc" = "Für die folgenden Einstellungen muss ISA Player neu gestartet werden.";
 "settings.enableAdvancedSettings.label" = "Erweiterte Einstellungen aktivieren";
 "settings.enableLogging.label" = "Logging aktivieren";
 "settings.logLevel.desc" = "View logs by choosing Window - Log Viewer from the menu.";
@@ -896,7 +896,7 @@
 
 // Settings - Inline labels
 "settings.$ASSSubtitles" = "ASS-Untertitel";
-"settings.$About" = "Über IINA";
+"settings.$About" = "Über ISA Player";
 "settings.$Accessibility" = "Barrierefreiheit";
 "settings.$AdditionalMpvOptions" = "Erweiterte mpv-Optionen";
 "settings.$AdditionalMpvOptions.desc" = "Paste an option in the key=value format to fill in both fields automatically.";
@@ -973,7 +973,7 @@
 "settings.$OnScreenController" = "Steuerelemente";
 "settings.$OnScreenDisplay" = "On-Screen-Anzeige";
 "settings.$OnlineSubtitles" = "Online-Untertitel";
-"settings.$OpenLinksOrCurrentWebpage" = "Öffne Links oder Internetseiten in IINA mit einem Klick. Die Seite muss von „youtube-dl“ unterstützt werden.";
+"settings.$OpenLinksOrCurrentWebpage" = "Öffne Links oder Internetseiten in ISA Player mit einem Klick. Die Seite muss von „youtube-dl“ unterstützt werden.";
 "settings.$OpenLogDirectory" = "Protokollverzeichnis öffnen";
 "settings.$OpenLogWindow" = "Log-Viewer öffnen";
 "settings.$OrSelectFrom" = "Oder wählen Sie aus verfügbaren Plugins";
@@ -983,7 +983,7 @@
 "settings.$Percent" = "%";
 "settings.$PictureinnPicture" = "Bild-in-\nBild";
 "settings.$Playlist" = "Wiedergabeliste";
-"settings.$PleaseSelectTheMediaTypes" = "Bitte wähle die Medienarten aus, für die IINA als Standardprogramm festgelegt werden soll.";
+"settings.$PleaseSelectTheMediaTypes" = "Bitte wähle die Medienarten aus, für die ISA Player als Standardprogramm festgelegt werden soll.";
 "settings.$Position" = "Position";
 "settings.$PreferredLanguage" = "Bevorzugte Sprache";
 "settings.$RestoreAlerts" = "Warnungen wiederherstellen";
@@ -993,7 +993,7 @@
 "settings.$SPDIFOutputWarning" = "Liste der Codecs, für die komprimierte Audio-Durchgänge verwendet werden sollen.\n\nWarnung: Es gibt nicht viel Grund, diese Einstellung zu verwenden. HDMI unterstützt unkomprimierte Multichannel-PCM, und verlustfreie DTS-HD-Dekodierung wird über den DCA-Decodierer von FFmpeg unterstützt. Die Wiedergabe kann nicht gestartet werden, wenn das Ausgabegerät S/PDIF nicht unterstützt und diese Einstellung aktiviert ist.";
 "settings.$Safari" = "Safari";
 "settings.$Screenshots" = "Bildschirmfotos";
-"settings.$SetIINAAsTheDefault" = "IINA als Standard-Anwendung festlegen";
+"settings.$SetIINAAsTheDefault" = "ISA Player als Standard-Anwendung festlegen";
 "settings.$Settings" = "Einstellungen";
 "settings.$Shadow" = "Schatten";
 "settings.$ShowInFinder" = "In Finder anzeigen";
@@ -1022,7 +1022,7 @@
 "settings.$Y" = "Y";
 "settings.$YOffset" = "Y-Versatz";
 "settings.$YTDL" = "Online-Videos (yt-dlp)";
-"settings.$YouCanInstallANew" = "Sie können ein neues Plugin von GitHub oder aus einem lokalen .iinaplgz-Paket installieren. Plugins von GitHub können automatisch aktualisiert werden.";
+"settings.$YouCanInstallANew" = "Sie können ein neues Plugin von GitHub oder aus einem lokalen .plgz-Paket installieren. Plugins von GitHub können automatisch aktualisiert werden.";
 "settings.$bottom" = "unteren";
 "settings.$dB" = "dB";
 "settings.$left" = "linken";
@@ -1036,4 +1036,4 @@
 "settings.$sideOfTheScreen" = "Bildschirmrand entfernt";
 "settings.$toThe" = "vom";
 "settings.$top" = "oberen";
-"settings.$ytdlWarning" = "Das Online Media Plugin verfügt über zusätzliche Funktionen wie Qualitätswechsel und Video-Downloads. IINA wird das Plugin verwenden, wenn es installiert und aktiviert ist. Die folgenden Einstellungen funktionieren nur, wenn das Plugin nicht verfügbar ist.";
+"settings.$ytdlWarning" = "Das Online Media Plugin verfügt über zusätzliche Funktionen wie Qualitätswechsel und Video-Downloads. ISA Player wird das Plugin verwenden, wenn es installiert und aktiviert ist. Die folgenden Einstellungen funktionieren nur, wenn das Plugin nicht verfügbar ist.";

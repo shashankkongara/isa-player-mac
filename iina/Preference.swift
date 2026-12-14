@@ -1236,7 +1236,7 @@ struct Preference {
     .ytdlRawOptions: "",
     .httpProxy: "",
 
-    .currentInputConfigName: "IINA Default",
+    .currentInputConfigName: "ISA Player Default",
 
     .enableAdvancedSettings: false,
     .useMpvOsd: false,

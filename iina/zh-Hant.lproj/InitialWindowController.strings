@@ -1,14 +1,14 @@
-/* Class = "NSTextFieldCell"; title = "Uncheck \"receive beta updates\" from Settings > General, and install a stable release from our <a href=\"https://iina.io\">official website</a>."; ObjectID = "3aN-Hg-GkT"; */
-"3aN-Hg-GkT.title" = "偏好設定 > 一般 中取消勾選「接收 beta 版本更新」，然後從<a href=\"https://iina.io\">官網</a>下載並安裝穩定版本。";
+/* Class = "NSTextFieldCell"; title = "Uncheck \"receive beta updates\" from Settings > General, and install a stable release from our official website."; ObjectID = "3aN-Hg-GkT"; */
+"3aN-Hg-GkT.title" = "偏好設定 > 一般 中取消勾選「接收 beta 版本更新」，然後從官網下載並安裝穩定版本。";
 
-/* Class = "NSTextFieldCell"; title = "Report to us via <a href=\"https://github.com/iina/iina/issues\">GitHub issue</a>."; ObjectID = "BIz-NQ-0qD"; */
-"BIz-NQ-0qD.title" = "請通過<a href=\"https://github.com/iina/iina/issues\">GitHub issues</a>向我們報告。";
+/* Class = "NSTextFieldCell"; title = "Report to us via GitHub issue."; ObjectID = "BIz-NQ-0qD"; */
+"BIz-NQ-0qD.title" = "請通過GitHub issues向我們報告。";
 
 /* Class = "NSTextFieldCell"; title = "Open URL…"; ObjectID = "FKG-Tz-TCV"; */
 "FKG-Tz-TCV.title" = "打開 URL⋯";
 
-/* Class = "NSTextFieldCell"; title = "You are using a beta version of IINA"; ObjectID = "H7D-2H-wQn"; */
-"H7D-2H-wQn.title" = "您正在使用 IINA 的 beta 版本";
+/* Class = "NSTextFieldCell"; title = "You are using a beta version of ISA Player"; ObjectID = "H7D-2H-wQn"; */
+"H7D-2H-wQn.title" = "您正在使用 ISA Player 的 beta 版本";
 
 /* Class = "NSTextFieldCell"; title = "Found a bug?"; ObjectID = "I6R-Jl-2Jk"; */
 "I6R-Jl-2Jk.title" = "發現了 bug？";

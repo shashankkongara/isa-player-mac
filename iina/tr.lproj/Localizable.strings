@@ -30,11 +30,11 @@
 "guide.faq" = "Sık Sorulan Sorular";
 
 // Initial Window
-"initial.announcement" = "Şu an IINA'nın %@ BETA sürümünü kullanıyorsunuz";
-"initial.beta.desc" = "Lütfen “Ayarlar” → “Genel” sekmesinden “Beta güncellemeleri al” seçeneğini kapatın ve <a href=\"https://iina.io\">resmi sitemizden</a> kararlı son sürümü indirin.";
-"initial.nightly.desc" = "Gecelik sürüm, günlük kullanım için tavsiye edilmez. Şu anda gecelik yapılar kendiliğinden güncellenmeyi desteklememektedir. Daha yeni yapıları elle <a href=\"https://nightly.iina.io\">gecelik sürüm web sitemizden</a> indirebilirsiniz.";
+"initial.announcement" = "Şu an ISA Player'nın %@ BETA sürümünü kullanıyorsunuz";
+"initial.beta.desc" = "Lütfen “Ayarlar” → “Genel” sekmesinden “Beta güncellemeleri al” seçeneğini kapatın ve resmi sitemizden kararlı son sürümü indirin.";
+"initial.nightly.desc" = "Gecelik sürüm, günlük kullanım için tavsiye edilmez. Şu anda gecelik yapılar kendiliğinden güncellenmeyi desteklememektedir. Daha yeni yapıları elle gecelik sürüm web sitemizden indirebilirsiniz.";
 "initial.debug.desc" = "Hata ayıklama amaçlı derlenmiş sürümler genellikle performans açısından optimize edilmediğinden günlük olarak kullanılması önerilmez. Hata ayıklama amaçlı sürümler otomatik güncellemeyi desteklemez.";
-"initial.bug_report" = "<a href=\"https://github.com/iina/iina/issues\">GitHub issues</a>. web sitesine raporlayabilirsiniz.";
+"initial.bug_report" = "GitHub issues. web sitesine raporlayabilirsiniz.";
 
 // Inspector Window
 "inspector.error" = "Hata";
@@ -283,7 +283,7 @@
 "alert.add_filter.title" = "Yeni Süzgeç";
 "alert.add_filter.message" = "Lütfen mpv’nin vf veya af komutu biçiminde bir süzgeç dizisi girin.";
 
-"alert.keybinding_config.error" = "“%@” tuş bağıntısı yapılandırma dosyası ayrıştırılırken hata! Saptanmış IINA ayarlarına dönülüyor. Lütfen yapılandırmanızı gözden geçirin.";
+"alert.keybinding_config.error" = "“%@” tuş bağıntısı yapılandırma dosyası ayrıştırılırken hata! Saptanmış ISA Player ayarlarına dönülüyor. Lütfen yapılandırmanızı gözden geçirin.";
 "alert.delete_keybindingset.title" = "Tuş ataması setini sil";
 "alert.delete_keybindingset.message" = "Tuş atama setini silmek istediğinizden emin misiniz?";
 
@@ -302,8 +302,8 @@
 "alert.sub.cannot_login" = "Giriş yapılamıyor. Lütfen kullanıcı adınızı, şifrenizi ve ağ durumunuzu denetleyin.\n\n%@";
 "alert.sub.save_downloaded.title" = "İndirilen Altyazıyı Kaydet";
 
-"alert.set_default.title" = "IINA’yı Saptanmış Uygulama Olarak Ayarla";
-"alert.set_default.message" = "Desteklenen tüm dosya türleri için IINA saptanmış uygulama olarak ayarlanacaktır.";
+"alert.set_default.title" = "ISA Player’yı Saptanmış Uygulama Olarak Ayarla";
+"alert.set_default.message" = "Desteklenen tüm dosya türleri için ISA Player saptanmış uygulama olarak ayarlanacaktır.";
 "alert.set_default.success" = "%d başarıyla tamamlandı ve %d başarısız oldu.";
 
 "alert.add_watch.title" = "İzleme Özelliği Ekle";
@@ -492,7 +492,7 @@
 "plugin.install_error.file_not_found" = "Paket dosyası bulunamadı.";
 "plugin.install_error.cannot_download" = "Eklenti indirilemedi.\n\nHata çıktısı:%@\n";
 "plugin.install_error.cannot_unpackage" = "Eklenti paketi açılamadı.\n\nHata çıktısı:%@\n";
-"plugin.install_error.cannot_load" = "IINA eklentiyi yükleyemedi. Eklenti yanlış biçimde olabilir.";
+"plugin.install_error.cannot_load" = "ISA Player eklentiyi yükleyemedi. Eklenti yanlış biçimde olabilir.";
 "plugin.check_for_updates" = "Güncellemeleri Denetle";
 "plugin.updating" = "Güncelleme indiriliyor…";
 
@@ -606,7 +606,7 @@
 "settings.actionAfterLaunch.items.0" = "Karşılama penceresini göster";
 "settings.actionAfterLaunch.items.1" = "Dosya aç panelini göster";
 "settings.actionAfterLaunch.items.2" = "Bir şey yapma";
-"settings.actionAfterLaunch.label" = "IINA başlatıldığında";
+"settings.actionAfterLaunch.label" = "ISA Player başlatıldığında";
 "settings.allowDuplicatePlayers.label" = "Aynı dosyanın çoklu pencerelerde açılmasına izin ver";
 "settings.allowScreenSaverForAudio.desc" = "Sistemin uykuya geçmesini engeller.";
 "settings.allowScreenSaverForAudio.label" = "Yalnızca ses çalarken veya ”müzik kipindeyken“ değil";
@@ -622,11 +622,11 @@
 "settings.pauseWhenGoesToSleep.label" = "Makine uykuya geçtiğinde duraklat";
 "settings.pauseWhenInactive.label" = "Pencere aktif/inaktif olduğunda";
 "settings.pauseWhenLeavingFullScreen.label" = "Tam ekrandan çıkınca duraklat";
-"settings.pauseWhenMinimized.label" = "IINA küçüldüğünde/eski haline geldiğinde";
+"settings.pauseWhenMinimized.label" = "ISA Player küçüldüğünde/eski haline geldiğinde";
 "settings.pauseWhenOpen.label" = "Duraklat";
 "settings.pauseresumeWhen" = "Şunlar olduğunda Duraklat/Sürdür";
 "settings.playWhenEnteringFullScreen.label" = "Tam ekrana geçince oynat";
-"settings.playlistAutoAdd.desc" = "Etkili olabilmesi için IINA’nın yeniden başlatılması gerekir.";
+"settings.playlistAutoAdd.desc" = "Etkili olabilmesi için ISA Player’nın yeniden başlatılması gerekir.";
 "settings.playlistAutoAdd.label" = "Dosyaları otomatik olarak aynı klasöre ekle";
 "settings.playlistAutoPlayNext.label" = "Sıradaki öğeyi kendiliğinden oynat";
 "settings.playlistShowMetadata.label" = "Olabildiğince ses dosyaları için sanatçı ve parça adlarını göster";
@@ -669,7 +669,7 @@
 "settings.toneMappingAlgorithm.desc" = "Görüntüleri hedef ekrana göre ton eşleme işleminde kullanılacak algoritma.";
 "settings.toneMappingParamOverride.desc" = "Ton eşleme algoritmasını ince ayarlamaya yarayan parametre. Saptanmış olarak, algoritmaya özgü bir değer atanmıştır. Bu saptanmış değeri geçersiz kılmak için söz konusu ayarı etkinleştirin.";
 "settings.toneMappingParamOverride.label" = "İnce ayar parametresi";
-"settings.toneMappingTargetPeak.desc" = "Ekranın ölçülen tepe parlaklığı. IINA, bu değeri saptanmış olarak otomatik algılar. Algılama başarısız olursa hedef tepe parlaklığı, ekranın aktarım karakteristikleri temel alınarak uygun bir değere ayarlanır. Ekranın parlaklık değerini elle belirlemek için bu ayarı etkinleştirin.";
+"settings.toneMappingTargetPeak.desc" = "Ekranın ölçülen tepe parlaklığı. ISA Player, bu değeri saptanmış olarak otomatik algılar. Algılama başarısız olursa hedef tepe parlaklığı, ekranın aktarım karakteristikleri temel alınarak uygun bir değere ayarlanır. Ekranın parlaklık değerini elle belirlemek için bu ayarı etkinleştirin.";
 "settings.toneMappingTargetPeak.label" = "Hedef zirve";
 "settings.videoThreads.desc" = "Saptanmış: 0 (Otomatik)";
 "settings.videoThreads.label" = "İş parçacığı sayısı";
@@ -772,7 +772,7 @@
 "settings.defaultCacheSize.desc" = "Saptanmış: 153.600";
 "settings.defaultCacheSize.label" = "Arabellek boyutu (KiB)";
 "settings.enableCache.label" = "Ağ verisini önden al ve arabelleğe koy";
-"settings.httpProxy.desc" = "Etkili olabilmesi için IINA’nın yeniden başlatılması gerekir.";
+"settings.httpProxy.desc" = "Etkili olabilmesi için ISA Player’nın yeniden başlatılması gerekir.";
 "settings.httpProxy.label" = "HTTP vekil sunucusu";
 "settings.secPrefech.desc" = "Saptanmış: 36.000";
 "settings.secPrefech.label" = "Önceden getirilecek saniyeler";
@@ -784,11 +784,11 @@
 "settings.ytdlEnabled.label" = "Enable mpv's youtube-dl script";
 "settings.ytdlRawOptions.desc" = "Format <key>=<value>[,<key>=<value>[,…]]";
 "settings.ytdlRawOptions.label" = "Ham seçenekler";
-"settings.ytdlSearchPath.desc" = "IINA bu klasörde youtube-dl’i arayacak. Yeniden başlatma gerekir.";
+"settings.ytdlSearchPath.desc" = "ISA Player bu klasörde youtube-dl’i arayacak. Yeniden başlatma gerekir.";
 "settings.ytdlSearchPath.label" = "Özel youtube-dl yolu";
 
 // Settings - Subtitles
-"settings.autoSearchOnlineSub.desc" = "Etkinleştirildiğinde IINA, yalnızca yüklü alt yazısı bulunmayan ve 20 dakikadan uzun videolar için otomatik olarak çevrim içi alt yazı araması yapacaktır.";
+"settings.autoSearchOnlineSub.desc" = "Etkinleştirildiğinde ISA Player, yalnızca yüklü alt yazısı bulunmayan ve 20 dakikadan uzun videolar için otomatik olarak çevrim içi alt yazı araması yapacaktır.";
 "settings.autoSearchOnlineSub.label" = "Çevrimiçi altyazıları otomatik olarak ara";
 "settings.displayInLetterBox.label" = "Tam ekranda altyazıları çerçeve içinde görüntüle";
 "settings.subAlignX.items.0" = "Sol";
@@ -799,7 +799,7 @@
 "settings.subAlignY.items.2" = "Alt";
 "settings.subAutoLoadIINA.items.0" = "Devre dışı";
 "settings.subAutoLoadIINA.items.1" = "Ortam dosya adını içeren altyazılar";
-"settings.subAutoLoadIINA.items.2" = "IINA akıllıca seçsin";
+"settings.subAutoLoadIINA.items.2" = "ISA Player akıllıca seçsin";
 "settings.subAutoLoadIINA.label" = "Altyazıyı otomatik yükle";
 "settings.subAutoLoadPriorityString.desc" = "Lütfen listedeki maddeleri virgül ile ayırın.";
 "settings.subAutoLoadPriorityString.label" = "Dosya adında şunlar varsa altyazılara öncelik tanı";
@@ -838,7 +838,7 @@
 "settings.arrowBtnAction.label" = "Sağ/Sol okları şunun için kullan";
 "settings.controlBarAutoHideTimeout.label" = "Auto hide after";
 "settings.controlBarStickToCenter.label" = "Sürüklerken merkeze hizala";
-"settings.disableAnimations.desc" = "macOS’in Hareketi Azalt erişilebilirlik ayarı etkinleştirildiğinde IINA, vestibüler bozukluğu olanlar için sorunlara neden olduğu bilinen kullanıcı arayüzü animasyonlarını azaltacaktır. Bunun yetersiz olması durumunda, bu ayar kullanıcı arayüzü animasyonlarını ortadan kaldırarak hareketi daha da azaltmak için kullanılabilir.";
+"settings.disableAnimations.desc" = "macOS’in Hareketi Azalt erişilebilirlik ayarı etkinleştirildiğinde ISA Player, vestibüler bozukluğu olanlar için sorunlara neden olduğu bilinen kullanıcı arayüzü animasyonlarını azaltacaktır. Bunun yetersiz olması durumunda, bu ayar kullanıcı arayüzü animasyonlarını ortadan kaldırarak hareketi daha da azaltmak için kullanılabilir.";
 "settings.disableAnimations.label" = "Animasyonları devre dışı bırak";
 "settings.disableOSDFileStartMsg.label" = "Dosya başlangıcı";
 "settings.disableOSDPauseResumeMsgs.label" = "Duraklat/Sürdür";
@@ -882,7 +882,7 @@
 "settings.windowBehaviorWhenPip.label" = "Pencere";
 
 // Settings - Advanced
-"settings.enableAdvancedSettings.desc" = "Bu ayarların etkinleştirilmesi için IINA’nın yeniden başlatılması gerekecektir.";
+"settings.enableAdvancedSettings.desc" = "Bu ayarların etkinleştirilmesi için ISA Player’nın yeniden başlatılması gerekecektir.";
 "settings.enableAdvancedSettings.label" = "Gelişmiş ayarları etkinleştir";
 "settings.enableLogging.label" = "Günlük kaydını etkinleştir";
 "settings.logLevel.desc" = "View logs by choosing Window - Log Viewer from the menu.";
@@ -938,7 +938,7 @@
 "settings.$FailedToLoadThePage" = "Sayfa yüklenemedi.";
 "settings.$Firefox" = "Firefox";
 "settings.$Font" = "Font";
-"settings.$GetBrowserExtensionsForIINA" = "IINA Tarayıcı Eklentisi’ni Edin";
+"settings.$GetBrowserExtensionsForIINA" = "ISA Player Tarayıcı Eklentisi’ni Edin";
 "settings.$GetPlugins" = "Get Plugins…";
 "settings.$Hardware" = "Hardware";
 "settings.$Height" = "Yükseklik";
@@ -973,7 +973,7 @@
 "settings.$OnScreenController" = "Ekran Üzeri Denetleyici";
 "settings.$OnScreenDisplay" = "Ekran Üzeri Görüntü (OSD)";
 "settings.$OnlineSubtitles" = "Çevrim İçi Alt Yazılar";
-"settings.$OpenLinksOrCurrentWebpage" = "Bağlantıları veya geçerli web sayfasını IINA’da tek bir tıklama ile açın. Web sitesi youtube-dl tarafından desteklenmelidir.";
+"settings.$OpenLinksOrCurrentWebpage" = "Bağlantıları veya geçerli web sayfasını ISA Player’da tek bir tıklama ile açın. Web sitesi youtube-dl tarafından desteklenmelidir.";
 "settings.$OpenLogDirectory" = "Günlük Dizinini Aç";
 "settings.$OpenLogWindow" = "Günlük görüntüleyicisini aç";
 "settings.$OrSelectFrom" = "Veya kullanılabilir eklentilerden seçin";
@@ -983,7 +983,7 @@
 "settings.$Percent" = "%";
 "settings.$PictureinnPicture" = "Resim İçinde Resim";
 "settings.$Playlist" = "Oynatma listesi";
-"settings.$PleaseSelectTheMediaTypes" = "Lütfen IINA’yı saptanmış uygulama olarak ayarlamak istediğiniz ortam türlerini seçin.";
+"settings.$PleaseSelectTheMediaTypes" = "Lütfen ISA Player’yı saptanmış uygulama olarak ayarlamak istediğiniz ortam türlerini seçin.";
 "settings.$Position" = "Konum";
 "settings.$PreferredLanguage" = "Tercih edilen dil";
 "settings.$RestoreAlerts" = "İkazları Geri Yükle";
@@ -993,7 +993,7 @@
 "settings.$SPDIFOutputWarning" = "List of codecs for which compressed audio passthrough should be used.\n\nWarning: There is not much reason to use this setting. HDMI supports uncompressed multichannel PCM, and lossless DTS-HD decoding is supported via FFmpeg's DCA decoder. Playback may not start if the output device does not support S/PDIF and this setting is enabled.";
 "settings.$Safari" = "Safari";
 "settings.$Screenshots" = "Ekran resimleri";
-"settings.$SetIINAAsTheDefault" = "IINA’yı Saptanmış Uygulama Yap";
+"settings.$SetIINAAsTheDefault" = "ISA Player’yı Saptanmış Uygulama Yap";
 "settings.$Settings" = "Ayarlar";
 "settings.$Shadow" = "Gölge";
 "settings.$ShowInFinder" = "Finder’da Göster";
@@ -1022,7 +1022,7 @@
 "settings.$Y" = "Y";
 "settings.$YOffset" = "Y ofseti";
 "settings.$YTDL" = "Online Videos (yt-dlp)";
-"settings.$YouCanInstallANew" = "Yeni bir eklentiyi GitHub’dan veya yerel bir .iinaplgz paketinden yükleyebilirsiniz. GitHub’dan yüklenen eklentiler otomatik olarak güncellenebilir.";
+"settings.$YouCanInstallANew" = "Yeni bir eklentiyi GitHub’dan veya yerel bir .plgz paketinden yükleyebilirsiniz. GitHub’dan yüklenen eklentiler otomatik olarak güncellenebilir.";
 "settings.$bottom" = "alt";
 "settings.$dB" = "dB";
 "settings.$left" = "sol";
@@ -1036,4 +1036,4 @@
 "settings.$sideOfTheScreen" = "ekranın kenarı";
 "settings.$toThe" = "ekranın";
 "settings.$top" = "üst";
-"settings.$ytdlWarning" = "Çevrim İçi Ortam eklentisi; kalite değiştirme ve video indirme gibi ek özellikler sunar. IINA, eklenti kurulu ve etkinleştirilmiş durumdaysa onu kullanacaktır. Aşağıdaki ayarlar ise yalnızca eklenti kullanılabilir değilse işlevseldir.";
+"settings.$ytdlWarning" = "Çevrim İçi Ortam eklentisi; kalite değiştirme ve video indirme gibi ek özellikler sunar. ISA Player, eklenti kurulu ve etkinleştirilmiş durumdaysa onu kullanacaktır. Aşağıdaki ayarlar ise yalnızca eklenti kullanılabilir değilse işlevseldir.";

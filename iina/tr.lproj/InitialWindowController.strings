@@ -1,14 +1,14 @@
-/* Class = "NSTextFieldCell"; title = "Uncheck \"receive beta updates\" from Settings > General, and install a stable release from our <a href=\"https://iina.io\">official website</a>."; ObjectID = "3aN-Hg-GkT"; */
-"3aN-Hg-GkT.title" = "Lütfen “Tercihler” → “Genel” sekmesinden “Beta güncellemeleri al”ı kapatın ve <a href=\"https://iina.io\">resmi IINA sitesinden</a> kararlı son yayımı indirin.";
+/* Class = "NSTextFieldCell"; title = "Uncheck \"receive beta updates\" from Settings > General, and install a stable release from our official website."; ObjectID = "3aN-Hg-GkT"; */
+"3aN-Hg-GkT.title" = "Lütfen “Tercihler” → “Genel” sekmesinden “Beta güncellemeleri al”ı kapatın ve resmi ISA Player sitesinden kararlı son yayımı indirin.";
 
-/* Class = "NSTextFieldCell"; title = "Report to us via <a href=\"https://github.com/iina/iina/issues\">GitHub issue</a>."; ObjectID = "BIz-NQ-0qD"; */
-"BIz-NQ-0qD.title" = "<a href=\"https://github.com/iina/iina/issues\">GitHub konuları</a> ile bize bildirin.";
+/* Class = "NSTextFieldCell"; title = "Report to us via GitHub issue."; ObjectID = "BIz-NQ-0qD"; */
+"BIz-NQ-0qD.title" = "GitHub konuları ile bize bildirin.";
 
 /* Class = "NSTextFieldCell"; title = "Open URL…"; ObjectID = "FKG-Tz-TCV"; */
 "FKG-Tz-TCV.title" = "URL Aç…";
 
-/* Class = "NSTextFieldCell"; title = "You are using a beta version of IINA"; ObjectID = "H7D-2H-wQn"; */
-"H7D-2H-wQn.title" = "Şu anda IINA’nın bir beta sürümünü kullanıyorsunuz";
+/* Class = "NSTextFieldCell"; title = "You are using a beta version of ISA Player"; ObjectID = "H7D-2H-wQn"; */
+"H7D-2H-wQn.title" = "Şu anda ISA Player’nın bir beta sürümünü kullanıyorsunuz";
 
 /* Class = "NSTextFieldCell"; title = "Found a bug?"; ObjectID = "I6R-Jl-2Jk"; */
 "I6R-Jl-2Jk.title" = "Bir hata mı buldunuz?";

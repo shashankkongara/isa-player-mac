@@ -87,14 +87,14 @@ fileprivate class ConfigEditor: SettingsAccessory.Base {
   var mappingController: NSArrayController
 
   static let defaultConfigMap: KeyValuePairs<String, String> = [
-    "IINA Default": "iina-default-input",
+    "ISA Player Default": "iina-default-input",
     "mpv Default": "input",
     "VLC Default": "vlc-default-input",
     "Movist Default": "movist-default-input",
     "Movist v2 Default": "movist-v2-default-input",
   ]
 
-  let fallbackDefault = "IINA Default"
+  let fallbackDefault = "ISA Player Default"
 
   static var defaultConfigs: [String: String] = {
     var configs: [String: String] = [:]

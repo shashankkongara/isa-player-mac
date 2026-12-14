@@ -23,13 +23,13 @@ fileprivate let defaultPlugins = [
     "name": "Userscript",
     "url": "https://github.com/iina/plugin-userscript",
     "id": "io.iina.user-script",
-    "desc": "User Scripts for IINA"
+    "desc": "User scripts"
   ],
   [
     "name": "Online Subtitles",
     "url": "https://github.com/iina/plugin-opensub",
     "id": "io.iina.opensub",
-    "desc": "Official OpenSubtitles plugin for IINA"
+    "desc": "OpenSubtitles plugin"
   ],
 ]
 

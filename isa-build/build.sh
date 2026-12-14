@@ -12,12 +12,18 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 NAME="ISA Player"; BUNDLE_ID=com.isaplayer.app; DERIVED=${ISA_DERIVED:-build.noindex}; INSTALL=0
+# A test copy (ISA_DERIVED set to anything but build.noindex) gets its own bundle id, so it keeps its own
+# settings, caches, history and Keychain items and can never change the user's real preferences.
+[[ $DERIVED != build.noindex ]] && BUNDLE_ID=com.isaplayer.app.test
 for arg in "$@"; do
   case $arg in
     --install) INSTALL=1 ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
+if [[ $INSTALL == 1 && $BUNDLE_ID != com.isaplayer.app ]]; then
+  echo "A test copy (ISA_DERIVED=$DERIVED) can't be installed; build without ISA_DERIVED." >&2; exit 2
+fi
 
 if [[ ! -f deps/lib/libplacebo.387.dylib ]]; then
   echo "The engine isn't set up yet - run: zsh isa-build/setup.sh" >&2

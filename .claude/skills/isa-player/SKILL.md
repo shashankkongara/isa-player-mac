@@ -267,6 +267,16 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
   The zoom's rest value is always 0 (it used to take the current `video-zoom`, so a stray zoom became
   permanent), and both zoom timers give up after 1.5 s and snap to the end state. Paused: the zoom waits
   for the crop reconfig (`video-out-params/crop-h`) before starting, else the forced redraw shows black.
+- **Test copies have their own bundle id** (`com.isaplayer.app.test`, set by build.sh whenever
+  `ISA_DERIVED` is not build.noindex; such a copy can't be `--install`ed). Before 14 Dec they shared
+  `com.isaplayer.app` with his player, so a settings-panel test that toggled "Keep the whole picture" left it
+  on in his real preferences (and hardware decoding off, auto-remove on): B then only trimmed the bars in
+  full screen and he thought the fill was broken. uitest/perftest/subtest.sh and the Python tools
+  (`testcopy.require_test_copy`) refuse any other copy. Launch arguments go to the argument domain, but
+  `Preference.set` from a clicked setting writes the app domain, so isolation by bundle id is the only safe way.
+- zoomsuite also checks the fill: after B with Keep whole off, the window capture must have 0 black rows
+  (`edgebars.py`). Its motion verdict comes from content edges; a dark scene can fake a "jump back" on one edge
+  (Hridayapoorvam ~5415 s): check the other edge in `r<n>.txt` before calling it a bug.
 - Acceptance list and results: `isa-build/ACCEPTANCE.md`. Tools: `regress.py` (per-file pass, 20+ checks),
   `subcheck.py`, `barsedge.py`, `zoomsuite.sh <file> fixed|window|full YES|NO <n> [play|pause]`.
 - UI: `Preference.ToolBarButton.blackBars` (icon `rectangle.expand.vertical`, highlighted

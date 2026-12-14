@@ -4,6 +4,7 @@
 #   rm ~/Library/Caches/com.isaplayer.app/blackbars.json
 import json, os, socket, subprocess, sys, time
 APP, VIDEO, WAIT, FS = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4] == "1"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from testcopy import require_test_copy; require_test_copy(APP)
 SOCK = "/tmp/isa-bt.sock"
 if os.path.exists(SOCK): os.remove(SOCK)
 args = [os.path.join(APP, "Contents/MacOS", os.path.basename(APP)[:-4]), "-isaPreviewLog", "NO", "-isaAutoRemoveBlackBars", "NO",

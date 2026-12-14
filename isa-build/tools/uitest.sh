@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Start the build copy (build.noindex) muted and in the background, as a second instance next to
+# Start the test copy (build-test.noindex, bundle id com.isaplayer.app.test) muted and in the background, as a second instance next to
 # any open ISA Player (never takes focus, never stops the user's player):
 #   zsh isa-build/tools/uitest.sh <video> [extra --mpv-... options]
 # then drive it with: python3 isa-build/tools/ipc.py /tmp/isat.sock '["script-message","isa-ui","hover","0.4"]'
@@ -9,8 +9,11 @@
 # occlusion <file>, fullscreen.
 # ISA_DERIVED=build-test.noindex: use that build folder instead (see build.sh).
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-D=${ISA_DERIVED:-build.noindex}
+D=${ISA_DERIVED:-build-test.noindex}
 APP="$ROOT/$D/Build/Products/Release/ISA Player.app"
+# Never drive a copy that shares the user's settings (bundle id com.isaplayer.app): use the test build.
+[[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist" 2>/dev/null) == com.isaplayer.app.test ]] || {
+  echo "Not a test build: $APP. Build one with: ISA_DERIVED=build-test.noindex zsh isa-build/build.sh" >&2; exit 2; }
 BIN="$D/Build/Products/Release/ISA Player.app/Contents/MacOS"
 if [[ $1 == --quit ]]; then pkill -f "$BIN"; zsh "${0:A:h}/unregister.sh" "$APP"; exit 0; fi
 if [[ $1 == --shot ]]; then

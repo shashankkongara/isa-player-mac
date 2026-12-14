@@ -4,6 +4,7 @@
 # and that Open With leaves one player window. usage: titletest.py <app> <file A> <file B>
 import json, os, socket, subprocess, sys, time
 APP=sys.argv[1]; A=sys.argv[2]; B=sys.argv[3]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from testcopy import require_test_copy; require_test_copy(APP)
 SOCK="/tmp/isa-t.sock"
 if os.path.exists(SOCK): os.remove(SOCK)
 args=[os.path.join(APP,"Contents/MacOS",os.path.basename(APP)[:-4]),"-isaAssistantHistoryDir","/tmp/isa-t-hist","-isaPreviewLog","NO",

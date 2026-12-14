@@ -4,7 +4,11 @@ Every feature, how it is checked, and the last result. Run it before installing 
 playback, the control bar, black bars, subtitles, Isa or the app's names. A row only counts with an
 observed result (a property read, a screenshot, a recording or a suite's PASS line), never "should work".
 
-Tools (all in `isa-build/tools/`, all drive a **test copy**, never the open player):
+Tools (all in `isa-build/tools/`, all drive a **test copy**, never the open player). The test copy is built
+with `ISA_DERIVED=build-test.noindex zsh isa-build/build.sh` and gets its own bundle id
+`com.isaplayer.app.test`: its own settings, caches, history and Keychain items. Every tool refuses to run a
+copy with the real id, so tests can never change his preferences (on 14 Dec a settings test turned his
+"Keep the whole picture" on, and B stopped filling the screen).
 
 | Tool | Covers |
 |---|---|
@@ -54,6 +58,8 @@ AVC Telugu/Hindi (ISA Mount), Suits S04E04/E06 cuts (English, embedded subs), BK
 | Isa voice ducking | pass | film volume 50 → 16.5 while speaking, back to 50 after |
 | Menus, Settings windows, About, welcome | pass | uitext: every menu, every Settings page, About, welcome window read as text |
 | No upstream name visible | pass with the known exceptions | uitext: only About's licence text/contributors and the bundled OpenSubtitles plugin's own description |
+| B fills the screen in real full screen with his settings (Keep whole picture off) | pass | zoomsuite.sh full NO on Hridayapoorvam (16 presses) and the letterbox film (16): after B 0 black rows top and bottom, ~30 moving frames per zoom, 0 black frames; B again brings the bars back |
+| Tests leave his preferences byte-identical | pass | his com.isaplayer.app.plist sha1 and history.plist identical before and after round6, regress, barsedge and zoomsuite |
 | Only one ISA Player in Open With | pass (fixed) | Open With for mkv/mp4 lists /Applications/ISA Player.app only; launching and quitting a test copy leaves 1 registration |
 | Default app | pass | mkv, mp4, mov, avi, m4v, webm, ts open in /Applications/ISA Player.app |
 | Log scan | pass | no unrecognized selector, nib or exception lines; only "Could not find image named 'forward'/'osc_float'" (upstream, harmless) |

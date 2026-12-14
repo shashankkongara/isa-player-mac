@@ -29,14 +29,22 @@ for n in $(seq $N); do
   crop=$(I '["get_property","video-crop"]'); zoom=$(I '["get_property","video-zoom"]')
   outh=$(I '["get_property","video-out-params/crop-h"]'); fullh=$(I '["get_property","video-params/crop-h"]')
   rec=$(tail -1 $T/r$n.txt)
+  # What the screen shows after the zoom: rows of black at the top and bottom of the window.
+  screencapture -x -o -l $W $T/after$n.png 2>/dev/null
+  bars=$(python3 isa-build/tools/edgebars.py $T/after$n.png 2>/dev/null)
+  ps=$(I '["get_property","panscan"]')
   want=$fullh; [[ -n $crop && $crop != None ]] && want=${${crop#*x}%%+*}
   verdict=ok
   [[ $outh != $want ]] && verdict="BAD(crop not on picture)"
   [[ $zoom != 0.0 ]] && verdict="BAD(zoom left $zoom)"
   [[ $rec == *"black 0"* || $rec == "no move" ]] || verdict="BAD(black frame)"
   [[ $rec == *"backward 0"* || $rec == "no move" ]] || verdict="BAD(jumped back)"
+  # Fill (Keep whole picture off, bars removed): no black band may be left on the screen.
+  if [[ $KW == NO && -n $crop && $crop != None && $MODE != window ]]; then
+    [[ $bars == "0 0"* ]] || verdict="BAD(not filling: black rows $bars)"
+  fi
   [[ $verdict == ok ]] && ok=$((ok+1)) || bad=$((bad+1))
-  echo "press $n: crop='$crop' on picture h=$outh zoom=$zoom | $rec | $verdict"
+  echo "press $n: crop='$crop' on picture h=$outh zoom=$zoom panscan=$ps black rows top/bottom=$bars | $rec | $verdict"
 done
 if [[ $MODE == full ]]; then I '["script-message","isa-ui","fullscreen"]' >/dev/null; sleep 3; fi
 zsh isa-build/tools/uitest.sh --quit >/dev/null 2>&1

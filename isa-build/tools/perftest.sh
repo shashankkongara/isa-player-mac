@@ -2,7 +2,10 @@
 # Usage: perftest.sh <video> [seconds] [extra --mpv-... options]
 # Launches the built ISA Player, enters full screen, reports frame drops and shader errors.
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-APP="$ROOT/${ISA_DERIVED:-build.noindex}/Build/Products/Release/ISA Player.app"
+APP="$ROOT/${ISA_DERIVED:-build-test.noindex}/Build/Products/Release/ISA Player.app"
+# Never drive a copy that shares the user's settings (bundle id com.isaplayer.app): use the test build.
+[[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist" 2>/dev/null) == com.isaplayer.app.test ]] || {
+  echo "Not a test build: $APP. Build one with: ISA_DERIVED=build-test.noindex zsh isa-build/build.sh" >&2; exit 2; }
 IPC="$ROOT/isa-build/tools/ipc.py"
 VIDEO="$1"; SECS=${2:-20}
 pkill -f "Release/ISA Player.app/Contents/MacOS"; sleep 1

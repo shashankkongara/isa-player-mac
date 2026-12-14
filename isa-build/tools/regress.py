@@ -253,8 +253,9 @@ if __name__ == "__main__":
     for path in ["/tmp/isat-mpv.log"]:
         if os.path.exists(path):
             for line in open(path, errors="replace"):
-                # (a cut that starts mid-GOP logs "co located POCs unavailable" for its first frames: harmless)
-                if any(k in line for k in ("Failed compiling", "shader compile error", "[e][ffmpeg", "[e][vd]", "[e][vo")) and "POCs unavailable" not in line and "reference picture" not in line:
+                # (a cut that starts mid-GOP logs "co located POCs unavailable" for its first frames, and a
+                # head cut whose header keeps the full length logs "File ended prematurely": both harmless)
+                if any(k in line for k in ("Failed compiling", "shader compile error", "[e][ffmpeg", "[e][vd]", "[e][vo")) and "POCs unavailable" not in line and "reference picture" not in line and "File ended prematurely" not in line:
                     bad.append(line.strip()[:120])
     check("mpv log: no shader or decoder errors", not bad, bad[:3])
     passed = sum(1 for r in results if r[0])

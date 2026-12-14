@@ -129,7 +129,7 @@ shot(cmd, "style-preset")
 check("Subtitle Style: a preset changes the look", s1 != s0, f"{s0} -> {s1}")
 
 # --- Clear saved subtitles (the user's saved files are copied aside first and put back after)
-caches = [os.path.expanduser(f"~/Library/Caches/com.isaplayer.app/{d}") for d in ("auto-subtitles", "subtitlecat")]
+caches = [os.path.expanduser(f"~/Library/Caches/com.isaplayer.app.test/{d}") for d in ("auto-subtitles", "subtitlecat")]
 keep = os.path.join(OUT, "saved-subtitles-backup")
 subprocess.run(["rm", "-rf", keep]); os.makedirs(keep)
 for c in caches:

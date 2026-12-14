@@ -6,6 +6,7 @@
 import glob, json, os, socket, subprocess, sys, time
 
 APP, VIDEO = sys.argv[1], sys.argv[2]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from testcopy import require_test_copy; require_test_copy(APP)
 START = float(sys.argv[3]) if len(sys.argv) > 3 else 168
 EXPECT = sys.argv[4:]          # dialogue lines that must be sent for "What did they just say?"
 SOCK = "/tmp/isa-agenttest.sock"

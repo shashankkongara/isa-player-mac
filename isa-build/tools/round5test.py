@@ -7,6 +7,7 @@
 import json, os, shutil, socket, subprocess, sys, time
 
 APP, VIDEO, DV, VOICE, SHOTS = sys.argv[1:6]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from testcopy import require_test_copy; require_test_copy(APP)
 SOCK = "/tmp/isa-r5.sock"
 HIST = "/tmp/isa-r5-history"
 results = []

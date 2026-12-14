@@ -511,13 +511,43 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
 - Keys only in the Keychain (service `<bundle id>.assistant`), typed in the panel's gear page. Never in defaults.
 - Context (`ISAAssistantContext.swift`): file-name parse (release codes kept as written), subtitles from 2 min
   before to 10 s after (`ISASubtitleExtractor.m`, no need to turn subtitles on), exact frame through a second
-  offscreen mpv (`ISAPreviewRenderer(exact: true)`, 1568 px, bars cropped, DV-correct).
+  offscreen mpv (`ISAPreviewRenderer(exact: true)`, 1280 px, bars cropped, DV-correct).
 - Testing without real keys: `python3 isa-build/tools/assistant_stub.py` (port 8765) and
   `defaults write com.isaplayer.beta isaAssistantBaseURL.<anthropic|openai|gemini|tmdb|vision> http://127.0.0.1:8765`
   (a test key is used only while an override is set; `isaAssistantTestKey bad` gives the bad-key path). Drive
   with `uitest.sh --beta <file>` and `script-message isa-assistant open|ask <q>|askframe <q>|chip <n>|dump <file>|frame <file>|context <file>|models [file]|selftest <file>`.
   **Delete every `isaAssistant*` default and the assistant cache after testing.** Never run `uitest.sh`
   without `--beta` while the user watches in the build copy.
+- Round 2 (14 Dec): the assistant is called **Isa** (`ISAAssistant.displayName`). The sparkle button opens
+  a glowing orb (`ISAAssistantOrb.swift`, Core Animation only: idle/listening/thinking/answering/error) and a
+  compact bar (frame toggle, field, mic, send); the orb moves to the header once there is a chat. Chips are one
+  quiet row, only while the chat is new and the field empty. Answers end with "Sources ▸" (collapsed, site
+  names only), "Search deeper" and the friendly model name (`prettyModel`). Settings are custom dark controls
+  (`ISAAssistantSettingsView.swift`): on/off, provider, key, model menu (fast/best hints, Refresh, Other…),
+  Speak answers, TMDB and Vision keys.
+- Speed: quick answers by default (`request.fast`): Claude `output_config.effort` low + 2 searches, OpenAI
+  `reasoning.effort` low, Gemini `thinkingLevel` low (Gemini 4 / 3.8 Flash have no "minimal"); "Search deeper" =
+  high + 6 searches. Frame, dialogue and TMDB run in parallel; the frame is drawn ahead when paused. Measured
+  with his Gemini key: first words 14–22 s → 8.4 s. Timings (no content) go to `/tmp/isa-assistant-timings.log`.
+  Turning search off made Gemini invent cast; keep it on.
+- Prompt rule: name only clearly visible faces, `**Actor** as Character`, one line each, no confidence labels.
+- Voice (`ISAAssistantVoice.swift`): mic or orb click (sends after 1.4 s quiet) or hold `I` (sends on release;
+  tap `I` opens/closes; handled in `MainWindowController.keyDown/keyUp`, so `i` is no longer in
+  `iina-default-input.conf`). On-device SpeechTranscriber (macOS 26; en, also te-IN/hi-IN/ta-IN available).
+  The film is turned down to 25 % while listening and restored exactly. Spoken questions get spoken answers
+  (AVSpeechSynthesizer, best English voice). Needs `NSMicrophoneUsageDescription` and the
+  `com.apple.security.device.audio-input` entitlement (hardened runtime).
+- **Exact frame grab lesson:** after a seek with hr-seek the libmpv output signals several frame updates
+  (the old picture, then decoded frames on the way to the target). Rendering on the first signal gave the
+  previous picture. `render()` now waits until updates stop for 120 ms (exact only; thumbnails still take the
+  first). Prove it with md5 of grabs at far-apart times, not with the reported time.
+- Black borders inside the picture (network files without a crop) are trimmed by `contentRect`.
+- Test hooks added: `orb <state> [level]`, `listen [hold]`, `listenstop [send]`, `sources <i>`, `deeper <i>`,
+  `transcribe <audio> <out>`, `voices <file>`, `speak <text>`; `isa-ui winsize <w> <h>`. To test while the
+  user has the Beta open, build to another folder: `ISA_BETA_DERIVED=build-beta-dev.noindex build.sh --beta`,
+  and pass the test URLs as launch arguments (`open -n ... --args -isaAssistantBaseURL.gemini http://...`) so
+  nothing is written to his defaults. A rebuilt ad-hoc-signed Beta makes macOS ask once for his Keychain
+  password before reading a saved key (Always Allow).
 
 ## Ideas / open items
 

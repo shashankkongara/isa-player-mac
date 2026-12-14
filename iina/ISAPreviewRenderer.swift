@@ -72,6 +72,9 @@ final class ISAPreviewRenderer {
       startFailures = 0
     } else {
       drainSignal()
+      // Throw away events left from earlier seeks: a stale "playback restarted" would make this grab
+      // render the previous picture.
+      while let e = mpv_wait_event(mpv, 0), e.pointee.event_id != MPV_EVENT_NONE {}
       command(["seek", String(format: "%.3f", time), exact ? "absolute+exact" : "absolute+keyframes"])
       guard waitFor(MPV_EVENT_PLAYBACK_RESTART, timeout: timeout) else {
         isaPreviewLog("seek \(time) timed out")
@@ -223,16 +226,27 @@ final class ISAPreviewRenderer {
   private func render() -> CGImage? {
     guard let gl, let renderContext else { return nil }
     // The seek has restarted playback; wait for the video output to hand over the new frame.
+    // The output can first repeat the old picture (a redraw) and hand over the new one a moment
+    // later, so take the last frame of a burst: wait until no new frame has come for a short while.
     var haveFrame = false
-    let deadline = CACurrentMediaTime() + 2
+    var frames = 0
+    var lastFrame = 0.0
+    let quiet = 0.12
+    let deadline = CACurrentMediaTime() + (exact ? 6 : 2)
     while CACurrentMediaTime() < deadline {
+      let now = CACurrentMediaTime()
       if mpv_render_context_update(renderContext) & UInt64(MPV_RENDER_UPDATE_FRAME.rawValue) != 0 {
         haveFrame = true
+        frames += 1
+        lastFrame = now
+        if !exact { break }  // Seek-bar thumbnails: a key frame, the first one is it.
+      } else if haveFrame, now - lastFrame >= quiet {
         break
       }
-      _ = frameSignal.wait(timeout: .now() + 0.05)
+      _ = frameSignal.wait(timeout: .now() + 0.02)
     }
-    if !haveFrame { isaPreviewLog("no new frame after seek") }
+    if frames > 1 { isaPreviewLog("\(frames) frame updates after seek") }
+    if !haveFrame { isaPreviewLog("no new frame after seek"); if exact { return nil } }
 
     if videoSize.w == 0 {
       var w: Int64 = 0, h: Int64 = 0

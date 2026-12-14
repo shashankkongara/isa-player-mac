@@ -25,7 +25,14 @@ final class ISAAssistantMessage {
   var note: String?
   var lookup: ISAVisionLookup?
   var streaming = false
+  /// The model's friendly name, shown quietly under the answer.
   var provider: String?
+  /// "Search deeper" answer.
+  var deep = false
+  /// Asked by voice (the answer is read out).
+  var spoken = false
+  /// The Sources row under this answer is open.
+  var sourcesOpen = false
 
   init(role: Role, text: String) {
     self.role = role
@@ -152,6 +159,9 @@ final class ISAAssistant {
 
   // MARK: Asking
 
+  /// The assistant's name, everywhere it is shown or told to the model.
+  static let displayName = "Isa"
+
   static let chips = ["Who is in this frame?", "What is happening here?", "Recap so far", "What did they just say?"]
 
   /// Whether a question is about the picture (then the frame is sent).
@@ -183,6 +193,7 @@ final class ISAAssistant {
       m.status = nil
       if m.text.isEmpty && m.error == nil { m.error = "Stopped." }
     }
+    speaker?.stop()
   }
 
   func stop() {
@@ -190,8 +201,29 @@ final class ISAAssistant {
     onChange?()
   }
 
+  /// Speaks answers to questions asked by voice (set by the panel).
+  var speaker: ISAAssistantSpeaker?
+
+  /// Draws the paused frame ahead of a question, so "who is this" doesn't wait for it. Local work
+  /// only (nothing is sent); skipped while playing.
+  func prepareFrame() {
+    guard ISAAssistantSettings.enabled, player.info.state == .paused, player.info.vid != 0 else { return }
+    let snap = player.isaAssistantSnapshot()
+    guard let path = snap.path else { return }
+    let grabber = self.grabber
+    workQueue.async { _ = grabber.jpeg(path: path, time: snap.position, crop: snap.crop, isLocal: snap.isLocal) }
+  }
+
+  /// Ask again with more thinking and more searching.
+  func askDeeper(_ reply: ISAAssistantMessage) {
+    guard let i = messages.firstIndex(where: { $0 === reply }), i > 0, messages[i - 1].role == .user else { return }
+    let q = messages[i - 1]
+    ask(q.text, attachFrame: q.thumbnail != nil, deep: true)
+  }
+
   /// Ask a question. `attachFrame` forces the frame on; otherwise the question decides.
-  func ask(_ question: String, attachFrame: Bool) {
+  /// `spoken`: asked by voice, so the answer is read out too. `deep`: slower, more thorough.
+  func ask(_ question: String, attachFrame: Bool, spoken: Bool = false, deep: Bool = false) {
     let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !q.isEmpty else { return }
     refreshFile()
@@ -199,18 +231,21 @@ final class ISAAssistant {
     let providerID = ISAAssistantSettings.provider
     let model = ISAAssistantSettings.model(for: providerID)
     let user = ISAAssistantMessage(role: .user, text: q)
+    user.deep = deep
     let reply = ISAAssistantMessage(role: .assistant, text: "")
-    reply.provider = "\(providerID.displayName) · \(model)"
+    reply.provider = ISAAssistantProviderID.prettyModel(model)
+    reply.deep = deep
+    reply.spoken = spoken
     messages.append(user)
     messages.append(reply)
 
     guard ISAAssistantSettings.enabled else {
-      reply.error = "The assistant is switched off. Turn it on in the assistant's settings (gear icon)."
+      reply.error = "\(ISAAssistant.displayName) is switched off. Turn it on in settings (gear icon)."
       onChange?()
       return
     }
     guard ISAAssistantKeychain.usable(ISAAssistantKeychain.account(for: providerID)) else {
-      reply.error = "No \(providerID.displayName) API key yet. Click the gear icon above, paste your key and press Save."
+      reply.error = "No \(providerID.displayName) API key yet. Click the gear icon, paste your key and press Save."
       onChange?()
       return
     }
@@ -229,86 +264,92 @@ final class ISAAssistant {
       }
     }
     reply.streaming = true
-    reply.status = sendFrame ? "Grabbing the frame…" : "Reading the subtitles…"
+    reply.status = sendFrame ? "Looking at the frame…" : "Reading the dialogue…"
     onChange?()
 
     let grabber = self.grabber
     let queue = workQueue
     let key = fileKey
+    let speaker = spoken && ISAAssistantSettings.speakAnswers ? self.speaker : nil
+    let t0 = CACurrentMediaTime()
     task = Task.detached(priority: .userInitiated) { [weak self] in
       func ui(_ change: @escaping () -> Void) async {
         await MainActor.run { change(); self?.onChange?() }
       }
       // Keys are read here, off the main thread (a Keychain prompt would block).
-      let apiKey: String
-      if let k = ISAAssistantKeychain.key(ISAAssistantKeychain.account(for: providerID)) { apiKey = k }
-      else {
+      guard let apiKey = ISAAssistantKeychain.key(ISAAssistantKeychain.account(for: providerID)) else {
         await ui { reply.streaming = false; reply.status = nil; reply.error = "Couldn't read the API key from the Keychain." }
         await MainActor.run { if self?.task != nil { self?.task = nil } }
         return
       }
 
-      // Frame (blocking engine work on its own queue).
-      var jpeg: Data?
-      if sendFrame, let path = snap.path {
-        let grabbed: (Data, CGImage, Double)? = await withCheckedContinuation { c in
+      // Frame, dialogue and title details at the same time.
+      async let grabbed: (Data, CGImage, Double)? = {
+        guard sendFrame, let path = snap.path else { return nil }
+        return await withCheckedContinuation { c in
           queue.async { c.resume(returning: grabber.jpeg(path: path, time: snap.position, crop: snap.crop, isLocal: snap.isLocal)) }
         }
-        if let (data, image, _) = grabbed {
-          jpeg = data
-          let thumb = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-          await ui { user.thumbnail = thumb; user.frameTime = snap.position; reply.status = "Reading the subtitles…" }
-        } else {
-          await ui { user.note = "Couldn't grab the frame; asking without it." }
-        }
+      }()
+      async let dialogueRead: (text: String, label: String)? = withCheckedContinuation { c in
+        DispatchQueue.global(qos: .userInitiated).async { c.resume(returning: ISAAssistantDialogue.gather(snap)) }
       }
-      if Task.isCancelled { return }
+      async let tmdbRead: ISATMDBInfo? = {
+        if let tmdbKnown { return tmdbKnown }
+        guard name.code == nil, let tmdbKey = ISAAssistantKeychain.key(.tmdb) else { return nil }
+        return try? await ISATMDB.lookup(name, duration: snap.duration, key: tmdbKey)
+      }()
 
-      // Dialogue near the playhead.
-      let dialogue: (text: String, label: String)? = await withCheckedContinuation { c in
-        queue.async { c.resume(returning: ISAAssistantDialogue.gather(snap)) }
+      var jpeg: Data?
+      if let (data, image, _) = await grabbed {
+        jpeg = data
+        let thumb = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+        await ui { user.thumbnail = thumb; user.frameTime = snap.position }
+      } else if sendFrame {
+        await ui { user.note = "Couldn't grab the frame; asking without it." }
       }
-      if Task.isCancelled { return }
+      let tFrame = CACurrentMediaTime()
 
-      // TMDB (cached per file).
-      var info = tmdbKnown
-      if info == nil, name.code == nil, let tmdbKey = ISAAssistantKeychain.key(.tmdb) {
-        await ui { reply.status = "Looking up the title…" }
-        info = try? await ISATMDB.lookup(name, duration: snap.duration, key: tmdbKey)
-        if let info {
-          await MainActor.run {
-            ISAAssistant.tmdbMemory[key] = info
-            if self?.fileKey == key { self?.tmdb = info }
-          }
-        }
-      }
-
-      // Reverse image lookup for people.
+      // Reverse image lookup for people (needs the frame), while the rest finishes.
       var lookup: ISAVisionLookup?
       var lookupError: String?
       if people, let jpeg, let visionKey = ISAAssistantKeychain.key(.vision) {
-        await ui { reply.status = "Searching for the picture online…" }
+        await ui { reply.status = "Searching for the picture…" }
         do { lookup = try await ISAVisionLookup.run(jpeg: jpeg, key: visionKey) } catch { lookupError = error.localizedDescription }
         if let lookup { await ui { reply.lookup = lookup } }
       }
+      let dialogue = await dialogueRead
+      let info = await tmdbRead
+      if let info, tmdbKnown == nil {
+        await MainActor.run {
+          ISAAssistant.tmdbMemory[key] = info
+          if self?.fileKey == key { self?.tmdb = info }
+        }
+      }
       if Task.isCancelled { return }
+      let tPrep = CACurrentMediaTime()
 
       let context = ISAAssistant.contextText(snap: snap, name: name, tmdb: info, dialogue: dialogue,
                                              frameSent: jpeg != nil, lookup: lookup, lookupError: lookupError,
                                              peopleQuestion: people)
-      let turns = history + [ISAAssistantTurn(role: .user, text: context + "\n\n[Question]\n" + q, jpeg: jpeg)]
-      let request = ISAAssistantRequest(model: model, system: ISAAssistant.systemPrompt, turns: turns)
-      await ui { reply.status = "Thinking…" }
+      var asked = context + "\n\n[Question]\n" + q
+      if deep { asked += "\n\n(The viewer asked for a thorough answer: search as much as you need and give more detail.)" }
+      let turns = history + [ISAAssistantTurn(role: .user, text: asked, jpeg: jpeg)]
+      var request = ISAAssistantRequest(model: model, system: ISAAssistant.systemPrompt, turns: turns)
+      request.fast = !deep
+      await ui { reply.status = people ? "Checking the cast…" : "Thinking…" }
 
       var buffer = ""
       var lastFlush = CACurrentMediaTime()
+      var tFirst: Double?
       do {
         for try await event in providerID.makeClient().stream(request, key: apiKey) {
           if Task.isCancelled { break }
           switch event {
           case .text(let t):
+            if tFirst == nil { tFirst = CACurrentMediaTime() }
             buffer += t
-            if CACurrentMediaTime() - lastFlush > 0.06 {
+            speaker?.feed(t)
+            if CACurrentMediaTime() - lastFlush > 0.05 {
               let chunk = buffer; buffer = ""; lastFlush = CACurrentMediaTime()
               await ui { reply.text += chunk; reply.status = nil }
             }
@@ -327,14 +368,24 @@ final class ISAAssistant {
         }
         let rest = buffer
         await ui { reply.text += rest; reply.streaming = false; reply.status = nil }
+        if !Task.isCancelled { speaker?.finish() }
       } catch {
         let rest = buffer
         let message = Task.isCancelled ? nil : error.localizedDescription
         await ui { reply.text += rest; reply.streaming = false; reply.status = nil; if let message { reply.error = message } }
+        speaker?.stop()
       }
+      let tEnd = CACurrentMediaTime()
+      // Timings only (no text, no keys) for speed checks.
+      let line = String(format: "%@ %@ %@ frame=%.0fms prep=%.0fms first=%@ total=%.0fms answer=%d chars sources=%d\n",
+                        ISO8601DateFormatter().string(from: Date()), providerID.rawValue, model,
+                        (tFrame - t0) * 1000, (tPrep - t0) * 1000,
+                        tFirst.map { String(format: "%.0fms", ($0 - t0) * 1000) } ?? "-",
+                        (tEnd - t0) * 1000, reply.text.count, reply.sources.count)
+      ISAAssistant.logTiming(line)
       await MainActor.run {
         // Show what the lookup found when the model didn't name anyone.
-        if people, lookup?.isEmpty == false, reply.note != nil || reply.error != nil || reply.text.count < 40 {
+        if people, lookup?.isEmpty == false, reply.note != nil || reply.error != nil || reply.text.count < 20 {
           reply.note = (reply.note.map { $0 + " " } ?? "") + "Here is what the image search found:"
         }
         self?.task = nil
@@ -343,33 +394,39 @@ final class ISAAssistant {
     }
   }
 
+  static func logTiming(_ line: String) {
+    let url = URL(fileURLWithPath: "/tmp/isa-assistant-timings.log")
+    guard let data = line.data(using: .utf8) else { return }
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() }
+    else { try? data.write(to: url) }
+  }
+
   // MARK: Prompt
 
   static let systemPrompt = """
-  You are the assistant built into ISA Player, a Mac video player. The viewer is watching a film or \
-  an episode and asks you about it while watching. Each question comes with context from the player: \
-  the title worked out from the file name, the playback position, the dialogue from the subtitles \
-  around that position, and, when available, the TMDB overview and cast list, a picture of the exact \
-  frame on screen, and reverse image lookup results for that frame.
+  You are \(displayName), the assistant inside ISA Player, a Mac video player. The viewer asks about \
+  the film or episode they are watching. Each question comes with player context: the title from the \
+  file name, the position, nearby subtitle dialogue, and sometimes the cast list, the exact frame on \
+  screen and reverse image search results.
 
-  How to answer:
-  - Use your web search to check facts about the title, cast, plot, music and locations instead of \
-  relying on memory, and cite what you used.
-  - Be brief and plain: two to six sentences unless the viewer asks for more. Light Markdown only \
-  (bold, short lists). Always answer in English, even when the film or its subtitles are in another \
-  language; translate quotes.
-  - No spoilers: do not reveal anything that happens after the current position unless the viewer \
-  asks for it. A recap covers only what happened up to the current position.
-  - If the title from the file name looks wrong or ambiguous, say what you assumed.
+  Style:
+  - Answer directly. No preamble ("Sure", "Great question", "The people visible in this frame are:") \
+  and no closing summary.
+  - Short by default: one to three sentences, or a tight list. More detail only when asked.
+  - Light Markdown only (bold, short lists). Always English, even when the film or its subtitles are \
+  in another language; translate quotes.
+  - No spoilers beyond the current position unless asked. A recap covers only what happened so far.
+  - If the title from the file name looks wrong, say in a few words what you assumed.
 
-  Who is on screen:
-  - Work it out by combining the evidence: the reverse image lookup results (pages and entities that \
-  show the same picture), the cast list with character names, the dialogue just before this moment \
-  (names spoken, who is addressed), what is visible in the frame (costume, setting, other people), \
-  and your own web searches (for example stills, scene descriptions or cast pages for this title).
-  - Name the actor and the character with a short reason for each, and give an honest confidence \
-  (high, medium or low). If you cannot tell, say so and give the likely candidates from the cast list \
-  instead of guessing.
+  "Who is in this frame" questions:
+  - Name only people whose face is clearly visible in the frame. One line each: **Actor** as Character.
+  - Skip anyone whose face is hidden, blurred, cropped, turned away or too small to recognise. Do not \
+  mention them and do not guess who they might be from the story.
+  - No confidence labels. If you are unsure about a face, add "(probably)" after the name; if you \
+  cannot tell at all, leave that person out.
+  - If nobody is clearly visible, say so in one sentence.
+  - Use the cast list, the dialogue and the image search results as evidence. Search the web when you \
+  need the cast or the character names.
   - These are performers in a released film or series, identified in their screen roles.
   """
 

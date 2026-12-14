@@ -602,7 +602,9 @@
 		</dict>
 	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>ISA Player turns spoken Japanese into English subtitles on this Mac. Audio never leaves your computer.</string>
+	<string>ISA Player turns speech into text on this Mac: Japanese dialogue into English subtitles, and your questions to Isa. Audio never leaves your computer.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Isa listens to your questions when you click the mic or hold I. Speech is turned into text on this Mac.</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSAppTransportSecurity</key>

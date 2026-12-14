@@ -20,10 +20,37 @@ enum ISAAssistantProviderID: String, CaseIterable {
 
   var displayName: String {
     switch self {
-    case .anthropic: return "Claude (Anthropic)"
+    case .anthropic: return "Claude"
     case .openai: return "OpenAI"
-    case .gemini: return "Gemini (Google)"
+    case .gemini: return "Gemini"
     }
+  }
+
+  /// A short hint shown beside a model in the picker ("fast" / "best"), from each provider's docs.
+  static func hint(for model: String) -> String? {
+    let fast = ["claude-haiku", "gpt-6-luna", "gpt-6.1-terra", "gemini-4-hydrogen", "flash"]
+    let best = ["claude-fable", "claude-opus", "gpt-6.3-astra", "gemini-4-carbon", "gemini-4-neon"]
+    if fast.contains(where: { model.contains($0) }) { return "fast" }
+    if best.contains(where: { model.contains($0) }) { return "best" }
+    return nil
+  }
+
+  /// "gemini-3.8-flash" → "Gemini 3.8 Flash", "claude-opus-5-5" → "Claude Opus 5.5", "gpt-6.2-sol" → "GPT-6.2 Sol".
+  static func prettyModel(_ id: String) -> String {
+    var name = id.hasPrefix("models/") ? String(id.dropFirst(7)) : id
+    // Claude ids write versions with dashes (opus-5-5); drop a trailing date.
+    if let r = name.range(of: #"-\d{8}$"#, options: .regularExpression) { name.removeSubrange(r) }
+    if name.hasPrefix("claude-") {
+      name = name.replacingOccurrences(of: #"-(\d+)-(\d)(?=$|-)"#, with: "-$1.$2", options: .regularExpression)
+    }
+    if name.lowercased().hasPrefix("gpt-") {
+      let rest = name.dropFirst(4).split(separator: "-", maxSplits: 1).map(String.init)
+      return "GPT-" + rest[0] + (rest.count > 1 ? " " + rest[1].split(separator: "-").map { $0.capitalized }.joined(separator: " ") : "")
+    }
+    return name.split(separator: "-").map { part -> String in
+      let p = String(part)
+      return p.first?.isNumber == true ? p : p.prefix(1).uppercased() + p.dropFirst()
+    }.joined(separator: " ")
   }
 
   /// Used when the model list can't be fetched and nothing was chosen.
@@ -74,6 +101,9 @@ struct ISAAssistantRequest {
   var system: String
   var turns: [ISAAssistantTurn]
   var webSearch = true
+  /// Quick answers: the lowest thinking level the model takes and fewer search rounds.
+  /// Off for "Search deeper".
+  var fast = true
 }
 
 struct ISAAssistantSource: Equatable {
@@ -245,6 +275,20 @@ struct ISAAnthropicClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
     ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"].contains { model == $0 || model.hasPrefix($0 + "-") }
   }
 
+  /// `output_config.effort`: Opus 4.5+, Sonnet 4.6+, Haiku 5+, Fable / Mythos.
+  static func supportsEffort(_ model: String) -> Bool {
+    if model.contains("fable") || model.contains("mythos") { return true }
+    let parts = model.split(separator: "-")
+    guard parts.count >= 3, let major = Int(parts[2]) else { return false }
+    let minor = parts.count >= 4 && parts[3].count <= 2 ? Int(parts[3]) ?? 0 : 0
+    switch parts[1] {
+    case "opus": return major > 4 || (major == 4 && minor >= 5)
+    case "sonnet": return major > 4 || (major == 4 && minor >= 6)
+    case "haiku": return major >= 5
+    default: return false
+    }
+  }
+
   /// The dynamic-filtering web search tool needs Claude 4.6 or later (Fable / Mythos included).
   static func webSearchType(for model: String) -> String {
     if model.contains("fable") || model.contains("mythos") { return "web_search_20260318" }
@@ -282,9 +326,13 @@ struct ISAAnthropicClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       "messages": messages,
     ]
     if request.webSearch {
-      body["tools"] = [["type": ISAAnthropicClient.webSearchType(for: request.model), "name": "web_search", "max_uses": 6]]
+      body["tools"] = [["type": ISAAnthropicClient.webSearchType(for: request.model), "name": "web_search",
+                        "max_uses": request.fast ? 2 : 6]]
     }
     if ISAAnthropicClient.supportsFallbacks(request.model) { body["fallbacks"] = "default" }
+    if ISAAnthropicClient.supportsEffort(request.model) {
+      body["output_config"] = ["effort": request.fast ? "low" : "high"]
+    }
     return body
   }
 
@@ -460,6 +508,11 @@ struct ISAOpenAIClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       body["tools"] = [["type": "web_search"]]
       body["include"] = ["web_search_call.action.sources"]
     }
+    // Reasoning models: GPT-5 and later, o-series. "low" is the lowest every GPT-6 model accepts.
+    let m = request.model.lowercased()
+    if m.range(of: #"^(o\d|gpt-([5-9]|\d\d))"#, options: .regularExpression) != nil {
+      body["reasoning"] = ["effort": request.fast ? "low" : "medium"]
+    }
     return body
   }
 
@@ -551,6 +604,11 @@ struct ISAGeminiClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       "contents": contents,
     ]
     if request.webSearch { body["tools"] = [["google_search": [String: Any]()]] }
+    // Gemini 3 and 4 take a thinking level (thinking can't be switched off; "low" is the lowest
+    // all of them accept). Without it Gemini 4 thinks at "high".
+    if request.model.range(of: #"gemini-([3-9]|\d\d)"#, options: .regularExpression) != nil {
+      body["generationConfig"] = ["thinkingConfig": ["thinkingLevel": request.fast ? "low" : "high"]]
+    }
     return body
   }
 

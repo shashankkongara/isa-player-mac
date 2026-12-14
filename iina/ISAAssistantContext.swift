@@ -24,6 +24,12 @@ enum ISAAssistantSettings {
     set { d.set(newValue, forKey: "isaAssistantEnabled") }
   }
 
+  /// Read answers aloud when the question was asked by voice.
+  static var speakAnswers: Bool {
+    get { d.object(forKey: "isaAssistantSpeak") as? Bool ?? true }
+    set { d.set(newValue, forKey: "isaAssistantSpeak") }
+  }
+
   static var provider: ISAAssistantProviderID {
     get { ISAAssistantProviderID(rawValue: d.string(forKey: "isaAssistantProvider") ?? "") ?? .anthropic }
     set { d.set(newValue.rawValue, forKey: "isaAssistantProvider") }
@@ -101,8 +107,9 @@ enum ISAAssistantKeychain {
     return d.string(forKey: "isaAssistantTestKey") ?? "test-key"
   }
 
-  /// The key to use for a request. Reads the Keychain: call off the main thread.
-  static func key(_ a: Account) -> String? { read(a) ?? testKey(a) }
+  /// The key to use for a request. Reads the Keychain: call off the main thread. With a test server
+  /// set up for this account the Keychain is not touched at all.
+  static func key(_ a: Account) -> String? { testKey(a) ?? read(a) }
 
   /// Whether a request can be made (a key is saved, or a test server is set up).
   static func usable(_ a: Account) -> Bool { has(a) || testKey(a) != nil }
@@ -316,19 +323,22 @@ enum ISAAssistantDialogue {
 // MARK: - The exact frame
 
 /// One offscreen engine per open file for exact frames (like the seek previews, but with exact
-/// seeking and a larger picture). Freed two minutes after the last use.
+/// seeking and a larger picture). Freed two minutes after the last use. All calls on one serial queue.
 final class ISAAssistantFrameGrabber {
-  static let width = 1568
+  static let width = 1280
   private var renderer: ISAPreviewRenderer?
   private var idleTimer: DispatchWorkItem?
+  /// The last frame drawn, so a frame grabbed ahead of the question (on pause) is reused.
+  private var last: (path: String, time: Double, result: (Data, CGImage, Double))?
 
   private var detected: [String: (x: Int, y: Int, w: Int, h: Int, fw: Int, fh: Int)?] = [:]
 
   /// Draws the frame at `time` and returns it as a JPEG, black bars cut off. Blocks; call off the main thread.
-  /// `crop` is the bar crop the player already knows; without one, a local file is checked here
-  /// (the detector takes ~0.1 s on a 4K file; skipped on network drives).
+  /// `crop` is the bar crop the player already knows; without one, a local file is checked with the
+  /// detector, and any remaining black border is trimmed from the picture itself.
   func jpeg(path: String, time: Double, crop knownCrop: (x: Int, y: Int, w: Int, h: Int, fw: Int, fh: Int)?,
             isLocal: Bool = true) -> (Data, CGImage, Double)? {
+    if let last, last.path == path, abs(last.time - time) < 0.02 { scheduleIdle(); return last.result }
     var crop = knownCrop
     if crop == nil, isLocal {
       if let cached = detected[path] { crop = cached } else {
@@ -354,11 +364,47 @@ final class ISAAssistantFrameGrabber {
                           width: Double(crop.w) * kx, height: Double(crop.h) * ky).integral
         if rect.width > 64, rect.height > 64, let cut = image.cropping(to: rect) { image = cut }
       }
+      if let rect = ISAAssistantFrameGrabber.contentRect(image), let cut = image.cropping(to: rect) { image = cut }
       let rep = NSBitmapImageRep(cgImage: image)
       if let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) { result = (data, image, frame.time) }
     }
+    if let result { last = (path, time, result) }
     scheduleIdle()
     return result
+  }
+
+  /// The picture without its black border (rows/columns that are almost entirely black), or nil
+  /// when there is no border worth cutting. Works on any frame, so network files lose their bars too.
+  static func contentRect(_ image: CGImage) -> CGRect? {
+    let w = 160, h = max(2, Int(Double(w) * Double(image.height) / Double(max(1, image.width))))
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .low
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+    func dark(_ x: Int, _ y: Int) -> Bool {
+      let i = (y * w + x) * 4
+      return max(pixels[i], pixels[i + 1], pixels[i + 2]) < 28
+    }
+    func rowDark(_ y: Int) -> Bool { (0..<w).filter { dark($0, y) }.count >= w * 97 / 100 }
+    func colDark(_ x: Int, _ y0: Int, _ y1: Int) -> Bool {
+      let n = y1 - y0 + 1
+      return n > 0 && (y0...y1).filter { dark(x, $0) }.count >= n * 97 / 100
+    }
+    var top = 0, bottom = h - 1
+    while top < h / 3, rowDark(top) { top += 1 }
+    while bottom > h * 2 / 3, rowDark(bottom) { bottom -= 1 }
+    var left = 0, right = w - 1
+    while left < w / 3, colDark(left, top, bottom) { left += 1 }
+    while right > w * 2 / 3, colDark(right, top, bottom) { right -= 1 }
+    // A border of one sample is noise; keep the picture whole.
+    guard top > 1 || h - 1 - bottom > 1 || left > 1 || w - 1 - right > 1 else { return nil }
+    let kx = Double(image.width) / Double(w), ky = Double(image.height) / Double(h)
+    // Bitmap rows start at the top of the picture.
+    let rect = CGRect(x: Double(left) * kx, y: Double(top) * ky,
+                      width: Double(right - left + 1) * kx, height: Double(bottom - top + 1) * ky).integral
+    guard rect.width > 64, rect.height > 64 else { return nil }
+    return rect.insetBy(dx: rect.minX > 0 ? 2 : 0, dy: rect.minY > 0 ? 2 : 0)
   }
 
   private func scheduleIdle() {

@@ -163,6 +163,56 @@ enum ISAAssistantSelfTest {
     let msg = ISAAssistantHTTP.errorMessage(status: 401, body: Data(#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#.utf8))
     check("error message from body", msg.contains("invalid x-api-key") && msg.contains("401"), msg)
 
+    // Speed settings: quick answers by default, more thinking and searching for "Search deeper".
+    var fastA = request; fastA.model = "claude-opus-5-5"
+    let fa = ISAAnthropicClient().makeBody(fastA)
+    var deepA = fastA; deepA.fast = false
+    let da = ISAAnthropicClient().makeBody(deepA)
+    check("anthropic fast: effort low, 2 searches", (fa["output_config"] as? [String: Any])?["effort"] as? String == "low"
+          && ((fa["tools"] as? [[String: Any]])?.first?["max_uses"] as? Int) == 2)
+    check("anthropic deeper: effort high, 6 searches", (da["output_config"] as? [String: Any])?["effort"] as? String == "high"
+          && ((da["tools"] as? [[String: Any]])?.first?["max_uses"] as? Int) == 6)
+    var oldA = fastA; oldA.model = "claude-haiku-4-5"
+    check("anthropic: no effort on haiku 4.5", ISAAnthropicClient().makeBody(oldA)["output_config"] == nil)
+    var fg = request; fg.model = "gemini-3.8-flash"
+    let gThink = ((ISAGeminiClient().makeBody(fg)["generationConfig"] as? [String: Any])?["thinkingConfig"] as? [String: Any])?["thinkingLevel"] as? String
+    check("gemini fast: thinkingLevel low", gThink == "low", "\(gThink ?? "nil")")
+    fg.model = "gemini-2.5-flash"
+    check("gemini 2.5: no thinkingLevel", ISAGeminiClient().makeBody(fg)["generationConfig"] == nil)
+    var fo = request; fo.model = "gpt-6.2-sol"
+    check("openai fast: reasoning low", (ISAOpenAIClient().makeBody(fo)["reasoning"] as? [String: Any])?["effort"] as? String == "low")
+    fo.model = "gpt-4.1"
+    check("openai gpt-4.1: no reasoning", ISAOpenAIClient().makeBody(fo)["reasoning"] == nil)
+
+    // Friendly model names.
+    for (id, want) in [("gemini-3.8-flash", "Gemini 3.8 Flash"), ("claude-opus-5-5", "Claude Opus 5.5"), ("gpt-6.2-sol", "GPT-6.2 Sol"),
+                       ("claude-haiku-4-5-20251001", "Claude Haiku 4.5"), ("models/gemini-4-hydrogen", "Gemini 4 Hydrogen"),
+                       ("claude-fable-5-2", "Claude Fable 5.2"), ("gpt-6-luna", "GPT-6 Luna")] {
+      let got = ISAAssistantProviderID.prettyModel(id)
+      check("model name \(id)", got == want, got)
+    }
+    check("source site name", ISAAssistantChatRenderer.siteName(.init(url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/x", title: "wikipedia.org")) == "wikipedia.org"
+          && ISAAssistantChatRenderer.siteName(.init(url: "https://en.wikipedia.org/wiki/X", title: "X – Wikipedia")) == "wikipedia.org")
+
+    // Black border trimmed from a frame (letterbox 1280x720 with a 1280x540 picture).
+    if let ctx = CGContext(data: nil, width: 1280, height: 720, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                           bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+      ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 1280, height: 720))
+      ctx.setFillColor(CGColor(red: 0.6, green: 0.4, blue: 0.3, alpha: 1)); ctx.fill(CGRect(x: 0, y: 90, width: 1280, height: 540))
+      if let img = ctx.makeImage() {
+        let rect = ISAAssistantFrameGrabber.contentRect(img)
+        check("black bars trimmed", rect.map { abs($0.height - 540) < 16 && $0.width > 1270 } ?? false, "\(String(describing: rect))")
+      }
+      ctx.setFillColor(CGColor(red: 0.6, green: 0.4, blue: 0.3, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 1280, height: 720))
+      if let img = ctx.makeImage() { check("full frame left whole", ISAAssistantFrameGrabber.contentRect(img) == nil) }
+    }
+
+    // What is read aloud: no Markdown, no link targets.
+    let spoken = ISAAssistantSpeaker.plain("- **Prabhas** as [Raja Saab](https://x.y)")
+    check("speech text plain", spoken == "Prabhas as Raja Saab", spoken)
+    check("prompt names Isa and bans guessing", ISAAssistant.systemPrompt.contains("You are Isa")
+          && ISAAssistant.systemPrompt.contains("Name only people whose face is clearly visible"))
+
     lines.append("\n\(lines.count - failures) passed, \(failures) failed")
     try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
   }

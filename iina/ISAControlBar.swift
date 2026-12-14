@@ -633,7 +633,7 @@ final class ISAControlBar: NSView {
   private let speedButton = ISABarButton(symbols: ["gauge.with.dots.needle.67percent", "speedometer"], toolTip: "Playback speed")
   private let settingsButton = ISABarButton(symbols: ["slider.horizontal.3"],
                                             tag: Preference.ToolBarButton.settings.rawValue, toolTip: "Video, audio and subtitle settings")
-  private let assistantButton = ISABarButton(symbols: ["sparkles"], toolTip: "Ask the assistant (I)")
+  private let assistantButton = ISABarButton(symbols: ["sparkles"], toolTip: "Ask \(ISAAssistant.displayName) (I · hold to talk)")
   private let fullScreenButton = ISABarButton(symbols: ["arrow.up.left.and.arrow.down.right"],
                                               tag: Preference.ToolBarButton.fullScreen.rawValue, toolTip: "Full screen (F)")
 
@@ -1125,6 +1125,44 @@ final class ISAControlBar: NSView {
     center?.rightInset = 0
   }
 
+  // MARK: The I key: tap to open/close, hold to talk
+
+  private var assistantKeyTimer: DispatchWorkItem?
+  private var assistantKeyHolding = false
+
+  static func isAssistantKey(_ event: NSEvent) -> Bool {
+    let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    return mods.isEmpty && event.charactersIgnoringModifiers?.lowercased() == "i"
+  }
+
+  func assistantKeyDown() {
+    assistantKeyTimer?.cancel()
+    assistantKeyHolding = false
+    let item = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      self.assistantKeyHolding = true
+      self.mainWindow.showUI()
+      self.openAssistant()
+      self.assistantPanel?.showSettings(false)
+      self.assistantPanel?.startListening(hold: true)
+    }
+    assistantKeyTimer = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: item)
+  }
+
+  func assistantKeyUp() {
+    assistantKeyTimer?.cancel()
+    assistantKeyTimer = nil
+    if assistantKeyHolding {
+      assistantKeyHolding = false
+      assistantPanel?.finishListening(send: true)
+      return
+    }
+    if assistantPanel?.stopSpeakingIfNeeded() == true { return }
+    mainWindow.showUI()
+    toggleAssistant()
+  }
+
   /// `script-message isa-assistant open|close|toggle|settings|chat|ask <text>|chip <n>|clear|stop|
   /// dump <file>|frame <file>|context <file>|title <text>|selftest <file>`
   func handleAssistantMessage(_ args: [String]) {
@@ -1157,6 +1195,32 @@ final class ISAControlBar: NSView {
     case "context" where args.count > 1: player.isaAssistant.saveContext(to: args[1])
     case "title" where args.count > 1: player.isaAssistant.setTitle(args.dropFirst().joined(separator: " "))
     case "selftest" where args.count > 1: ISAAssistantSelfTest.run(to: args[1])
+    case "orb":
+      // Pin the orb's state for screenshots: orb idle|listening|thinking|answering|error|auto [level].
+      let states: [String: ISAAssistantOrb.State] = ["idle": .idle, "listening": .listening, "thinking": .thinking,
+                                                     "answering": .answering, "error": .error]
+      assistantPanel?.forcedOrbState = args.count > 1 ? states[args[1]] : nil
+      if args.count > 2, let level = Float(args[2]) {
+        assistantPanel?.bigOrb.setLevel(level); assistantPanel?.headerOrb.setLevel(level)
+      }
+    case "listen": openAssistant(); assistantPanel?.startListening(hold: args.count > 1 && args[1] == "hold")
+    case "listenstop": assistantPanel?.finishListening(send: args.count > 1 && args[1] == "send")
+    case "sources" where args.count > 1:
+      if let i = Int(args[1]), player.isaAssistant.messages.indices.contains(i) {
+        assistantPanel?.toggleSources(player.isaAssistant.messages[i])
+      }
+    case "deeper" where args.count > 1:
+      if let i = Int(args[1]), player.isaAssistant.messages.indices.contains(i) {
+        player.isaAssistant.askDeeper(player.isaAssistant.messages[i])
+      }
+    case "speak" where args.count > 1:
+      // Voice-output check: read a sentence with the chosen voice.
+      let sp = assistantPanel?.speaker ?? ISAAssistantSpeaker()
+      sp.feed(args.dropFirst().joined(separator: " ")); sp.finish()
+    case "transcribe" where args.count > 2: ISAVoiceSelfTest.transcribe(args[1], to: args[2])
+    case "voices" where args.count > 1:
+      let v = ISAAssistantSpeaker.voice
+      try? "\(v?.name ?? "none") \(v?.language ?? "") quality=\(v?.quality.rawValue ?? 0)\n".write(toFile: args[1], atomically: true, encoding: .utf8)
     case "models":
       // Test hook: press "Refresh list"; "models <file>" writes the status line and the cached list.
       openAssistant(); assistantPanel?.showSettings(true)
@@ -1179,6 +1243,14 @@ final class ISAControlBar: NSView {
     if args.first == "winid", args.count > 1 {
       // The window's number, for `screencapture -l` (works for a window on another Space too).
       try? "\(mainWindow.window?.windowNumber ?? 0)".write(toFile: args[1], atomically: true, encoding: .utf8)
+      return
+    }
+    if args.first == "winsize", args.count > 2, let w = Double(args[1]), let h = Double(args[2]), let win = mainWindow.window {
+      // Tests: resize the window (points), keeping its top-left corner.
+      var f = win.frame
+      f.origin.y += f.height - h
+      f.size = NSSize(width: w, height: h)
+      win.setFrame(f, display: true)
       return
     }
     if args.first == "bars" { player.toggleBlackBars(); return }

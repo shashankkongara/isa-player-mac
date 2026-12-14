@@ -565,5 +565,7 @@ The test tools only ever close that test copy, never the ISA Player you're watch
 ISA Player is a modified version of [IINA](https://github.com/iina/iina) by Collider LI and the IINA
 contributors, and is distributed under the same license, the **GNU General Public License v3**
 ([LICENSE](LICENSE)). It builds on [mpv](https://mpv.io), [libplacebo](https://code.videolan.org/videolan/libplacebo),
-[FFmpeg](https://ffmpeg.org) and [libass](https://github.com/libass/libass). The git history keeps
+[FFmpeg](https://ffmpeg.org) and [libass](https://github.com/libass/libass). The Beta's assistant, Isa,
+can look up titles, plots and cast with [TMDB](https://www.themoviedb.org): this product uses the TMDB
+API but is not endorsed or certified by TMDB. The git history keeps
 IINA's full history, with ISA Player's changes on top.

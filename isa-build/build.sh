@@ -15,7 +15,7 @@ NAME="ISA Player"; BUNDLE_ID=com.isaplayer.app; DERIVED=build.noindex; INSTALL=0
 for arg in "$@"; do
   case $arg in
     --install) INSTALL=1 ;;
-    --beta) NAME="ISA Player Beta"; BUNDLE_ID=com.isaplayer.beta; DERIVED=build-beta.noindex ;;
+    --beta) NAME="ISA Player Beta"; BUNDLE_ID=com.isaplayer.beta; DERIVED=${ISA_BETA_DERIVED:-build-beta.noindex} ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done

@@ -1116,6 +1116,10 @@ final class ISAControlBar: NSView {
     assistantButton.isOn = true
     p.show(in: host)
     center?.rightInset = host.bounds.width - p.frame.minX
+    // Keep the bar up (and the pointer) while the panel is open.
+    isHidden = false
+    if alphaValue < 1 { animator().alphaValue = 1 }
+    mainWindow.fadeableViews.update()
   }
 
   /// The sparkle button's centre in `view`'s coordinates (where Isa's panel opens from).
@@ -1129,6 +1133,10 @@ final class ISAControlBar: NSView {
     assistantPanel = nil
     assistantButton.isOn = false
     center?.rightInset = 0
+    // Normal auto-hide again, starting from now.
+    mainWindow.fadeableViews.update()
+    if mainWindow.animationState == .shown || mainWindow.animationState == .willShow { mainWindow.updateTimer() }
+    else { mainWindow.hideUI() }   // everything else already faded: let the bar follow
   }
 
   /// `script-message isa-assistant open|close|toggle|settings|chat|ask <text>|chip <n>|clear|stop|
@@ -1156,6 +1164,13 @@ final class ISAControlBar: NSView {
         player.isaAssistant.ask(ISAAssistant.chips[i], attachFrame: i <= 1)
       }
     case "clear": player.isaAssistant.clear()
+    case "uistate" where args.count > 1:
+      // Test: is the bar up while Isa is open, and does it fade again after?
+      let c = center
+      let text = "panel=\(isAssistantOpen) sparkleOn=\(assistantButton.isOn) bar.hidden=\(isHidden) bar.alpha=\(alphaValue) "
+        + "center.hidden=\(c?.isHidden ?? true) center.alpha=\(c?.alphaValue ?? 0) state=\(mainWindow.animationState) fs=\(mainWindow.fsState.isFullscreen)\n"
+      try? text.write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "closewindow": mainWindow.window?.close()   // test: the panel must not come back
     case "stop": player.isaAssistant.stop()
     case "type" where args.count > 1: assistantPanel?.input.stringValue = args.dropFirst().joined(separator: " ")
     case "dump" where args.count > 1: player.isaAssistant.dump(to: args[1], panelOpen: isAssistantOpen)

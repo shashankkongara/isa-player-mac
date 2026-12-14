@@ -104,6 +104,29 @@ struct ISAAssistantRequest {
   /// Quick answers: the lowest thinking level the model takes and fewer search rounds.
   /// Off for "Search deeper".
   var fast = true
+  /// Isa's tools (look at the frame, read the dialogue, control the player) and who runs them.
+  var tools: [ISAToolSpec] = []
+  var toolHandler: ISAToolHandler? = nil
+  /// Tool rounds before the model must answer.
+  var maxToolRounds = 6
+}
+
+/// One tool round: the calls the model made, run in order, with results in the same order.
+enum ISAToolLoop {
+  static func run(_ calls: [ISAToolCall], handler: ISAToolHandler?) async -> [ISAToolResult] {
+    var results: [ISAToolResult] = []
+    for call in calls {
+      if Task.isCancelled { results.append(.init(text: "Cancelled.", isError: true)); continue }
+      results.append(await handler?(call) ?? .init(text: "Tools are not available.", isError: true))
+    }
+    return results
+  }
+
+  static func parseArgs(_ json: String?) -> [String: Any] {
+    guard let json, let data = json.data(using: .utf8),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+    return obj
+  }
 }
 
 struct ISAAssistantSource: Equatable {
@@ -325,10 +348,14 @@ struct ISAAnthropicClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       "system": request.system,
       "messages": messages,
     ]
-    if request.webSearch {
-      body["tools"] = [["type": ISAAnthropicClient.webSearchType(for: request.model), "name": "web_search",
-                        "max_uses": request.fast ? 2 : 6]]
+    var tools: [[String: Any]] = request.tools.map {
+      ["name": $0.name, "description": $0.description, "input_schema": $0.parameters]
     }
+    if request.webSearch {
+      tools.append(["type": ISAAnthropicClient.webSearchType(for: request.model), "name": "web_search",
+                    "max_uses": request.fast ? 2 : 6])
+    }
+    if !tools.isEmpty { body["tools"] = tools }
     if ISAAnthropicClient.supportsFallbacks(request.model) { body["fallbacks"] = "default" }
     if ISAAnthropicClient.supportsEffort(request.model) {
       body["output_config"] = ["effort": request.fast ? "low" : "high"]
@@ -349,6 +376,7 @@ struct ISAAnthropicClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
           var body = makeBody(request)
           let url = URL(string: ISAAssistantHTTP.base("anthropic", "https://api.anthropic.com") + "/v1/messages")!
           var resumes = 0
+          var rounds = 0
           var seenSources = Set<String>()
           while true {
             let parser = ISAAnthropicStreamParser()
@@ -367,6 +395,34 @@ struct ISAAnthropicClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
               body["messages"] = messages
               if let container = parser.containerID { body["container"] = container }
               continue
+            }
+            // Isa's own tools: run them, send the results back, let the model go on.
+            if parser.stopReason == "tool_use", !request.tools.isEmpty {
+              let blocks = parser.blocksForResume()
+              let calls = blocks.filter { $0["type"] as? String == "tool_use" }.map {
+                ISAToolCall(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", args: $0["input"] as? [String: Any] ?? [:])
+              }
+              if !calls.isEmpty {
+                rounds += 1
+                let results = await ISAToolLoop.run(calls, handler: request.toolHandler)
+                try Task.checkCancellation()
+                var messages = body["messages"] as? [[String: Any]] ?? []
+                messages.append(["role": "assistant", "content": blocks])
+                messages.append(["role": "user", "content": zip(calls, results).map { call, r -> [String: Any] in
+                  var content: [[String: Any]] = [["type": "text", "text": r.text]]
+                  if let jpeg = r.jpeg {
+                    content.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": jpeg.base64EncodedString()]])
+                  }
+                  var block: [String: Any] = ["type": "tool_result", "tool_use_id": call.id, "content": content]
+                  if r.isError { block["is_error"] = true }
+                  return block
+                }])
+                body["messages"] = messages
+                if let container = parser.containerID { body["container"] = container }
+                // Last round: answer with what there is.
+                if rounds >= request.maxToolRounds { body["tool_choice"] = ["type": "none"] }
+                continue
+              }
             }
             switch parser.stopReason {
             case "refusal": continuation.yield(.refusal(parser.refusalExplanation))
@@ -413,6 +469,9 @@ final class ISAAnthropicStreamParser {
       guard let index = event["index"] as? Int, let block = event["content_block"] as? [String: Any] else { break }
       blocks[index] = block
       switch block["type"] as? String {
+      case "tool_use":
+        // Isa's own tool; its input arrives as JSON deltas and is set at content_block_stop.
+        blocks[index]?["input"] = [String: Any]()
       case "server_tool_use":
         if block["name"] as? String == "web_search" { out.append(.status("Searching the web…")) }
         else if block["name"] as? String == "web_fetch" { out.append(.status("Reading a page…")) }
@@ -504,15 +563,23 @@ struct ISAOpenAIClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       "stream": true,
       "store": false,
     ]
-    if request.webSearch {
-      body["tools"] = [["type": "web_search"]]
-      body["include"] = ["web_search_call.action.sources"]
+    var tools: [[String: Any]] = request.tools.map {
+      ["type": "function", "name": $0.name, "description": $0.description, "parameters": $0.parameters, "strict": false]
     }
+    var include: [String] = []
+    if request.webSearch {
+      tools.append(["type": "web_search"])
+      include.append("web_search_call.action.sources")
+    }
+    if !tools.isEmpty { body["tools"] = tools }
     // Reasoning models: GPT-5 and later, o-series. "low" is the lowest every GPT-6 model accepts.
     let m = request.model.lowercased()
     if m.range(of: #"^(o\d|gpt-([5-9]|\d\d))"#, options: .regularExpression) != nil {
       body["reasoning"] = ["effort": request.fast ? "low" : "medium"]
+      // Nothing is stored (store: false), so a tool round carries the reasoning back encrypted.
+      if !request.tools.isEmpty { include.append("reasoning.encrypted_content") }
     }
+    if !include.isEmpty { body["include"] = include }
     return body
   }
 
@@ -521,18 +588,58 @@ struct ISAOpenAIClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       let task = Task {
         do {
           let url = URL(string: ISAAssistantHTTP.base("openai", "https://api.openai.com") + "/v1/responses")!
-          let http = try ISAAssistantHTTP.jsonRequest(url, body: makeBody(request), headers: ["Authorization": "Bearer \(key)"])
-          let parser = ISAOpenAIStreamParser()
-          for try await event in ISAAssistantHTTP.events(http) {
-            for out in try parser.handle(event) { continuation.yield(out) }
+          var body = makeBody(request)
+          var rounds = 0
+          while true {
+            let http = try ISAAssistantHTTP.jsonRequest(url, body: body, headers: ["Authorization": "Bearer \(key)"])
+            let parser = ISAOpenAIStreamParser()
+            for try await event in ISAAssistantHTTP.events(http) {
+              for out in try parser.handle(event) { continuation.yield(out) }
+            }
+            if !parser.finished { throw ISAAssistantError("The answer was interrupted.") }
+            let calls = parser.functionCalls
+            guard !calls.isEmpty, !request.tools.isEmpty else { break }
+            rounds += 1
+            let results = await ISAToolLoop.run(calls, handler: request.toolHandler)
+            try Task.checkCancellation()
+            var input = body["input"] as? [[String: Any]] ?? []
+            input += ISAOpenAIClient.itemsForNextRound(parser.outputItems)
+            for (call, r) in zip(calls, results) {
+              var output: Any = r.text
+              if let jpeg = r.jpeg {
+                output = [["type": "input_text", "text": r.text],
+                          ["type": "input_image", "image_url": "data:image/jpeg;base64," + jpeg.base64EncodedString(), "detail": "high"]]
+              }
+              input.append(["type": "function_call_output", "call_id": call.id, "output": output])
+            }
+            body["input"] = input
+            if rounds >= request.maxToolRounds { body["tool_choice"] = "none" }
           }
-          if !parser.finished { throw ISAAssistantError("The answer was interrupted.") }
           continuation.finish()
         } catch {
           continuation.finish(throwing: error)
         }
       }
       continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  /// The model's output items sent back as input for the next tool round (nothing is stored on
+  /// the server). Web search calls are left out (their results are already in the text); ids of
+  /// messages and calls are dropped, reasoning items keep theirs with the encrypted content.
+  static func itemsForNextRound(_ items: [[String: Any]]) -> [[String: Any]] {
+    items.compactMap { item in
+      var i = item
+      switch item["type"] as? String {
+      case "reasoning": return i["encrypted_content"] == nil ? nil : i
+      case "function_call":
+        i["id"] = nil; i["status"] = nil
+        return i
+      case "message":
+        i["id"] = nil; i["status"] = nil
+        return i
+      default: return nil
+      }
     }
   }
 
@@ -550,9 +657,21 @@ struct ISAOpenAIClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
 final class ISAOpenAIStreamParser {
   private(set) var finished = false
   private var seen = Set<String>()
+  /// Every output item of the response, as the server sent it.
+  private(set) var outputItems: [[String: Any]] = []
+
+  var functionCalls: [ISAToolCall] {
+    outputItems.filter { $0["type"] as? String == "function_call" }.map {
+      ISAToolCall(id: $0["call_id"] as? String ?? "", name: $0["name"] as? String ?? "", args: ISAToolLoop.parseArgs($0["arguments"] as? String))
+    }
+  }
 
   func handle(_ event: [String: Any]) throws -> [ISAAssistantEvent] {
     switch event["type"] as? String {
+    case "response.output_item.done":
+      if let item = event["item"] as? [String: Any] { outputItems.append(item) }
+    case "response.output_item.added":
+      if let item = event["item"] as? [String: Any], item["type"] as? String == "function_call" { return [.status("Working…")] }
     case "response.output_text.delta":
       return [.text(event["delta"] as? String ?? "")]
     case "response.refusal.delta":
@@ -568,6 +687,8 @@ final class ISAOpenAIStreamParser {
       }
     case "response.completed":
       finished = true
+      // The full list, in order, when the server includes it.
+      if let output = (event["response"] as? [String: Any])?["output"] as? [[String: Any]], !output.isEmpty { outputItems = output }
     case "response.incomplete":
       finished = true
       let reason = ((event["response"] as? [String: Any])?["incomplete_details"] as? [String: Any])?["reason"] as? String
@@ -603,13 +724,61 @@ struct ISAGeminiClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
       "system_instruction": ["parts": [["text": request.system]]],
       "contents": contents,
     ]
-    if request.webSearch { body["tools"] = [["google_search": [String: Any]()]] }
+    var tools: [[String: Any]] = []
+    var declarations: [[String: Any]] = request.tools.map { t in
+      var d: [String: Any] = ["name": t.name, "description": t.description]
+      if t.hasParameters { d["parameters"] = t.parameters }
+      return d
+    }
+    let combine = !ISAGeminiClient.cannotCombine.contains(request.model)
+    if request.webSearch && !request.tools.isEmpty && !combine {
+      declarations.append(ISAGeminiClient.searchWebDeclaration)
+    }
+    if !declarations.isEmpty { tools.append(["functionDeclarations": declarations]) }
+    if request.webSearch && (request.tools.isEmpty || combine) { tools.append(["google_search": [String: Any]()]) }
+    if !tools.isEmpty { body["tools"] = tools }
+    // Built-in search together with our functions: the server's own search steps come back in
+    // the reply and are sent back with the next round (tool context circulation).
+    if request.webSearch && !request.tools.isEmpty && combine {
+      body["toolConfig"] = ["includeServerSideToolInvocations": true]
+    }
     // Gemini 3 and 4 take a thinking level (thinking can't be switched off; "low" is the lowest
     // all of them accept). Without it Gemini 4 thinks at "high".
     if request.model.range(of: #"gemini-([3-9]|\d\d)"#, options: .regularExpression) != nil {
       body["generationConfig"] = ["thinkingConfig": ["thinkingLevel": request.fast ? "low" : "high"]]
     }
     return body
+  }
+
+  /// Models that refused Google Search together with functions (this run of the app).
+  nonisolated(unsafe) static var cannotCombine = Set<String>()
+
+  static let searchWebDeclaration: [String: Any] = [
+    "name": "search_web",
+    "description": "Search the web (Google) for background: the title, cast, characters, people, places, facts. Not for what was said or shown at this moment.",
+    "parameters": ["type": "object", "properties": ["query": ["type": "string"]], "required": ["query"]],
+  ]
+
+  /// `search_web` when the model can't use Google Search beside functions: a separate grounded call.
+  private func searchWeb(_ query: String, model: String, key: String,
+                         continuation: AsyncThrowingStream<ISAAssistantEvent, Error>.Continuation) async -> ISAToolResult {
+    continuation.yield(.status("Searching the web…"))
+    var request = ISAAssistantRequest(model: model, system: "Answer from Google Search results with the facts found. Be brief.",
+                                      turns: [ISAAssistantTurn(role: .user, text: query)])
+    request.webSearch = true
+    var text = ""
+    do {
+      for try await event in stream(request, key: key) {
+        switch event {
+        case .text(let t): text += t
+        case .source(let s): continuation.yield(.source(s))
+        default: break
+        }
+      }
+    } catch {
+      return .init(text: "Search failed: \(error.localizedDescription)", isError: true)
+    }
+    return .init(text: text.isEmpty ? "No results." : text)
   }
 
   private func modelPath(_ model: String) -> String {
@@ -623,12 +792,58 @@ struct ISAGeminiClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
           let base = ISAAssistantHTTP.base("gemini", "https://generativelanguage.googleapis.com")
           let model = modelPath(request.model).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? request.model
           let url = URL(string: "\(base)/v1beta/\(model):streamGenerateContent?alt=sse")!
-          let http = try ISAAssistantHTTP.jsonRequest(url, body: makeBody(request), headers: ["x-goog-api-key": key])
-          let parser = ISAGeminiStreamParser()
-          for try await event in ISAAssistantHTTP.events(http) {
-            for out in try parser.handle(event) { continuation.yield(out) }
+          var body = makeBody(request)
+          var rounds = 0
+          var retriedWithoutCombine = false
+          var allQueries: [String] = []
+          while true {
+            let http = try ISAAssistantHTTP.jsonRequest(url, body: body, headers: ["x-goog-api-key": key])
+            let parser = ISAGeminiStreamParser()
+            do {
+              for try await event in ISAAssistantHTTP.events(http) {
+                for out in try parser.handle(event) { continuation.yield(out) }
+              }
+            } catch let error as ISAAssistantError where !retriedWithoutCombine && rounds == 0 && body["toolConfig"] != nil
+                      && error.message.range(of: "combin|built-in tool|server.?side|toolConfig|include_server", options: [.regularExpression, .caseInsensitive]) != nil {
+              // This model can't mix Google Search with functions: offer search as a function instead.
+              ISAGeminiClient.cannotCombine.insert(request.model)
+              retriedWithoutCombine = true
+              body = makeBody(request)
+              continue
+            }
+            allQueries += parser.queries.filter { !allQueries.contains($0) }
+            let calls = parser.functionCalls
+            guard !calls.isEmpty, !request.tools.isEmpty else {
+              for out in parser.finish(queries: allQueries) { continuation.yield(out) }
+              break
+            }
+            rounds += 1
+            var results: [ISAToolResult] = []
+            for call in calls {
+              if call.name == ISAGeminiClient.searchWebDeclaration["name"] as? String {
+                results.append(await searchWeb(call.args["query"] as? String ?? "", model: request.model, key: key, continuation: continuation))
+              } else {
+                results += await ISAToolLoop.run([call], handler: request.toolHandler)
+              }
+            }
+            try Task.checkCancellation()
+            var contents = body["contents"] as? [[String: Any]] ?? []
+            contents.append(["role": "model", "parts": parser.modelParts])
+            contents.append(["role": "user", "parts": zip(calls, results).map { call, r -> [String: Any] in
+              var response: [String: Any] = ["name": call.name, "response": r.isError ? ["error": r.text] : ["result": r.text]]
+              if !call.id.isEmpty { response["id"] = call.id }
+              if let jpeg = r.jpeg {
+                response["parts"] = [["inlineData": ["mimeType": "image/jpeg", "data": jpeg.base64EncodedString()]]]
+              }
+              return ["functionResponse": response]
+            }])
+            body["contents"] = contents
+            if rounds >= request.maxToolRounds {
+              var config = body["toolConfig"] as? [String: Any] ?? [:]
+              config["functionCallingConfig"] = ["mode": "NONE"]
+              body["toolConfig"] = config
+            }
           }
-          for out in parser.finish() { continuation.yield(out) }
           continuation.finish()
         } catch {
           continuation.finish(throwing: error)
@@ -661,9 +876,28 @@ struct ISAGeminiClient: ISAAssistantProvider, ISAAssistantRequestBuilding {
 }
 
 final class ISAGeminiStreamParser {
-  private var queries: [String] = []
+  private(set) var queries: [String] = []
   private var seen = Set<String>()
   private var finishReason: String?
+  /// The model's parts as received (text merged), sent back unchanged in a tool round: function
+  /// calls and the server's own search steps carry thought signatures that must come back.
+  private(set) var modelParts: [[String: Any]] = []
+
+  var functionCalls: [ISAToolCall] {
+    modelParts.compactMap { part in
+      guard let call = part["functionCall"] as? [String: Any], let name = call["name"] as? String else { return nil }
+      return ISAToolCall(id: call["id"] as? String ?? "", name: name, args: call["args"] as? [String: Any] ?? [:])
+    }
+  }
+
+  private func keep(_ part: [String: Any]) {
+    let plainText = { (p: [String: Any]) in p.keys.allSatisfy { $0 == "text" } && p["text"] is String }
+    if plainText(part), let last = modelParts.last, plainText(last) {
+      modelParts[modelParts.count - 1]["text"] = (last["text"] as! String) + (part["text"] as! String)
+    } else {
+      modelParts.append(part)
+    }
+  }
 
   func handle(_ event: [String: Any]) throws -> [ISAAssistantEvent] {
     var out: [ISAAssistantEvent] = []
@@ -676,9 +910,12 @@ final class ISAGeminiStreamParser {
     for candidate in event["candidates"] as? [[String: Any]] ?? [] {
       if let parts = (candidate["content"] as? [String: Any])?["parts"] as? [[String: Any]] {
         for part in parts {
+          keep(part)
           // Thought summaries (if any) are not part of the answer.
           if part["thought"] as? Bool == true { continue }
           if let t = part["text"] as? String { out.append(.text(t)) }
+          if part["functionCall"] != nil { out.append(.status("Working…")) }
+          if part["toolCall"] != nil { out.append(.status("Searching the web…")) }
         }
       }
       if let g = candidate["groundingMetadata"] as? [String: Any] {
@@ -694,8 +931,9 @@ final class ISAGeminiStreamParser {
     return out
   }
 
-  func finish() -> [ISAAssistantEvent] {
+  func finish(queries: [String]? = nil) -> [ISAAssistantEvent] {
     var out: [ISAAssistantEvent] = []
+    let queries = queries ?? self.queries
     if !queries.isEmpty { out.append(.searchSuggestions(queries)) }
     switch finishReason {
     case nil, "STOP", "FINISH_REASON_UNSPECIFIED": break

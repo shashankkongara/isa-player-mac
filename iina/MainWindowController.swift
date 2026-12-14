@@ -682,7 +682,8 @@ class MainWindowController: PlayerWindowController {
     }
 
     if let isaControlBar {
-      fadeableViews.add(isaControlBar) { .auto }
+      // The bar stays up while Isa's panel is open (the centre buttons keep fading: they sit on the picture).
+      fadeableViews.add(isaControlBar) { [weak isaControlBar] in isaControlBar?.isAssistantOpen == true ? .alwaysShown : .auto }
       if let center = isaControlBar.center { fadeableViews.add(center) { .auto } }
     }
 
@@ -1125,7 +1126,7 @@ class MainWindowController: PlayerWindowController {
   /// This erroneous behavior has been reported to Apple as: "Regression in NSCursor.setHiddenUntilMouseMoves"
   /// Feedback number FB11963121
   private func workaroundCursorDefect() {
-    guard animationState == .hidden else { return }
+    guard animationState == .hidden, isaControlBar?.isAssistantOpen != true else { return }
     NSCursor.setHiddenUntilMouseMoves(true)
   }
 
@@ -1393,6 +1394,8 @@ class MainWindowController: PlayerWindowController {
   override func showWindow(_ sender: Any?) {
     guard let window else { return }
     log("Showing window at \(window.frame)")
+    // A window coming up for a new file starts with Isa's panel closed.
+    if !window.isVisible { isaControlBar?.closeAssistant() }
     let origin = window.frame.origin
     super.showWindow(sender)
     if #unavailable(macOS 26), Preference.bool(for: .enableWrongScreenWorkaround),
@@ -1452,6 +1455,8 @@ class MainWindowController: PlayerWindowController {
 
   func windowWillClose(_ notification: Notification) {
     shouldApplyInitialWindowSize = true
+    // Isa's panel never comes back by itself: IINA reuses this window for the next file.
+    isaControlBar?.closeAssistant()
     // Close PIP
     if pipStatus == .inPIP {
       exitPIP()
@@ -2119,7 +2124,8 @@ class MainWindowController: PlayerWindowController {
     // don't hide UI when dragging control bar
     if oscFloatingView.isDragging { return }
     hideUI()
-    NSCursor.setHiddenUntilMouseMoves(true)
+    // The pointer stays while Isa's panel is open.
+    if isaControlBar?.isAssistantOpen != true { NSCursor.setHiddenUntilMouseMoves(true) }
   }
 
   func hideUI(force: Bool = false) {

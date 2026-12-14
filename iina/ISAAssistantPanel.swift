@@ -121,6 +121,10 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     titleField.delegate = self
     titleField.placeholderString = "Title (e.g. The Raja Saab 2026, or Suits S04E06)"
     titleField.focusRingType = .none
+    titleField.isBezeled = false
+    titleField.drawsBackground = true
+    titleField.backgroundColor = NSColor(white: 1, alpha: 0.1)
+    titleField.textColor = .white
     effect.addSubview(titleField)
 
     chatView.isEditable = false
@@ -699,17 +703,30 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
   @objc private func editTitle() {
     titleField.stringValue = ISAAssistantSettings.titleOverride(for: assistant.fileKey) ?? assistant.name.display
+    titleBeforeEdit = titleField.stringValue
     titleField.isHidden = false
     watching.isHidden = true
     window?.makeFirstResponder(titleField)
   }
 
-  private func endTitleEdit(save: Bool) {
-    if save { assistant.setTitle(titleField.stringValue.trimmingCharacters(in: .whitespaces)) }
+  private var titleBeforeEdit = ""
+  private var endingTitleEdit = false
+
+  /// Back to plain text: Return saves, Esc cancels, clicking elsewhere saves a real change.
+  private func endTitleEdit(save: Bool, focusInput: Bool = true) {
+    guard !titleField.isHidden, !endingTitleEdit else { return }
+    endingTitleEdit = true
+    defer { endingTitleEdit = false }
+    let value = titleField.stringValue.trimmingCharacters(in: .whitespaces)
+    if save, value != titleBeforeEdit { assistant.setTitle(value) }
     titleField.isHidden = true
     watching.isHidden = false
-    window?.makeFirstResponder(input)
+    if focusInput { window?.makeFirstResponder(input) }
     updateWatching()
+  }
+
+  func controlTextDidEndEditing(_ obj: Notification) {
+    if (obj.object as? NSTextField) === titleField { endTitleEdit(save: true, focusInput: false) }
   }
 
   private var lastInputHeight: CGFloat = 0
@@ -837,8 +854,8 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
       let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
       guard send else { self.render(); return }
       guard !q.isEmpty else { self.setVoiceError(.nothingHeard); self.render(); return }
-      // A question about the picture is about the frame that was on screen: hold it there.
-      if wasPlaying, ISAAssistant.wantsFrame(q) { self.player.pause() }
+      // The frame is taken at the moment of asking by a separate reader, so the film plays on.
+      _ = wasPlaying
       self.assistant.ask(q, attachFrame: self.attachFrame, spoken: true)
       self.attachFrame = false
     }
@@ -900,10 +917,12 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private func updateWatching() {
     let p = bar.mainWindow.player
     let pos = VideoTime(p.info.videoPosition?.second ?? 0).stringRepresentation
-    var title = assistant.name.display
+    let n = assistant.name
+    var title = n.panelDisplay
     if let t = assistant.tmdb, ISAAssistantSettings.titleOverride(for: assistant.fileKey) == nil {
-      title = t.title + (t.year.map { " (\($0))" } ?? "")
-      if let n = assistant.name.season, let e = assistant.name.episode { title += String(format: " · S%02dE%02d", n, e) }
+      // A series' first-air year isn't the episode's year: "Suits · S4 E4".
+      if let season = n.season, let e = n.episode { title = "\(t.title) · S\(season) E\(e)" }
+      else { title = t.title + (t.year.map { " (\($0))" } ?? "") }
     }
     if p.info.currentURL == nil { title = "No video open" }
     let s = scale
@@ -1168,6 +1187,11 @@ struct ISAAssistantChatRenderer {
   }
 
   private func renderAssistant(_ m: ISAAssistantMessage, index: Int, into out: NSMutableAttributedString) {
+    // What Isa did, in one quiet line ("Looked at the frame · Jumped to 12:30").
+    if !m.actions.isEmpty {
+      let line = m.actions.map { "✓ " + $0 }.joined(separator: "   ")
+      out.append(text(line + "\n", font: small, color: NSColor(white: 1, alpha: 0.45), spacing: 4))
+    }
     if !m.text.isEmpty {
       out.append(ISAMarkdown.render(m.text.trimmingCharacters(in: .whitespacesAndNewlines), font: body,
                                     color: NSColor(white: 1, alpha: 0.93), paragraph: paragraph(spacing: 5), scale: scale))

@@ -80,20 +80,23 @@ static NSString *isaPlainText(const char *ass, BOOL fromASS) {
       if ((int)i != idx) fmt->streams[i]->discard = AVDISCARD_ALL;
     }
     // A line that started a little earlier may still be on screen at `from`.
+    // Times are given from the start of the file, as the player shows them (mpv rebases to 0);
+    // some containers start at a non-zero time.
+    double offset = fmt->start_time != AV_NOPTS_VALUE ? fmt->start_time / (double)AV_TIME_BASE : 0;
     double seekTo = MAX(0, from - 10);
-    av_seek_frame(fmt, -1, (int64_t)(seekTo * AV_TIME_BASE), AVSEEK_FLAG_BACKWARD);
+    av_seek_frame(fmt, -1, (int64_t)((seekTo + offset) * AV_TIME_BASE), AVSEEK_FLAG_BACKWARD);
     lines = [NSMutableArray array];
     pkt = av_packet_alloc();
     double tb = av_q2d(st->time_base);
     while (pkt && av_read_frame(fmt, pkt) >= 0) {
       if (pkt->stream_index != idx) { av_packet_unref(pkt); continue; }
       int64_t pts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
-      double start = pts == AV_NOPTS_VALUE ? -1 : pts * tb;
+      double start = pts == AV_NOPTS_VALUE ? -1 : pts * tb - offset;
       double end = pkt->duration > 0 ? start + pkt->duration * tb : start + 3;
       if (start > to) { av_packet_unref(pkt); break; }
       AVSubtitle sub;
       int got = 0;
-      if (start >= 0 && end >= from && avcodec_decode_subtitle2(dec, &sub, &got, pkt) >= 0 && got) {
+      if (start > -5 && end >= from && avcodec_decode_subtitle2(dec, &sub, &got, pkt) >= 0 && got) {
         NSMutableArray<NSString *> *parts = [NSMutableArray array];
         for (unsigned r = 0; r < sub.num_rects; r++) {
           AVSubtitleRect *rect = sub.rects[r];

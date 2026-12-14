@@ -585,6 +585,40 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
   - Never run `perftest.sh` while his main build copy is open: its `pkill` pattern matches it. Measure the test
     copy over its own IPC socket instead.
 
+- Round 4 (14 Dec), Isa as an agent, and the lessons:
+  - **"What did they just say?" gave lines from another scene.** Root cause: on a network drive (ISA Mount,
+    `volumeIsLocal` false) `ISAAssistantDialogue.gather` skipped built-in subtitle tracks, so no dialogue was
+    sent and the model answered from web search / memory of the show. The part just played is in ISA Mount's
+    cache: reading 30 s of the Suits S04E04 track at 32:48 took 0.28 s. Now network files read newest 30 s
+    first, then older pieces, each with a 2.5 s limit (5 s total). The extractor also subtracts the container's
+    `start_time` (mpv shows times from 0; a cut that starts at 29:59 proved it). Dialogue questions
+    (`isDialogueQuestion`) send no web search tool, get the last ~40 s with a "playhead" marker line, and the
+    prompt forbids lines from memory and invented speaker names. No text subtitles → `ISAAudioTranscript`
+    transcribes the last 30 s with SpeechTranscriber in the audio's language (installed locales only).
+    `/tmp/isa-assistant-debug.log` records what dialogue and tool results were sent (no keys).
+  - **Tools** (`ISAAssistantTools.swift`): look_at_frame, get_dialogue, search_dialogue, get_playback_state,
+    identify_people_in_frame (Vision key only), play_pause, seek, set_volume, set_speed, set_subtitles,
+    set_audio_track, set_black_bars, set_fullscreen, go_to. Only this window and video; results are data.
+    The loop lives in each client's `stream` (max 6 rounds, then tool_choice none / mode NONE):
+    Anthropic tool_use → tool_result blocks (image blocks inside); OpenAI Responses function_call →
+    function_call_output (array with input_image), `store:false` so output items go back as input (reasoning
+    with `reasoning.encrypted_content`, ids of messages/calls dropped, web_search_call items left out);
+    Gemini functionCall → functionResponse with `parts:[inlineData]`, model parts sent back unchanged
+    (thought signatures), Google Search beside functions via `toolConfig.includeServerSideToolInvocations`;
+    if a model refuses the mix, `cannotCombine` and a `search_web` function that runs a separate grounded call.
+    Chips 0/1 still attach the frame up front (one round); free questions let the model call look_at_frame.
+    Each action shows as a quiet "✓ …" line above the answer.
+  - **Panel came back open**: closing the window doesn't quit the app; IINA reuses the window and its
+    `ISAControlBar` for the next file. `windowWillClose` and `showWindow` (window not yet visible) close it.
+  - While Isa is open the control bar is `.alwaysShown` in `fadeableViews` and the pointer doesn't hide; the
+    centre buttons keep fading (they sit on the picture). Closing Isa restores the timer (or fades the bar).
+  - Panel title: "Suits · S4 E4" (a series' first-air year isn't the episode's); the title field ends editing
+    on Return / Esc / click away.
+  - Tests: `selftest` (tool bodies and parsers for all three providers from doc-shaped samples),
+    `isa-build/tools/agenttest.py <app> <video> <start> <lines…>` (stub providers script tool calls; checks
+    the player really paused/seeked/switched subtitles, images went back, dialogue lines were sent with no web
+    search). Hooks: `uistate <out>`, `closewindow`. A 5-minute cut is made with a small libavformat remux.
+
 ## Ideas / open items
 
 - Optional HDR → SDR tone-mapping presets for the built-in display vs the 6K monitor.

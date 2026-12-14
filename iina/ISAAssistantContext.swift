@@ -184,6 +184,13 @@ struct ISAMediaName: Equatable {
   /// An exact release code such as BKD-322 (kept as written, never "corrected").
   var code: String?
 
+  /// For the panel: "Suits · S4 E4" (a series' year isn't the episode's), "Raja Saab (2026)".
+  var panelDisplay: String {
+    if let season, let episode { return "\(title) · S\(season) E\(episode)" }
+    if let season { return "\(title) · Season \(season)" }
+    return title + (year.map { " (\($0))" } ?? "")
+  }
+
   var display: String {
     var s = title
     if let season, let episode { s += String(format: " S%02dE%02d", season, episode) }
@@ -276,6 +283,11 @@ struct ISAPlayerSnapshot {
   var subtitleSources: [(path: String, stream: Int, label: String)]
   /// Black bars (detected or applied) as a crop in source pixels: x, y, w, h, frame w, frame h.
   var crop: (x: Int, y: Int, w: Int, h: Int, fw: Int, fh: Int)?
+  /// The audio track playing: ff-index in the file and its language code (for transcribing speech).
+  var audio: (stream: Int, lang: String)? = nil
+  /// The moment the question was asked (`CACurrentMediaTime`), so a playing film's position can be
+  /// worked out later if needed.
+  var takenAt: Double = 0
 
   static func key(for url: URL?) -> String {
     guard let url else { return "none" }
@@ -306,6 +318,10 @@ extension PlayerCore {
       let english = lang.hasPrefix("en") || title.lowercased().contains("english")
       let label = [title, lang].filter { !$0.isEmpty }.joined(separator: ", ")
       var rank = selected ? 0 : english ? 2 : 4
+      // Forced / signs-only tracks carry a few lines, not the dialogue.
+      if mpv.getFlag("track-list/\(i)/forced") || title.lowercased().contains("forced") || title.lowercased().contains("sign") {
+        rank += 6
+      }
       if mpv.getFlag("track-list/\(i)/external"), let file = mpv.getString("track-list/\(i)/external-filename") {
         let p = file.hasPrefix("file://") ? (URL(string: file)?.path ?? file) : file
         guard FileManager.default.fileExists(atPath: p) else { continue }
@@ -321,35 +337,86 @@ extension PlayerCore {
     if let path, let cached = info.isaBlackBars.cache[path], let r = cached, r.hasBars {
       crop = (Int(r.x), Int(r.y), Int(r.width), Int(r.height), Int(r.frameWidth), Int(r.frameHeight))
     }
+    var audio: (Int, String)?
+    for i in 0..<count where mpv.getString("track-list/\(i)/type") == "audio" && mpv.getFlag("track-list/\(i)/selected") {
+      if !mpv.getFlag("track-list/\(i)/external") {
+        audio = (mpv.getInt("track-list/\(i)/ff-index"), (mpv.getString("track-list/\(i)/lang") ?? "").lowercased())
+      }
+    }
+    // The exact playhead now (the cached position can lag a little while playing).
+    let position = mpv.getDouble(MPVProperty.timePos)
     return ISAPlayerSnapshot(
       path: path, url: url, fileKey: ISAPlayerSnapshot.key(for: url),
       mediaTitle: mpv.getString(MPVProperty.mediaTitle),
-      duration: info.videoDuration?.second ?? 0, position: info.videoPosition?.second ?? 0,
+      duration: info.videoDuration?.second ?? 0,
+      position: position > 0 ? position : (info.videoPosition?.second ?? 0),
       paused: info.state == .paused, isLocal: local,
-      subtitleSources: sources.map { ($0.0, $0.1, $0.2) }, crop: crop)
+      subtitleSources: sources.map { ($0.0, $0.1, $0.2) }, crop: crop,
+      audio: audio, takenAt: CACurrentMediaTime())
   }
 }
 
 // MARK: - Dialogue near the playhead
 
+struct ISADialogueLine { var start: Double; var end: Double; var text: String }
+
 enum ISAAssistantDialogue {
   static func time(_ t: Double) -> String { VideoTime(max(0, t)).stringRepresentation }
 
-  /// About 2 minutes before to 10 s after the playhead (30 s before on a network drive, where
-  /// reading the film costs bandwidth playback needs).
-  static func gather(_ snap: ISAPlayerSnapshot) -> (text: String, label: String)? {
-    let before = snap.isLocal ? 120.0 : 30.0
+  /// Subtitle lines in [from, to] from the best text subtitle source of the file.
+  /// On a network drive (ISA Mount) only short ranges are read, newest first, each with a short
+  /// limit: the part just played is usually in the drive's cache, older parts cost real reading.
+  static func lines(_ snap: ISAPlayerSnapshot, from: Double, to: Double) -> (lines: [ISADialogueLine], label: String)? {
+    let t0 = CACurrentMediaTime()
     for source in snap.subtitleSources.prefix(2) {
       let external = source.stream < 0
-      if !snap.isLocal && !external && source.path == snap.path { continue }
-      guard let lines = ISASubtitleExtractor.lines(inFile: source.path, streamIndex: Int32(source.stream),
-                                                   from: snap.position - before, to: snap.position + 10,
-                                                   timeout: external ? 2 : (snap.isLocal ? 4 : 2)),
-            !lines.isEmpty else { continue }
-      let text = lines.suffix(80).map { "[\(time($0.start))] \($0.text)" }.joined(separator: "\n")
-      return (text, source.label)
+      var found: [ISADialogueLine] = []
+      if external || snap.isLocal {
+        let timeout = external ? 3.0 : (to - from > 1800 ? 12 : 4)
+        found = read(source.path, source.stream, from, to, timeout)
+      } else {
+        // Newest 30 s first, then older pieces while there is time.
+        var hi = to, step = 30.0
+        while hi > from, CACurrentMediaTime() - t0 < 5 {
+          let lo = max(from, hi - step)
+          let part = read(source.path, source.stream, lo, hi, 2.5)
+          found = part.filter { $0.start < hi } + found.filter { f in !part.contains { $0.start == f.start } }
+          hi = lo
+          step = 60
+        }
+      }
+      found = found.filter { $0.end >= from && $0.start <= to }.sorted { $0.start < $1.start }
+      if !found.isEmpty { return (found, source.label) }
     }
     return nil
+  }
+
+  private static func read(_ path: String, _ stream: Int, _ from: Double, _ to: Double, _ timeout: Double) -> [ISADialogueLine] {
+    (ISASubtitleExtractor.lines(inFile: path, streamIndex: Int32(stream), from: from, to: to, timeout: timeout) ?? [])
+      .map { ISADialogueLine(start: $0.start, end: $0.end, text: $0.text) }
+  }
+
+  /// Lines as text, with a marker at the playhead: lines above it were already heard.
+  static func format(_ lines: [ISADialogueLine], playhead: Double?) -> String {
+    var out: [String] = []
+    var marked = playhead == nil
+    for l in lines {
+      if !marked, let p = playhead, l.start > p {
+        out.append("──── playhead \(time(p)): the viewer is here; lines below are not heard yet ────")
+        marked = true
+      }
+      out.append("[\(time(l.start))] \(l.text)")
+    }
+    if !marked, let p = playhead { out.append("──── playhead \(time(p)): the viewer is here ────") }
+    return out.joined(separator: "\n")
+  }
+
+  /// For the question's context: about 2 minutes before to 10 s after the playhead (1 minute
+  /// before on a network drive).
+  static func gather(_ snap: ISAPlayerSnapshot) -> (text: String, label: String)? {
+    let before = snap.isLocal ? 120.0 : 60.0
+    guard let found = lines(snap, from: snap.position - before, to: snap.position + 10) else { return nil }
+    return (format(Array(found.lines.suffix(80)), playhead: snap.position), found.label)
   }
 }
 

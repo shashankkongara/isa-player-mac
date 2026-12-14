@@ -15,10 +15,91 @@ ANSWER = ["This is ", "**Prabhas** as Raja Saab ", "(high confidence): the cast 
           "- Nothing here spoils what comes later."]
 count = 0
 
+# Scripted tool use: questions containing a trigger make the stub call Isa's tools, one round per
+# step, then answer with what the tools returned (so a test can check the loop end to end).
+SCRIPTS = [
+    ("can't you see", [[("look_at_frame", {})]]),
+    ("why is she cute", [[("look_at_frame", {})]]),
+    ("go back 30", [[("seek", {"by": -30})]]),
+    ("english subtitles", [[("set_subtitles", {"track": "English"})]]),
+    ("pause, go to 1:00 and turn off subtitles", [[("play_pause", {"playing": False})],
+                                                  [("seek", {"to": "1:00"}), ("set_subtitles", {"track": "off"})]]),
+    ("what did they just say", [[("get_dialogue", {})]]),
+]
+
+def script_for(question):
+    q = (question or "").lower()
+    for trigger, rounds in SCRIPTS:
+        if trigger in q: return rounds
+    return None
+
+def question_of(text):
+    return text.split("[Question]")[-1].strip() if "[Question]" in text else text
+
+def tool_answer(results):
+    # results: list of (text, has_image)
+    parts = []
+    for text, img in results:
+        first = text.splitlines()[0] if text else ""
+        parts.append(first + (" [image received]" if img else ""))
+    return "Tool results: " + " | ".join(parts)
+
+def anthropic_state(body):
+    msgs = body.get("messages", [])
+    question, rounds, results = "", 0, []
+    for m in msgs:
+        c = m.get("content")
+        if m["role"] == "assistant":
+            if isinstance(c, list) and any(b.get("type") == "tool_use" for b in c): rounds += 1
+            continue
+        if isinstance(c, list):
+            for b in c:
+                if b.get("type") == "text" and "[Question]" in b.get("text", ""): question = question_of(b["text"]); results = []
+                if b.get("type") == "tool_result":
+                    cs = b.get("content", [])
+                    txt = " ".join(x.get("text", "") for x in cs if x.get("type") == "text")
+                    results.append((txt, any(x.get("type") == "image" for x in cs)))
+        elif isinstance(c, str) and "[Question]" in c: question = question_of(c)
+    return question, rounds, results
+
+def openai_state(body):
+    question, rounds, results = "", 0, []
+    calls_seen = set()
+    for it in body.get("input", []):
+        if it.get("role") == "user":
+            for c in it.get("content", []):
+                if c.get("type") == "input_text" and "[Question]" in c.get("text", ""): question = question_of(c["text"]); results = []
+        if it.get("type") == "function_call": calls_seen.add(it.get("call_id"))
+        if it.get("type") == "function_call_output":
+            o = it.get("output")
+            if isinstance(o, list):
+                results.append((" ".join(x.get("text", "") for x in o if x.get("type") == "input_text"), any(x.get("type") == "input_image" for x in o)))
+            else:
+                results.append((o or "", False))
+    rounds = len([i for i in body.get("input", []) if i.get("type") == "function_call" and i.get("call_id", "").startswith("call_r")])
+    rounds = len({c.split("_")[1] for c in calls_seen if c and c.startswith("call_r")})
+    return question, rounds, results
+
+def gemini_state(body):
+    question, rounds, results = "", 0, []
+    for c in body.get("contents", []):
+        parts = c.get("parts", [])
+        if c.get("role") == "model":
+            if any("functionCall" in p for p in parts): rounds += 1
+            continue
+        for p in parts:
+            if "[Question]" in p.get("text", ""): question = question_of(p["text"]); results = []
+            fr = p.get("functionResponse")
+            if fr:
+                r = fr.get("response", {})
+                results.append((r.get("result") or r.get("error") or "", bool(fr.get("parts"))))
+    return question, rounds, results
+
 def shorten(o):
     if isinstance(o, dict): return {k: shorten(v) for k, v in o.items()}
     if isinstance(o, list): return [shorten(v) for v in o]
-    if isinstance(o, str) and len(o) > 300: return o[:60] + f"...<{len(o)} chars>"
+    # Only shorten base64 data (images); text is kept whole so tests can check what was sent.
+    if isinstance(o, str) and len(o) > 300 and " " not in o[:300]: return o[:60] + f"...<{len(o)} chars>"
     return o
 
 class H(BaseHTTPRequestHandler):
@@ -82,6 +163,25 @@ class H(BaseHTTPRequestHandler):
             if bad: return self.json(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
             self.sse_start()
             self.send({"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": body.get("model")}}, "message_start")
+            q, rounds, results = anthropic_state(body)
+            script = script_for(q)
+            if script is not None and body.get("tools"):
+                if rounds < len(script) and body.get("tool_choice", {}).get("type") != "none":
+                    for i, (name, args) in enumerate(script[rounds]):
+                        self.send({"type": "content_block_start", "index": i, "content_block": {"type": "tool_use", "id": f"toolu_{rounds}_{i}", "name": name, "input": {}}}, "content_block_start")
+                        js = json.dumps(args)
+                        for k in range(0, len(js), 7):
+                            self.send({"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": js[k:k+7]}}, "content_block_delta")
+                        self.send({"type": "content_block_stop", "index": i}, "content_block_stop")
+                    self.send({"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": None}, "usage": {"output_tokens": 20}}, "message_delta")
+                    self.send({"type": "message_stop"}, "message_stop")
+                    return
+                self.send({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}, "content_block_start")
+                self.send({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": tool_answer(results)}}, "content_block_delta")
+                self.send({"type": "content_block_stop", "index": 0}, "content_block_stop")
+                self.send({"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 20}}, "message_delta")
+                self.send({"type": "message_stop"}, "message_stop")
+                return
             self.send({"type": "content_block_start", "index": 0, "content_block": {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}}}, "content_block_start")
             self.send({"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "{\"query\":\"The Raja Saab cast\"}"}}, "content_block_delta")
             self.send({"type": "content_block_stop", "index": 0}, "content_block_stop"); time.sleep(0.6)
@@ -104,6 +204,22 @@ class H(BaseHTTPRequestHandler):
             def ev(o):
                 nonlocal n; o["sequence_number"] = n; n += 1; self.send(o, o["type"])
             ev({"type": "response.created", "response": {"id": "resp_1", "status": "in_progress"}})
+            q, rounds, results = openai_state(body)
+            script = script_for(q)
+            if script is not None and body.get("tools"):
+                if rounds < len(script) and body.get("tool_choice") != "none":
+                    out = [{"type": "reasoning", "id": f"rs_{rounds}", "summary": [], "encrypted_content": "enc"}]
+                    for i, (name, args) in enumerate(script[rounds]):
+                        item = {"type": "function_call", "id": f"fc_{rounds}_{i}", "call_id": f"call_r{rounds}_{i}", "name": name, "arguments": json.dumps(args), "status": "completed"}
+                        ev({"type": "response.output_item.added", "output_index": i + 1, "item": dict(item, arguments="", status="in_progress")})
+                        ev({"type": "response.function_call_arguments.delta", "output_index": i + 1, "item_id": item["id"], "delta": item["arguments"]})
+                        ev({"type": "response.output_item.done", "output_index": i + 1, "item": item})
+                        out.append(item)
+                    ev({"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": out}})
+                    return
+                ev({"type": "response.output_text.delta", "item_id": "msg_1", "output_index": 0, "content_index": 0, "delta": tool_answer(results), "logprobs": []})
+                ev({"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": []}})
+                return
             ev({"type": "response.web_search_call.searching", "output_index": 0, "item_id": "ws_1"}); time.sleep(0.5)
             for t in ANSWER:
                 time.sleep(delay)
@@ -114,6 +230,20 @@ class H(BaseHTTPRequestHandler):
             return
         if ":streamGenerateContent" in self.path:
             if bad: return self.json(400, {"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}})
+            q, rounds, results = gemini_state(body)
+            script = script_for(q)
+            if script is not None and body.get("tools"):
+                if any("google_search" in t for t in body["tools"]) and any("functionDeclarations" in t for t in body["tools"]) and not body.get("toolConfig", {}).get("includeServerSideToolInvocations"):
+                    return self.json(400, {"error": {"code": 400, "message": "Built-in tools ({google_search}) and Custom tools (Function Calling) cannot be combined in the same request.", "status": "INVALID_ARGUMENT"}})
+                self.sse_start()
+                mode = body.get("toolConfig", {}).get("functionCallingConfig", {}).get("mode")
+                if rounds < len(script) and mode != "NONE":
+                    parts = [{"text": "", "thoughtSignature": f"sig{rounds}"}]
+                    parts += [{"functionCall": {"name": n, "args": a, "id": f"fc{rounds}{i}"}, "thoughtSignature": f"sig{rounds}{i}"} for i, (n, a) in enumerate(script[rounds])]
+                    self.send({"candidates": [{"content": {"parts": parts, "role": "model"}, "finishReason": "STOP"}]})
+                    return
+                self.send({"candidates": [{"content": {"parts": [{"text": tool_answer(results)}], "role": "model"}, "finishReason": "STOP"}]})
+                return
             self.sse_start()
             for i, t in enumerate(ANSWER):
                 time.sleep(delay)

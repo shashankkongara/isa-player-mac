@@ -435,7 +435,7 @@ class MainWindowController: PlayerWindowController {
   private var videoContainerConstraints: [NSLayoutConstraint.Attribute: NSLayoutConstraint] = [:]
 
   override var mouseActionDisabledViews: [NSView?] {
-    sidebars.mouseActionDisabledViews + [currentControlBar, titleBarView]
+    sidebars.mouseActionDisabledViews + [currentControlBar, titleBarView] + (isaControlBar?.center?.shownButtons ?? [])
   }
 
   // MARK: - PIP
@@ -682,6 +682,7 @@ class MainWindowController: PlayerWindowController {
 
     if let isaControlBar {
       fadeableViews.add(isaControlBar) { .auto }
+      if let center = isaControlBar.center { fadeableViews.add(center) { .auto } }
     }
 
     fadeableViews.add(oscBottomView) { [unowned self] in
@@ -1324,7 +1325,7 @@ class MainWindowController: PlayerWindowController {
       showUI()
     }
     // check whether mouse is in osc
-    if event.inAnyOf([currentControlBar, titleBarView]) {
+    if event.inAnyOf([currentControlBar, titleBarView] + (isaControlBar?.center?.shownButtons ?? [])) {
       destroyTimer()
     } else {
       updateTimer()

@@ -5,7 +5,10 @@
 //  The on-screen playback controls: one bar over the bottom of the picture.
 //
 //      0:42:10  ━━━━━━━━━━━●────────────────────────────────  -1:31:05
-//      ▶  ↺10  ↻10  🔊━━          Film title            ♪  CC  ▭  ⏲  ⚙  ⛶
+//      ▶  ↺15  ↻15  🔊━━          Film title            ♪  CC  ▭  ⏲  ⚙  ⛶
+//
+//  Three big see-through buttons (back 15 s, play / pause, forward 15 s) sit in the middle of
+//  the picture and fade in and out with the bar (ISACenterControls, at the end of this file).
 //
 //  Moving the mouse along the seek bar shows a large picture of that moment (ISAPreviews); a
 //  click jumps there. Every size is worked out from the window's width, so the bar is compact in
@@ -613,10 +616,12 @@ final class ISAControlBar: NSView {
   private let titleLabel = NSTextField(labelWithString: "")
   private let gradient = CAGradientLayer()
   let previewView = ISASeekPreviewView(frame: .zero)
+  /// Back 15 s / play / forward 15 s in the middle of the picture (nil when switched off).
+  let center: ISACenterControls? = ISACenterControls.enabled ? ISACenterControls(frame: .zero) : nil
 
   private let playButton = ISABarButton(symbols: ["play.fill"], toolTip: "Play / Pause (Space)")
-  private let backButton = ISABarButton(symbols: ["gobackward.10", "gobackward"], toolTip: "Back 10 seconds")
-  private let forwardButton = ISABarButton(symbols: ["goforward.10", "goforward"], toolTip: "Forward 10 seconds")
+  private let backButton = ISABarButton(symbols: ["gobackward.15", "gobackward"], toolTip: "Back 15 seconds")
+  private let forwardButton = ISABarButton(symbols: ["goforward.15", "goforward"], toolTip: "Forward 15 seconds")
   private let muteButton = ISABarButton(symbols: ["speaker.wave.2.fill"], toolTip: "Mute (M)")
   private let volumeSlider = ISABarSlider()
   private let audioButton = ISABarButton(symbols: ["waveform.circle", "speaker.wave.2"],
@@ -691,8 +696,14 @@ final class ISAControlBar: NSView {
       addSubview(b)
     }
     playButton.action = #selector(playPause)
-    backButton.action = #selector(back10)
-    forwardButton.action = #selector(forward10)
+    backButton.action = #selector(skipBack)
+    forwardButton.action = #selector(skipForward)
+    if let center {
+      center.buttons.forEach { $0.target = self }
+      center.backButton.action = #selector(skipBack)
+      center.playButton.action = #selector(playPause)
+      center.forwardButton.action = #selector(skipForward)
+    }
     muteButton.action = #selector(mute)
     speedButton.action = #selector(showSpeedPanel)
     audioButton.action = #selector(showAudioPanel)
@@ -725,8 +736,8 @@ final class ISAControlBar: NSView {
   // MARK: Actions
 
   @objc private func playPause() { player.info.state == .paused ? player.resume() : player.pause() }
-  @objc private func back10() { player.seek(relativeSecond: -10, option: .relative) }
-  @objc private func forward10() { player.seek(relativeSecond: 10, option: .relative) }
+  @objc private func skipBack() { player.seek(relativeSecond: -ISACenterControls.skipSeconds, option: .relative) }
+  @objc private func skipForward() { player.seek(relativeSecond: ISACenterControls.skipSeconds, option: .relative) }
   @objc private func mute() { player.toggleMute() }
 
   @objc private func toolbar(_ sender: ISABarButton) {
@@ -929,6 +940,7 @@ final class ISAControlBar: NSView {
 
     let paused = info.state == .paused || !info.state.active
     playButton.symbols = [paused ? "play.fill" : "pause.fill"]
+    center?.update(paused: paused, active: info.state.active)
     let muted = info.isMuted || info.volume == 0
     muteButton.symbols = muted ? ["speaker.slash.fill"] : (info.volume < 34 ? ["speaker.wave.1.fill"] : ["speaker.wave.2.fill"])
     if !volumeSlider.isDragging { volumeSlider.value = min(1, info.volume / maxVolume) }
@@ -1098,6 +1110,13 @@ final class ISAControlBar: NSView {
       return
     }
     if args.first == "fullscreen" { mainWindow.toggleWindowFullScreen(); return }
+    if args.first == "center", args.count > 1, let center {
+      // Press a centre button as a click would: `isa-ui center back|play|forward`.
+      mainWindow.showUI()
+      let button = ["back": center.backButton, "play": center.playButton, "forward": center.forwardButton][args[1]]
+      if let button { button.flash(); _ = button.sendAction(button.action, to: button.target) }
+      return
+    }
     mainWindow.showUI()
     if ["hover", "press", "release"].contains(args.first ?? ""), args.count > 1, let f = Double(args[1]) {
       hoverFraction = f
@@ -1183,6 +1202,17 @@ extension MainWindowController {
     bar.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(bar, positioned: .above, relativeTo: oscFloatingView)
     contentView.addSubview(bar.previewView, positioned: .above, relativeTo: bar)
+    if let center = bar.center {
+      // Below the bar, so its panels and the seek preview cover the buttons, not the other way round.
+      center.translatesAutoresizingMaskIntoConstraints = false
+      contentView.addSubview(center, positioned: .below, relativeTo: bar)
+      NSLayoutConstraint.activate([
+        center.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+        center.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+        center.topAnchor.constraint(equalTo: contentView.topAnchor),
+        center.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      ])
+    }
     let height = bar.heightAnchor.constraint(equalToConstant: isaControlBarHeight)
     NSLayoutConstraint.activate([
       bar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -1200,6 +1230,219 @@ extension MainWindowController {
     let h = isaControlBarHeight
     if isaControlBarHeightConstraint?.constant != h { isaControlBarHeightConstraint?.constant = h }
     bar.needsLayout = true
+    bar.center?.needsLayout = true
     bar.closePanel(animated: false)
+  }
+}
+
+// MARK: - Centre controls (back 15 s, play / pause, forward 15 s)
+
+/// A round, see-through button for the middle of the picture: a dark tinted disc with a fine light
+/// edge, so the film shows through it and the white icon still reads on bright and dark scenes.
+/// Drawn by hand, no blur: a blur behind it would make the compositor re-filter every 4K frame.
+final class ISACenterButton: NSControl {
+  var symbols: [String] { didSet { if symbols != oldValue { crossFade(); needsDisplay = true } } }
+  /// Icon height relative to the disc.
+  var iconRatio: CGFloat = 0.42
+  /// Which way the icon turns when clicked: -1 back, 1 forward, 0 no turn (play / pause).
+  var spinDirection: CGFloat = 0
+  private var hovering = false { didSet { animate() } }
+  private var pressed = false { didSet { animate() } }
+  private var hoverAmount: CGFloat = 0
+  private var pressAmount: CGFloat = 0
+  /// 1 right after a click, eases back to 0: turns the arrow and sends a ring out.
+  private var kick: CGFloat = 0
+  private var timer: Timer?
+  private var lastTick: CFTimeInterval = 0
+
+  init(symbols: [String], toolTip: String) {
+    self.symbols = symbols
+    super.init(frame: .zero)
+    wantsLayer = true
+    self.toolTip = toolTip
+    setAccessibilityLabel(toolTip)
+    setAccessibilityRole(.button)
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  private func crossFade() {
+    guard window != nil, let layer else { return }
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = 0.16
+    layer.add(fade, forKey: "isa.symbol")
+  }
+
+  private func animate() {
+    guard timer == nil else { return }
+    lastTick = CACurrentMediaTime()
+    let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+      guard let self else { timer.invalidate(); return }
+      if !self.step() { timer.invalidate(); self.timer = nil }
+      self.needsDisplay = true
+    }
+    timer = t
+    RunLoop.main.add(t, forMode: .common)
+  }
+
+  private func step() -> Bool {
+    let now = CACurrentMediaTime()
+    let dt = CGFloat(min(0.05, now - lastTick))
+    lastTick = now
+    var moving = false
+    func ease(_ v: inout CGFloat, _ target: CGFloat, _ time: CGFloat) {
+      v += (target - v) * (1 - exp(-dt / time))
+      if abs(target - v) < 0.004 { v = target } else { moving = true }
+    }
+    ease(&hoverAmount, hovering ? 1 : 0, hovering ? 0.06 : 0.14)
+    ease(&pressAmount, pressed ? 1 : 0, pressed ? 0.03 : 0.1)
+    ease(&kick, 0, 0.11)
+    return moving
+  }
+
+  /// Played after a click (also from the keyboard test hook).
+  func flash() {
+    kick = 1
+    animate()
+  }
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    // Only the disc itself is clickable, not the square around it.
+    guard !isHidden, let superview else { return nil }
+    let p = convert(point, from: superview)
+    let r = min(bounds.width, bounds.height) / 2
+    return hypot(p.x - bounds.midX, p.y - bounds.midY) <= r ? self : nil
+  }
+
+  override func updateTrackingAreas() {
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                   owner: self, userInfo: nil))
+  }
+
+  override func mouseEntered(with event: NSEvent) { hovering = true }
+  override func mouseExited(with event: NSEvent) { hovering = false }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override var mouseDownCanMoveWindow: Bool { false }
+
+  override func mouseDown(with event: NSEvent) {
+    pressed = true
+    while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+      let inside = hitTest(superview?.convert(e.locationInWindow, from: nil) ?? .zero) != nil
+      if e.type == .leftMouseUp {
+        pressed = false
+        if inside { flash(); sendAction(action, to: target) }
+        break
+      }
+      pressed = inside
+    }
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let full = min(bounds.width, bounds.height)
+    let center = NSPoint(x: bounds.midX, y: bounds.midY)
+    // Ring that spreads out after a click.
+    if kick > 0.01 {
+      let rr = full / 2 * (0.86 + 0.14 * (1 - kick))
+      let ring = NSBezierPath(ovalIn: NSRect(x: center.x - rr, y: center.y - rr, width: rr * 2, height: rr * 2))
+      ring.lineWidth = max(1, full * 0.02)
+      NSColor(white: 1, alpha: 0.35 * kick).setStroke()
+      ring.stroke()
+    }
+    let d = full * 0.86 * (1 + 0.05 * hoverAmount - 0.06 * pressAmount)
+    let disc = NSBezierPath(ovalIn: NSRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d))
+    // Dark see-through glass, a touch lighter at the top.
+    NSColor(white: 0, alpha: 0.44 + 0.08 * hoverAmount + 0.08 * pressAmount).setFill()
+    disc.fill()
+    NSGradient(colors: [NSColor(white: 1, alpha: 0.13 + 0.07 * hoverAmount), NSColor(white: 1, alpha: 0.02)])?
+      .draw(in: disc, angle: -90)
+    disc.lineWidth = max(1, full * 0.012)
+    NSColor(white: 1, alpha: 0.30 + 0.2 * hoverAmount).setStroke()
+    disc.stroke()
+
+    let config = NSImage.SymbolConfiguration(pointSize: full * iconRatio * (1 + 0.04 * hoverAmount - 0.08 * pressAmount),
+                                             weight: .semibold)
+    guard let image = NSImage.sf(symbols, withConfiguration: config) else { return }
+    let s = image.size
+    let tinted = NSImage(size: s, flipped: false) { r in
+      image.draw(in: r)
+      NSColor.white.set()
+      r.fill(using: .sourceAtop)
+      return true
+    }
+    NSGraphicsContext.saveGraphicsState()
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor(white: 0, alpha: 0.45)
+    shadow.shadowBlurRadius = full * 0.06
+    shadow.shadowOffset = NSSize(width: 0, height: -full * 0.01)
+    shadow.set()
+    let turn = NSAffineTransform()
+    turn.translateX(by: center.x, yBy: center.y)
+    // A short turn in the arrow's own direction (a clockwise arrow turns clockwise).
+    turn.rotate(byDegrees: -spinDirection * 28 * kick)
+    turn.concat()
+    tinted.draw(in: NSRect(x: -s.width / 2, y: -s.height / 2, width: s.width, height: s.height),
+                from: .zero, operation: .sourceOver, fraction: 0.96 + 0.04 * hoverAmount)
+    NSGraphicsContext.restoreGraphicsState()
+  }
+}
+
+/// The three big buttons in the middle of the picture. Fades in and out with the control bar.
+final class ISACenterControls: NSView {
+  static let skipSeconds: Double = 15
+  static var enabled: Bool { UserDefaults.standard.object(forKey: "isaCenterControls") as? Bool ?? true }
+
+  let backButton = ISACenterButton(symbols: ["gobackward.15", "gobackward"], toolTip: "Back 15 seconds")
+  let playButton = ISACenterButton(symbols: ["play.fill"], toolTip: "Play / Pause (Space)")
+  let forwardButton = ISACenterButton(symbols: ["goforward.15", "goforward"], toolTip: "Forward 15 seconds")
+  /// Hidden when the window is too small for them or nothing is playing.
+  private let row = NSView()
+  var buttons: [ISACenterButton] { [backButton, playButton, forwardButton] }
+
+  /// Buttons the mouse may be over right now (for the window's click and hide-timer checks).
+  var shownButtons: [NSView] { isHidden || alphaValue < 0.05 || row.isHidden ? [] : buttons }
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    layer?.masksToBounds = false
+    addSubview(row)
+    backButton.spinDirection = -1
+    forwardButton.spinDirection = 1
+    playButton.iconRatio = 0.4
+    backButton.iconRatio = 0.46
+    forwardButton.iconRatio = 0.46
+    buttons.forEach { row.addSubview($0) }
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  // Only the discs take clicks; the rest of the area belongs to the picture (click = pause etc.).
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard !isHidden, !row.isHidden else { return nil }
+    let p = convert(point, from: superview)
+    for b in buttons { if let hit = b.hitTest(convert(p, to: row)) { return hit } }
+    return nil
+  }
+
+  func update(paused: Bool, active: Bool) {
+    playButton.symbols = [paused ? "play.fill" : "pause.fill"]
+    row.isHidden = !active || bounds.width < 340 || bounds.height < 220
+  }
+
+  override func layout() {
+    super.layout()
+    // Same scale as the bar, so both grow together from a small window to a 6K screen.
+    let s = ISAControlBar.scale(forWidth: bounds.width)
+    let play = round(78 * s), skip = round(60 * s), gap = round(46 * s)
+    let width = skip * 2 + play + gap * 2
+    // In the middle of the picture, nudged up a little so it stays clear of the bar.
+    let barHeight = ISAControlBar.height(forWidth: bounds.width)
+    let cy = round(bounds.midY + min(barHeight * 0.25, 24 * s))
+    row.frame = NSRect(x: round(bounds.midX - width / 2), y: round(cy - play / 2), width: width, height: play)
+    backButton.frame = NSRect(x: 0, y: (play - skip) / 2, width: skip, height: skip)
+    playButton.frame = NSRect(x: skip + gap, y: 0, width: play, height: play)
+    forwardButton.frame = NSRect(x: skip + gap + play + gap, y: (play - skip) / 2, width: skip, height: skip)
   }
 }

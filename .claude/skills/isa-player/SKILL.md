@@ -460,11 +460,12 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 ## Seek previews, control bar, track defaults, streaming (Dec 2026)
 
 - **Track defaults (`ISATrackDefaults.swift`)**: `isaApplyTrackDefaults()` runs in `PlayerCore.fileLoaded`:
-  `sid=no` (V turns subtitles on), audio = first match of Telugu → Hindi → English by language code
-  (`te/tel`, also `te-IN`) or the word anywhere in the track title; file default wins among equals; no match →
+  `sid=no` (V turns subtitles on), audio = first match of English → Telugu → Hindi by language code
+  (`en/eng`, `te/tel`, also `te-IN`) or the word anywhere in the track title; file default wins among equals; no match →
   file's choice. `aid`/`sid` removed from `watch-later-options` so resuming doesn't restore old tracks. IINA's
   auto-loaded external subs and saved generated subs are added without being selected. Settings (defaults
-  only): `isaSubtitlesOffByDefault`, `isaPreferredAudio` ("telugu,hindi,english").
+  only): `isaSubtitlesOffByDefault`, `isaPreferredAudio` ("english,telugu,hindi"; order changed from Telugu-first on 14 Dec 2026 at the user's request).
+  Checked: Suits started with `--mpv-aid=2` (Hindi) switches to English; Raja Saab (no English) picks Telugu over Hindi.
 - **Seek previews (`ISAPreviewRenderer.swift`, `ISAPreviews.swift`)**: a second small mpv instance (vo=libmpv,
   own offscreen CGL context + FBO, `hr-seek=no`, no audio/subs, `cache=no`, 8 MiB demuxer) seeks to a key frame
   and renders 1024 px wide through gpu-next → Dolby Vision P5 / HDR look right (verified on The Raja Saab DV).
@@ -478,7 +479,7 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
   `isaPreviews`, `isaPreviewBackgroundOnNetwork`, `isaPreviewCacheMB`, `isaPreviewLog` (→ /tmp/isa-preview.log),
   `isaPreviewHwdec`.
 - **Control bar (`ISAControlBar.swift`)**: one bar over the bottom of the picture (seek bar with times; play,
-  ±10 s, volume; title; audio, subtitles, black bars, speed, settings, full screen). All sizes =
+  ±15 s, volume; title; audio, subtitles, black bars, speed, settings, full screen). All sizes =
   `scale = clamp(window width / 1150, 0.8, 2.0)`, recomputed in `layout()`/`windowDidResize`. Registered in
   `fadeableViews`, `currentControlBar` points at it, IINA's OSC views are forced hidden. Seek bar click =
   async key frame seek (`seek <t> absolute+keyframes`); dragging shows the preview and seeks on release. Preview is ~25 % of the
@@ -609,3 +610,19 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
 - Hover previews have their own renderer (`hoverRenderer`), so pointing never waits behind a
   background picture; 0.5-1.2 s per new spot on ISA Mount (one block from Google). Background gap
   0.3 s once playback has 90 s buffered.
+
+### Centre buttons (14 Dec 2026)
+
+- `ISACenterControls` + `ISACenterButton` at the end of `ISAControlBar.swift`: back 15 s, play / pause,
+  forward 15 s in the middle of the picture (user asked for 10, then changed it to 15; the bar's own
+  skip buttons went to 15 s too). Owned by the bar (`ISAControlBar.center`), a full-window view added
+  just below the bar, registered in `fadeableViews` so it fades with the bar; its `hitTest` returns only
+  the discs, so clicks elsewhere still reach the picture (single click / double click full screen).
+  The discs count in `mouseActionDisabledViews` and in the hide-timer check only while shown.
+- Look: dark see-through disc (black 44 %, light top gradient, fine white edge), white SF Symbol
+  (`gobackward.15` / `goforward.15`) with a soft shadow; hover grows it, press shrinks it, a click turns
+  the arrow 28° its own way and sends out a ring. No blur on purpose (a blur would re-filter every 4K
+  frame). Sizes follow the bar's scale (play 78 pt, skip 60 pt at scale 1); hidden below 340×220 pt and
+  when nothing is loaded. Off switch `isaCenterControls` = NO.
+- Test hook: `isa-ui center back|play|forward`. Checked on the DV clip: +15 / -15 s land right, play
+  toggles, 0 dropped frames. Real mouse hover/click feel needs the user.

@@ -3,14 +3,14 @@
 //  ISA Player
 //
 //  What a file opens with: subtitles off, and the audio track picked by language
-//  (Telugu, then Hindi, then English, then whatever the file marks as its default).
+//  (English, then Telugu, then Hindi, then whatever the file marks as its default).
 //
 
 import Foundation
 
 /// Settings read straight from the defaults database (no Settings UI yet):
 ///   defaults write <bundle id> isaSubtitlesOffByDefault -bool NO
-///   defaults write <bundle id> isaPreferredAudio "telugu,hindi,english"   (empty = leave the file's choice)
+///   defaults write <bundle id> isaPreferredAudio "english,telugu,hindi"   (empty = leave the file's choice)
 enum ISATrackDefaults {
   static var subtitlesOff: Bool {
     UserDefaults.standard.object(forKey: "isaSubtitlesOffByDefault") as? Bool ?? true
@@ -18,7 +18,7 @@ enum ISATrackDefaults {
 
   /// Language names in order of preference, lower case.
   static var preferredAudio: [String] {
-    let raw = UserDefaults.standard.string(forKey: "isaPreferredAudio") ?? "telugu,hindi,english"
+    let raw = UserDefaults.standard.string(forKey: "isaPreferredAudio") ?? "english,telugu,hindi"
     return raw.lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
   }
 

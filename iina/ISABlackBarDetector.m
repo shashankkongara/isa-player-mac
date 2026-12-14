@@ -92,6 +92,10 @@ static int barSize(int size, int dimension, int margin) {
 @implementation ISABlackBarDetector
 
 + (nullable ISABlackBarResult *)detectInFile:(NSString *)path samples:(int)samples {
+  return [self detectInFile:path samples:samples threads:0];
+}
+
++ (nullable ISABlackBarResult *)detectInFile:(NSString *)path samples:(int)samples threads:(int)threads {
   AVFormatContext *fmt = NULL;
   AVCodecContext *dec = NULL;
   AVPacket *pkt = NULL;
@@ -113,7 +117,7 @@ static int barSize(int size, int dimension, int margin) {
   dec = avcodec_alloc_context3(codec);
   if (!dec) goto end;
   if (avcodec_parameters_to_context(dec, stream->codecpar) < 0) goto end;
-  dec->thread_count = 0;  // let FFmpeg pick
+  dec->thread_count = threads;  // 0: let FFmpeg pick
   dec->thread_type = FF_THREAD_SLICE;  // slice threads give a frame per packet, no pipeline delay
   if (avcodec_open2(dec, codec, NULL) < 0) goto end;
 

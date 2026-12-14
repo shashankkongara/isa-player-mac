@@ -29,6 +29,10 @@ final class ISABlackBarState {
   var generation = 0
   /// Detection results per file path; `nil` value means "detected, no usable result".
   var cache: [String: ISABlackBarResult?] = [:]
+  /// Detections running now, and who waits for each.
+  var waiting: [String: [(ISABlackBarResult?) -> Void]] = [:]
+  /// Background check for the file that just opened (cancelled when another file opens).
+  var prefetch: DispatchWorkItem?
   /// Smooth zoom in progress, and the `video-zoom` to return to when it ends.
   var zoomTimer: Timer?
   var restZoom: Double?
@@ -36,6 +40,55 @@ final class ISABlackBarState {
 }
 
 private let detectionQueue = DispatchQueue(label: "com.isaplayer.blackbars", qos: .userInitiated)
+/// Background checks after a file opens: low priority, two decoding threads.
+private let prefetchQueue = DispatchQueue(label: "com.isaplayer.blackbars.prefetch", qos: .utility)
+
+/// Black bar results kept between runs (a film's bars never change), keyed by path, size and date.
+enum ISABlackBarDiskCache {
+  private static let lock = NSLock()
+  private static var memory: [String: [Int]]?
+  private static var url: URL {
+    let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.isaplayer.app")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir.appendingPathComponent("blackbars.json")
+  }
+
+  static func key(_ path: String) -> String? {
+    guard let a = try? FileManager.default.attributesOfItem(atPath: path),
+          let size = a[.size] as? NSNumber, let date = a[.modificationDate] as? Date else { return nil }
+    return "\(path)|\(size.int64Value)|\(Int(date.timeIntervalSince1970))"
+  }
+
+  private static func load() -> [String: [Int]] {
+    if let memory { return memory }
+    let m = (try? JSONDecoder().decode([String: [Int]].self, from: Data(contentsOf: url))) ?? [:]
+    memory = m
+    return m
+  }
+
+  /// `.some(nil)`: checked before, no usable result.
+  static func get(_ path: String) -> ISABlackBarResult?? {
+    guard let k = key(path) else { return nil }
+    lock.lock(); defer { lock.unlock() }
+    guard let v = load()[k] else { return nil }
+    guard v.count == 7 else { return .some(nil) }
+    let r = ISABlackBarResult()
+    r.x = Int32(v[0]); r.y = Int32(v[1]); r.width = Int32(v[2]); r.height = Int32(v[3])
+    r.frameWidth = Int32(v[4]); r.frameHeight = Int32(v[5]); r.samplesUsed = Int32(v[6])
+    return .some(r)
+  }
+
+  static func set(_ path: String, _ r: ISABlackBarResult?) {
+    guard let k = key(path) else { return }
+    lock.lock(); defer { lock.unlock() }
+    var m = load()
+    m[k] = r.map { [Int($0.x), Int($0.y), Int($0.width), Int($0.height), Int($0.frameWidth), Int($0.frameHeight), Int($0.samplesUsed)] } ?? []
+    if m.count > 3000 { m = Dictionary(uniqueKeysWithValues: m.suffix(2000)) }
+    memory = m
+    if let data = try? JSONEncoder().encode(m) { try? data.write(to: url, options: .atomic) }
+  }
+}
 
 extension PlayerCore {
 
@@ -67,6 +120,49 @@ extension PlayerCore {
   func isaBlackBarsFileLoaded() {
     isaTuneVideoSync()
     isaApplyBlackBarsOnLoad()
+    isaPrefetchBlackBars()
+  }
+
+  /// Find the bars in the background soon after a file opens, so pressing B can start the zoom at
+  /// once. A film's bars never change, so the answer is also kept on disk for next time.
+  private func isaPrefetchBlackBars() {
+    let state = info.isaBlackBars
+    state.prefetch?.cancel()
+    state.prefetch = nil
+    guard let url = info.currentURL, url.isFileURL, !info.isNetworkResource,
+          UserDefaults.standard.object(forKey: "isaBlackBarsPrefetch") as? Bool ?? true else { return }
+    let path = url.path
+    guard state.cache[path] == nil, state.waiting[path] == nil else { return }
+    if let known = ISABlackBarDiskCache.get(path) { state.cache[path] = known; return }
+    // Give the file a few seconds to start playing (and a streamed file to fill its buffer) first.
+    let delay = UserDefaults.standard.object(forKey: "isaBlackBarsPrefetchDelay") as? Double ?? 2
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, self.info.currentURL?.path == path, state.cache[path] == nil else { return }
+      self.isaDetectBlackBars(path: path, background: true) { _ in }
+    }
+    state.prefetch = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+  }
+
+  /// Detect once per file; callers that ask while it runs wait for the same answer (main thread).
+  private func isaDetectBlackBars(path: String, background: Bool, done: @escaping (ISABlackBarResult?) -> Void) {
+    let state = info.isaBlackBars
+    if let cached = state.cache[path] { done(cached); return }
+    if state.waiting[path] != nil { state.waiting[path]!.append(done); return }
+    state.waiting[path] = [done]
+    let name = (path as NSString).lastPathComponent
+    (background ? prefetchQueue : detectionQueue).async { [weak self] in
+      let started = Date()
+      let result = ISABlackBarDetector.detect(inFile: path, samples: 9, threads: background ? 2 : 0)
+      let elapsed = String(format: "%.2f", Date().timeIntervalSince(started))
+      ISABlackBarDiskCache.set(path, result)
+      DispatchQueue.main.async {
+        self?.log("Black bar detection (\(background ? "background" : "on request")) for \(name) took \(elapsed)s: \(result?.description ?? "no result")")
+        state.cache.updateValue(result, forKey: path)
+        let callbacks = state.waiting.removeValue(forKey: path) ?? []
+        callbacks.forEach { $0(result) }
+      }
+    }
   }
 
   /// Pick the frame timing mode that measured smoothest for this file's frame rate.
@@ -259,8 +355,9 @@ extension PlayerCore {
         self.isaRedrawBlendedSubtitles()
         return
       }
-      // Ease in and out.
-      let e = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+      // Ease out: the picture starts moving on the first step after the click and settles gently
+      // (ease-in-out spent its first 100 ms almost still, which read as a delay).
+      let e = 1 - pow(1 - t, 3)
       let scale = from + (target - from) * e
       self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom + log2(scale / hold), level: .verbose)
       // A 24 fps film only redraws 24 times a second; redraw on every step of the screen instead,
@@ -292,24 +389,19 @@ extension PlayerCore {
     }
 
     let path = url.path
+    if state.cache[path] == nil, let known = ISABlackBarDiskCache.get(path) { state.cache[path] = known }
     if let cached = state.cache[path] {
       applyBlackBarResult(cached, showOSD: showOSD)
       return
     }
 
+    // Not known yet (pressed within seconds of opening): finish the check now, at full speed.
     let generation = state.generation
+    state.prefetch?.cancel()
     if showOSD { sendOSD(.custom("Finding black bars…")) }
-    detectionQueue.async { [weak self] in
-      let started = Date()
-      let result = ISABlackBarDetector.detect(inFile: path, samples: 9)
-      let elapsed = String(format: "%.2f", Date().timeIntervalSince(started))
-      DispatchQueue.main.async {
-        guard let self else { return }
-        self.log("Black bar detection for \(url.lastPathComponent) took \(elapsed)s: \(result?.description ?? "no result")")
-        state.cache.updateValue(result, forKey: path)
-        guard state.generation == generation, state.enabled, self.info.currentURL?.path == path else { return }
-        self.applyBlackBarResult(result, showOSD: showOSD)
-      }
+    isaDetectBlackBars(path: path, background: false) { [weak self] result in
+      guard let self, state.generation == generation, state.enabled, self.info.currentURL?.path == path else { return }
+      self.applyBlackBarResult(result, showOSD: showOSD)
     }
   }
 

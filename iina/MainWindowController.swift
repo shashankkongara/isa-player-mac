@@ -2251,6 +2251,9 @@ class MainWindowController: PlayerWindowController {
       }
     }
     titleBarView?.updateTitle()
+    // The control bar's file name follows every file change too (it used to refresh only when the
+    // bar was shown again, so a visible bar kept the previous episode's name).
+    isaControlBar?.refresh()
 
     // Sometimes the doc icon may not be available, eg. when opened an online video.
     // We should try to add it every time when window title changed.

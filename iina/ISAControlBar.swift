@@ -1170,6 +1170,14 @@ final class ISAControlBar: NSView {
       let text = "panel=\(isAssistantOpen) sparkleOn=\(assistantButton.isOn) bar.hidden=\(isHidden) bar.alpha=\(alphaValue) "
         + "center.hidden=\(c?.isHidden ?? true) center.alpha=\(c?.alphaValue ?? 0) state=\(mainWindow.animationState) fs=\(mainWindow.fsState.isFullscreen)\n"
       try? text.write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "titles" where args.count > 1:
+      // Test: every visible title must name the file now playing.
+      let text = "window=\(mainWindow.window?.title ?? "")\nbar=\(titleLabel.stringValue)\n"
+        + "isa=\(assistantPanel?.watchingTitle ?? "")\nfile=\(player.info.currentURL?.lastPathComponent ?? "")\n"
+      try? text.write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "openwith" where args.count > 1:
+      // Test: the path Finder's "Open With" takes (AppDelegate → PlayerCore.openURLs).
+      _ = PlayerCore.openURLs([URL(fileURLWithPath: args.dropFirst().joined(separator: " "))])
     case "closewindow": mainWindow.window?.close()   // test: the panel must not come back
     case "stop": player.isaAssistant.stop()
     case "type" where args.count > 1: assistantPanel?.input.stringValue = args.dropFirst().joined(separator: " ")

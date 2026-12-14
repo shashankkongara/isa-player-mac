@@ -1067,7 +1067,7 @@ struct Preference {
   static let defaultPreference: [Preference.Key: Any] = [
     .receiveBetaUpdate: false,
     .actionAfterLaunch: ActionAfterLaunch.welcomeWindow.rawValue,
-    .alwaysOpenInNewWindow: true,
+    .alwaysOpenInNewWindow: false,   // ISA: a file opened from Finder replaces the one playing (one window, one title)
     .groupSimultaneousOpensInPlaylist: false,
     .allowDuplicatePlayers: false,
     .enableCmdN: false,

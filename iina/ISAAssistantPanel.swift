@@ -1124,6 +1124,9 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     return (clip.bounds.origin.y, max(0, chatView.frame.height - clip.bounds.height), followLatest)
   }
 
+  /// Test hook: the "watching" line as drawn.
+  var watchingTitle: String { watching.attributedTitle.string }
+
   /// Test hook: header buttons as shown (name: hidden/enabled), and the small orb.
   var headerState: String {
     let named: [(String, ISAPanelIconButton)] = [("new", newChatButton), ("history", historyButton), ("trash", clearButton),

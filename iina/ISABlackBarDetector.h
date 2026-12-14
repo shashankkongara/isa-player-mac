@@ -36,6 +36,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// - Returns: The detected picture area, or `nil` when the file can't be read or too few frames were usable.
 + (nullable ISABlackBarResult *)detectInFile:(NSString *)path samples:(int)samples;
 
+/// The same, with at most `threads` decoding threads (0 = FFmpeg picks). Background checks use few
+/// threads so playback never waits for the CPU.
++ (nullable ISABlackBarResult *)detectInFile:(NSString *)path samples:(int)samples threads:(int)threads;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -71,7 +71,7 @@ final class ISAAssistant {
 
   /// The title used for questions: the user's correction, else parsed from the file name.
   var name: ISAMediaName {
-    let snapURL = player.info.currentURL
+    let snapURL = fileURL ?? player.info.currentURL
     if let t = ISAAssistantSettings.titleOverride(for: fileKey) {
       var n = ISAMediaName.parse(fileName: t + ".x")
       n.title = n.title.isEmpty ? t : n.title
@@ -81,13 +81,17 @@ final class ISAAssistant {
     let folder = snapURL?.deletingLastPathComponent().lastPathComponent
     let parsed = ISAMediaName.parse(fileName: file, folderName: folder)
     // A cut or renamed file ("RajaSaab-DV-head.mkv") may still carry the full title in its metadata.
-    if parsed.year == nil, parsed.season == nil, parsed.code == nil,
+    if snapURL == player.info.currentURL, parsed.year == nil, parsed.season == nil, parsed.code == nil,
        let meta = player.mpv.getString(MPVProperty.mediaTitle), meta != file {
       let m = ISAMediaName.parse(fileName: meta + ".x")
       if m.year != nil || m.season != nil { return m }
     }
     return parsed
   }
+
+  /// The file this chat belongs to. A chat is saved when the next file opens, by which time the
+  /// player already shows the new one: names and titles come from here, never from the new file.
+  private var fileURL: URL?
 
   /// The chat being saved to history (nil until the first question of a new chat).
   private(set) var conversationID: String?
@@ -100,6 +104,7 @@ final class ISAAssistant {
     persist()
     cancel()
     fileKey = key
+    fileURL = player.info.currentURL
     startFresh()
     tmdb = ISAAssistant.tmdbMemory[key] ?? loadTMDBCache(key)
     grabber.close()
@@ -112,6 +117,7 @@ final class ISAAssistant {
     persist()
     cancel()
     fileKey = ISAPlayerSnapshot.key(for: player.info.currentURL)
+    fileURL = player.info.currentURL
     startFresh()
     tmdb = ISAAssistant.tmdbMemory[fileKey] ?? loadTMDBCache(fileKey)
     grabber.close()
@@ -151,7 +157,7 @@ final class ISAAssistant {
     if conversationID == nil { conversationID = UUID().uuidString; conversationCreated = Date() }
     let title = historyTitle
     let chat = ISAHistoryChat(id: conversationID!, fileKey: fileKey, title: title,
-                              fileName: player.info.currentURL?.lastPathComponent ?? title,
+                              fileName: (fileURL ?? player.info.currentURL)?.lastPathComponent ?? title,
                               created: conversationCreated, updated: Date(),
                               model: messages.last { $0.provider != nil }?.provider,
                               messages: messages.filter { !$0.streaming || !$0.text.isEmpty }.map(ISAAssistantHistory.stored))

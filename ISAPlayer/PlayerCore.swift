@@ -719,6 +719,7 @@ class PlayerCore: NSObject {
   ///     down was in progress and will call this method again to continue the process of shutting down..
   func shutdown() {
     info.state = .shuttingDown
+    isaStreamBoost.close()
     guard !backgroundTaskInUse else { return }
     log("Shutting down")
     savePlayerState()
@@ -744,6 +745,8 @@ class PlayerCore: NSObject {
   ///     windows of vulnerability that can not be fully closed. ISA Player has no choice but to support a mpv initiated shutdown as best it
   ///     can.
   func mpvHasShutdown() {
+    // ISA Player: the stream boost's timer reads mpv properties; stop it before mpv is gone.
+    isaStreamBoost.close()
     let isMPVInitiated = info.state != .shuttingDown
     let suffix = isMPVInitiated ? " (initiated by mpv)" : ""
     log("Player has shutdown\(suffix)")

@@ -114,6 +114,10 @@ final class ISAStreamBoost {
 
   private func tick(_ s: Int) {
     guard s == session, handle != nil else { return }
+    // mpv must not be asked anything once it is shutting down (a quit sent straight to mpv, e.g.
+    // over IPC, skips stop(); reading a property then crashed).
+    let state = player.info.state
+    guard state != .shuttingDown, state != .shutDown else { return }
     // mpv's API may be called from any thread.
     let mpv = player.mpv!
     let pos = Int64(mpv.getInt("stream-pos"))
@@ -139,18 +143,25 @@ final class ISAStreamBoost {
       fetched.insert(index)
       inFlight += 1
       let offset = Int64(index) * chunk
-      let fh = handle!
+      // Each read gets its own copy of the file descriptor, taken here on `queue` where close()
+      // also runs: a read still in flight when the file changes keeps working on its copy.
+      // (Reading the FileHandle's descriptor after close() threw an Objective-C exception that
+      // quit the player when the next ISA Mount film opened in the same window.)
+      let fd = dup(handle!.fileDescriptor)
+      guard fd >= 0 else { inFlight -= 1; continue }
+      let count = Int(chunk)
       fetchQueue.async { [weak self] in
         // A plain read through the mount; the data itself isn't needed here.
-        _ = try? ISAStreamBoost.read(fh, at: offset, count: Int(self?.chunk ?? 0))
+        _ = ISAStreamBoost.read(fd, at: offset, count: count)
+        Darwin.close(fd)
         self?.queue.async { self?.inFlight -= 1 }
       }
     }
   }
 
-  private static func read(_ fh: FileHandle, at offset: Int64, count: Int) throws -> Int {
+  private static func read(_ fd: Int32, at offset: Int64, count: Int) -> Int {
     var buffer = [UInt8](repeating: 0, count: count)
-    let n = buffer.withUnsafeMutableBytes { pread(fh.fileDescriptor, $0.baseAddress, count, off_t(offset)) }
+    let n = buffer.withUnsafeMutableBytes { pread(fd, $0.baseAddress, count, off_t(offset)) }
     return n
   }
 }

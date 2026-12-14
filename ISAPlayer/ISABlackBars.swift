@@ -41,6 +41,8 @@ final class ISABlackBarState {
   var windowScaleHeld = false
   /// Ends a running full-screen (layer) zoom at once, at its final size.
   var finishLayerZoom: (() -> Void)?
+  /// Bumped on every crop change, so only the latest one is checked (see isaSetVideoCrop).
+  var cropCheck = 0
 }
 
 private let detectionQueue = DispatchQueue(label: "com.isaplayer.blackbars", qos: .userInitiated)
@@ -291,7 +293,7 @@ extension PlayerCore {
     zoomState.restZoom = restZoom
 
     func applyNow() {
-      _ = mpv.setString(MPVOption.Video.videoCrop, crop)
+      isaSetVideoCrop(crop)
       mpv.setDouble(MPVOption.Video.panscan, panscan)
       mpv.setDouble(MPVOption.Video.videoZoom, restZoom)
       zoomState.restZoom = nil
@@ -356,7 +358,7 @@ extension PlayerCore {
 
     // One step with the renderer held, so no frame is drawn with only some of the settings.
     mpv.lockAndSetOpenGLContext()
-    _ = mpv.setString(MPVOption.Video.videoCrop, crop, level: .verbose)
+    isaSetVideoCrop(crop, level: .verbose)
     mpv.setDouble(MPVOption.Video.panscan, holdPanscan, level: .verbose)
     mpv.setDouble(MPVOption.Video.videoZoom, restZoom + log2(startScale / holdScale), level: .verbose)
     mpv.unlockOpenGLContext()
@@ -370,6 +372,10 @@ extension PlayerCore {
     var lastZoom = restZoom + log2(startScale / holdScale)
     let view = mainWindow.videoView
     let viewStart = view.convertToBacking(view.bounds).size
+    // Paused, a new crop reaches the picture through a short video reconfig; a redraw forced
+    // before it is done can draw a black frame. So paused, the zoom starts once the crop is there.
+    let wantCropH = crop.isEmpty ? mpv.getInt("video-params/crop-h") : Int(newSize.h)
+    var cropShown = oldCrop == crop
     let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
       guard let self, zoomState.zoomTimer === timer else {
         timer.invalidate()
@@ -400,6 +406,13 @@ extension PlayerCore {
         // Windowed, the window is about to take the new picture's shape (the picture itself
         // stays as it is): wait for that before moving anything.
         return
+      }
+      if started == nil, !cropShown {
+        if mpv.getInt("video-out-params/crop-h") == wantCropH || CACurrentMediaTime() - begun > 0.6 {
+          cropShown = true
+        } else if self.info.state == .paused {
+          return
+        }
       }
       if started == nil {
         // The clock starts at the first step, after any window resize, from the size on screen then.
@@ -433,6 +446,56 @@ extension PlayerCore {
     zoomState.zoomTimer = timer
     zoomState.finalPanscan = panscan
     RunLoop.main.add(timer, forMode: .common)
+  }
+
+  /// Set mpv's `video-crop`, and make sure it really reaches the picture.
+  ///
+  /// mpv (master, Dec 2026) sometimes drops a `video-crop` change made while a film plays: the
+  /// option holds the new value but the picture keeps its old crop, even 5 s later, until some other
+  /// picture setting changes. Measured on a test film: 5 of 16 changes lost. That is how pressing B
+  /// could leave the bars on screen. So the result is checked shortly after; if it isn't there,
+  /// `video-aspect-override` is set to the picture's own shape and back (nothing changes on screen),
+  /// which makes mpv apply all picture settings again - the crop included - at once.
+  func isaSetVideoCrop(_ crop: String, level: Logger.Level = .debug) {
+    _ = mpv.setString(MPVOption.Video.videoCrop, crop, level: level)
+    let state = info.isaBlackBars
+    state.cropCheck += 1
+    let check = state.cropCheck
+    for delay in [0.2, 0.5, 1.0] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        guard let self, state.cropCheck == check, self.info.state.active else { return }
+        self.isaMakeCropApply(crop)
+      }
+    }
+  }
+
+  private func isaMakeCropApply(_ crop: String) {
+    let want: (w: Int, h: Int)
+    if let size = PlayerCore.isaCropSize(crop) {
+      want = (Int(size.w), Int(size.h))
+    } else {
+      want = (mpv.getInt("video-params/crop-w"), mpv.getInt("video-params/crop-h"))
+    }
+    let got = (w: mpv.getInt("video-out-params/crop-w"), h: mpv.getInt("video-out-params/crop-h"))
+    guard want.w > 0, want.h > 0, got.w > 0, got != want else { return }
+    PlayerCore.isaZoomLog("crop \"\(crop)\" not applied (\(got.w)x\(got.h)): re-applying")
+    Logger.log("Black bars: crop \(crop) not applied by mpv, re-applying", level: .warning, subsystem: subsystem)
+    let override = mpv.getDouble(MPVOption.Video.videoAspectOverride)
+    let dw = Double(mpv.getInt("video-params/dw")), dh = Double(mpv.getInt("video-params/dh"))
+    if override <= 0, dw > 0, dh > 0 {
+      mpv.setDouble(MPVOption.Video.videoAspectOverride, dw / dh, level: .verbose)
+      mpv.setDouble(MPVOption.Video.videoAspectOverride, override, level: .verbose)
+    } else {
+      _ = mpv.command(rawString: "seek 0 relative+exact")
+    }
+  }
+
+  /// Test log (defaults isaZoomLog = path): one timed line per zoom step that matters.
+  static func isaZoomLog(_ line: String) {
+    guard let path = UserDefaults.standard.string(forKey: "isaZoomLog") else { return }
+    let text = String(format: "%.3f ", CACurrentMediaTime()) + line + "\n"
+    if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(text.data(using: .utf8)!); h.closeFile() }
+    else { try? text.write(toFile: path, atomically: false, encoding: .utf8) }
   }
 
   /// Parse mpv's "WxH+X+Y" into a rect in video pixels.
@@ -493,7 +556,7 @@ extension PlayerCore {
     }
     /// The crop reaches the screen only with later film frames (~0.15 s), but with the fill at 0 it
     /// changes nothing visible (checked by the caller), so it can change any time the fill is 0.
-    func setCrop(_ crop: String) { _ = mpv.setString(MPVOption.Video.videoCrop, crop, level: .verbose) }
+    func setCrop(_ crop: String) { isaSetVideoCrop(crop, level: .verbose) }
     // Bars off → on: is the new crop on screen yet? In mpv's output once video-out-params says so;
     // the one or two frames already queued for the screen pass within 0.1 s more.
     let cropH = Int(cropRect.h)
@@ -504,7 +567,9 @@ extension PlayerCore {
       let now = CACurrentMediaTime()
       if cropSeenAt == nil, now - lastCropCheck > 0.05 {
         lastCropCheck = now
-        if mpv.getInt("video-out-params/crop-h") == cropH { cropSeenAt = now }
+        let h = mpv.getInt("video-out-params/crop-h")
+        PlayerCore.isaZoomLog("crop check \(h) want \(cropH)")
+        if h == cropH { cropSeenAt = now }
       }
       guard let seen = cropSeenAt, now - seen > 0.1 else { return false }
       waitForCrop = false
@@ -529,6 +594,7 @@ extension PlayerCore {
     func finish() {
       guard !finished else { return }
       finished = true
+      PlayerCore.isaZoomLog("finish wideIsOld=\(wideIsOld) waitForCrop=\(waitForCrop) crop-h=\(self.mpv.getInt("video-out-params/crop-h"))")
       zoomState.zoomTimer?.invalidate()
       zoomState.zoomTimer = nil
       zoomState.finishLayerZoom = nil
@@ -563,7 +629,7 @@ extension PlayerCore {
       // Wait until a hand-over (the start of on → off) is on screen.
       guard !layer.isaHandoverPending else { return }
       if removeCropWhenShown { removeCropWhenShown = false; setCrop("") }
-      if started == nil { started = CACurrentMediaTime() }
+      if started == nil { started = CACurrentMediaTime(); PlayerCore.isaZoomLog("layer zoom start") }
       let t = min(1, (CACurrentMediaTime() - started!) / duration)
       let cropReady = t > 0.3 ? cropOnScreen() : !waitForCrop
       if t >= 1 {

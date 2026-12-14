@@ -1,0 +1,44 @@
+#!/bin/zsh
+# Black bar zoom, checked end to end in a test copy (never the user's player):
+#   zsh isa-build/tools/zoomsuite.sh <file> <fixed|window|full> <keepWhole YES|NO> <presses> [play|pause] [start-seconds]
+# "fixed" keeps the window's shape like full screen (isaTestFixedWindow: the layer zoom runs);
+# "full" enters real full screen on the built-in display (takes that screen over while it runs).
+# For every press of B it records what the display shows (zoomrec, display mode, window only),
+# then checks mpv: the crop really reached the picture (video-out-params) and no zoom is left over.
+# Prints one line per press and a final "zoomsuite: N ok, M bad".
+emulate -L zsh
+cd "${0:A:h}/../.."
+F=$1 MODE=$2 KW=$3 N=$4 ST=${5:-play} AT=${6:-}
+S=/tmp/isat.sock T=$(mktemp -d /tmp/isa-zoomsuite.XXXX)
+I() { python3 isa-build/tools/ipc.py $S "$1" | sed 's/.*=> //' | python3 -c "import ast,sys; d=ast.literal_eval(sys.stdin.read()); print(d.get('data'))" 2>/dev/null; }
+REC=$T/zoomrec; swiftc -O isa-build/tools/zoomrec.swift -o $REC 2>/dev/null || { echo "zoomrec build failed"; exit 1; }
+FIX=(); [[ $MODE == fixed ]] && FIX=(-isaTestFixedWindow YES)
+START=(); [[ -n $AT ]] && START=(--mpv-start=$AT)
+rm -f $S
+zsh isa-build/tools/uitest.sh "$F" --mpv-geometry=1280x720 $START -isaBlackBarsKeepWholePicture $KW -isaAutoRemoveBlackBars NO $FIX -isaZoomLog $T/zoom.log >/dev/null 2>&1
+for i in {1..40}; do [[ -S $S ]] && break; sleep 1; done
+sleep 3; I '["script-message","isa-ui","tobuiltin"]' >/dev/null; sleep 5
+I '["set_property","loop-file","inf"]' >/dev/null
+if [[ $MODE == full ]]; then I '["script-message","isa-ui","fullscreen"]' >/dev/null; sleep 4; fi
+[[ $ST == pause ]] && I '["set_property","pause",true]' >/dev/null
+I "[\"script-message\",\"isa-ui\",\"winid\",\"$T/wid\"]" >/dev/null; sleep 0.3; W=$(cat $T/wid)
+ok=0 bad=0
+for n in $(seq $N); do
+  (ISA_ZOOMREC_DISPLAY=1 $REC $W 2.2 $T/rec$n > $T/r$n.txt 2>&1 &)
+  sleep 0.5; I '["script-message","isa-ui","bars"]' >/dev/null; sleep 2.6
+  crop=$(I '["get_property","video-crop"]'); zoom=$(I '["get_property","video-zoom"]')
+  outh=$(I '["get_property","video-out-params/crop-h"]'); fullh=$(I '["get_property","video-params/crop-h"]')
+  rec=$(tail -1 $T/r$n.txt)
+  want=$fullh; [[ -n $crop && $crop != None ]] && want=${${crop#*x}%%+*}
+  verdict=ok
+  [[ $outh != $want ]] && verdict="BAD(crop not on picture)"
+  [[ $zoom != 0.0 ]] && verdict="BAD(zoom left $zoom)"
+  [[ $rec == *"black 0"* || $rec == "no move" ]] || verdict="BAD(black frame)"
+  [[ $rec == *"backward 0"* || $rec == "no move" ]] || verdict="BAD(jumped back)"
+  [[ $verdict == ok ]] && ok=$((ok+1)) || bad=$((bad+1))
+  echo "press $n: crop='$crop' on picture h=$outh zoom=$zoom | $rec | $verdict"
+done
+if [[ $MODE == full ]]; then I '["script-message","isa-ui","fullscreen"]' >/dev/null; sleep 3; fi
+zsh isa-build/tools/uitest.sh --quit >/dev/null 2>&1
+grep -c "not applied" $T/zoom.log 2>/dev/null | sed 's/^/crop re-applied (mpv dropped it): /'
+echo "zoomsuite: $ok ok, $bad bad  (logs $T)"

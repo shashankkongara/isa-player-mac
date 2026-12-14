@@ -226,6 +226,7 @@ class ViewLayer: CAOpenGLLayer {
       if let handover = isaHandoverFrame {
         // Same transaction as this frame's picture (see update), so both reach the screen together.
         transform = handover.transform
+        PlayerCore.isaZoomLog("handover drawn")
         isaZoomLock.withLock { if isaHandover?.id == handover.id { isaHandover = nil } }
         isaHandoverFrame = nil
       }

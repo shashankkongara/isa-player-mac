@@ -15,8 +15,10 @@
 import Cocoa
 
 extension Preference.Key {
-  /// Fill the screen for every file as soon as it loads.
-  static let isaAutoRemoveBlackBars = Preference.Key("isaAutoRemoveBlackBars")
+  /// Fill the screen for every file as soon as it loads. Off unless turned on again: on the
+  /// user's word (14 Dec 2026) a file always opens as it is, so the old setting
+  /// ("isaAutoRemoveBlackBars", which was on for him) is no longer read.
+  static let isaAutoRemoveBlackBars = Preference.Key("isaFillScreenOnOpen")
 }
 
 /// Black bar state for one player window.

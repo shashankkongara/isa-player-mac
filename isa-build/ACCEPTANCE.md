@@ -27,6 +27,20 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 14 Dec 2026 – subtitles at any zoom and variable zoom (test copy; installed the same day)
+
+Files: Hridayapoorvam 4K HEVC, Doctor 4K HEVC, Sense and Sensibility 4K Dolby Vision P5 (all ISA Mount),
+playing with English subtitles. `subzoomrec` = the subtitle line's box on every screen frame during B.
+
+| Check | Result | How |
+|---|---|---|
+| Subtitles keep their size through Fill screen in and out | pass | width changes ≤ 6 pt (one frame), mostly 0–2 pt: laptop full screen, LG 6016×3384 full screen, 1280×720 and 1512×982 windows, all three films |
+| Subtitles keep their place | pass | windows: bottom ±2 pt; full screen the line glides from the picture's bottom to the screen's bottom (by design), no jump |
+| No dropped frames while zooming | pass | 4 B presses + 8 "+" + 8 "−" at 1×: 0 dropped in 13 of 14 runs; one cold-start run of the DV film on the laptop dropped 5 |
+| One move per press | pass | zoomsuite.sh full: Hridayapoorvam 4 ok; DV film one zoom and one hand-over per press in the zoom log (its extra "moves" are dark scenes changing at the top edge) |
+| Zoom keys, wheel, slider | pass | + / = / keypad +, −, rebinding to other keys, wheel lines, trackpad, slider 1–4 |
+| Files open unzoomed | pass | old isaAutoRemoveBlackBars = 1 ignored |
+
 ### 14 Dec 2026 – full pass after the zoom fix (test copy, hardware decoding on)
 
 Files: RajaSaab DV P5 cut, Hridayapoorvam 4K HEVC SDR (ISA Mount), Aaryan 4K HEVC (ISA Mount), Nayak 1080p

@@ -25,8 +25,22 @@ final class ISAMenuPanel: NSView {
     var value: String? = nil
     /// − and + buttons on the right instead of a click on the row. Both keep the panel open.
     var stepper: (minus: () -> Void, plus: () -> Void)? = nil
+    /// A slider under the title, dragged continuously (`value` shows `text(value)`).
+    var slider: Slider? = nil
+    /// A click on the row waits for a key and passes it here (mpv key name); Esc cancels.
+    var recordKey: ((String) -> Void)? = nil
     var action: () -> Void = {}
   }
+
+  struct Slider {
+    var value: Double
+    var range: ClosedRange<Double>
+    var text: (Double) -> String
+    var changed: (Double) -> Void
+  }
+
+  /// A row is waiting for a key (the panel's Esc doesn't close it meanwhile).
+  static var recordingKey = false
 
   struct Section {
     var title: String? = nil
@@ -160,6 +174,15 @@ final class ISAMenuPanel: NSView {
     for view in content.subviews { view.frame.size.width = width - 2 * pad - (view is NSBox ? 8 * scale : 0) }
   }
 
+  /// Tests: the first view of a type in the panel.
+  func isaFind<T: NSView>(_ type: T.Type) -> T? {
+    func walk(_ v: NSView) -> T? { if let t = v as? T { return t }; for s in v.subviews { if let t = walk(s) { return t } }; return nil }
+    return walk(self)
+  }
+
+  /// Move the sliders to `value` (a change made elsewhere while the panel is open).
+  func setSliderValue(_ value: Double) { rows.forEach { $0.setSliderValue(value) } }
+
   // MARK: Placement
 
   /// Show above `button`, inside `host` (the window's content view), staying clear of `floor`
@@ -215,6 +238,7 @@ final class ISAMenuPanel: NSView {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
     onClose?()
+    rows.forEach { $0.stopRecording() }
     guard animated, let layer else { removeFromSuperview(); return }
     CATransaction.begin()
     CATransaction.setCompletionBlock { [weak self] in self?.removeFromSuperview() }
@@ -240,6 +264,7 @@ final class ISAMenuPanel: NSView {
     monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
       guard let self, !self.isClosing else { return event }
       if event.type == .keyDown {
+        if ISAMenuPanel.recordingKey { return event }
         if event.keyCode == 53 { self.close(); return nil }   // Esc
         return event
       }
@@ -277,8 +302,14 @@ final class ISAMenuRow: NSView {
   private let mark = NSImageView()
   private let valueLabel: NSTextField?
   private var stepButtons: [ISAStepButton] = []
+  private var slider: NSSlider?
+  private var keyMonitor: Any?
+  private let onStep: () -> Void
 
-  var preferredHeight: CGFloat { round((detailLabel == nil ? 36 : 50) * scale) }
+  var preferredHeight: CGFloat {
+    if slider != nil { return round(62 * scale) }
+    return round((detailLabel == nil ? 36 : 50) * scale)
+  }
   var preferredWidth: CGFloat {
     let text = max(titleLabel.intrinsicContentSize.width, detailLabel?.intrinsicContentSize.width ?? 0)
     return ceil(text) + round(58 * scale) + trailingWidth
@@ -295,6 +326,7 @@ final class ISAMenuRow: NSView {
     self.item = item
     self.scale = scale
     self.onPick = onPick
+    self.onStep = onStep
     titleLabel = NSTextField(labelWithString: item.title)
     titleLabel.font = .systemFont(ofSize: round(14 * scale), weight: item.checked ? .semibold : .regular)
     titleLabel.textColor = .white
@@ -326,6 +358,15 @@ final class ISAMenuRow: NSView {
         stepButtons.append(b)
       }
     }
+    if let spec = item.slider {
+      let sl = NSSlider(value: spec.value, minValue: spec.range.lowerBound, maxValue: spec.range.upperBound,
+                        target: self, action: #selector(sliderMoved(_:)))
+      sl.isContinuous = true
+      sl.controlSize = scale > 1.3 ? .regular : .small
+      sl.appearance = NSAppearance(named: .darkAqua)
+      addSubview(sl)
+      slider = sl
+    }
     wantsLayer = true
     layer?.cornerRadius = 8 * scale
     addSubview(titleLabel)
@@ -346,9 +387,64 @@ final class ISAMenuRow: NSView {
 
   override var isFlipped: Bool { true }
 
+  @objc private func sliderMoved(_ sender: NSSlider) {
+    guard let spec = item.slider else { return }
+    spec.changed(sender.doubleValue)
+    valueLabel?.stringValue = spec.text(sender.doubleValue)
+    needsLayout = true
+  }
+
+  /// Show a new value (the zoom moved by other means while the panel is open).
+  func setSliderValue(_ v: Double) {
+    guard let slider, let spec = item.slider, !(slider.cell?.isHighlighted ?? false) else { return }
+    slider.doubleValue = v
+    valueLabel?.stringValue = spec.text(v)
+    needsLayout = true
+  }
+
+  private func startRecording() {
+    guard keyMonitor == nil, let record = item.recordKey else { return }
+    ISAMenuPanel.recordingKey = true
+    valueLabel?.stringValue = "Press a key…"
+    needsLayout = true
+    keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self else { return event }
+      if event.keyCode != 53 {   // Esc cancels
+        let key = ISAZoomKeys.key(for: event)
+        if !key.isEmpty { record(key) }
+      }
+      self.stopRecording()
+      self.onStep()
+      return nil
+    }
+  }
+
+  func stopRecording() {
+    if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    keyMonitor = nil
+    ISAMenuPanel.recordingKey = false
+  }
+
   override func layout() {
     super.layout()
     let left = round(36 * scale)
+    if let slider {
+      // Title and value on the first line, the slider across the row below.
+      let top = round(8 * scale)
+      let titleHeight = ceil(titleLabel.intrinsicContentSize.height)
+      var right = bounds.width - round(10 * scale)
+      if let valueLabel {
+        let w = ceil(valueLabel.intrinsicContentSize.width) + 2
+        right -= w
+        valueLabel.frame = NSRect(x: right, y: top, width: w, height: titleHeight)
+      }
+      titleLabel.frame = NSRect(x: left, y: top, width: right - left - 8, height: titleHeight)
+      let sh = slider.intrinsicContentSize.height
+      slider.frame = NSRect(x: left, y: top + titleHeight + round(8 * scale), width: bounds.width - left - round(12 * scale), height: sh)
+      let m = round(18 * scale)
+      mark.frame = NSRect(x: round(10 * scale), y: top + (titleHeight - m) / 2, width: m, height: m)
+      return
+    }
     // Right side: steppers, then the value to their left.
     var right = bounds.width - round(8 * scale)
     let bs = round(30 * scale)
@@ -393,12 +489,17 @@ final class ISAMenuRow: NSView {
     }
   }
 
-  override func mouseEntered(with event: NSEvent) { if item.stepper == nil { highlight(0.12, duration: 0.08) } }
+  override func mouseEntered(with event: NSEvent) { if item.stepper == nil, item.slider == nil { highlight(0.12, duration: 0.08) } }
   override func mouseExited(with event: NSEvent) { highlight(0, duration: 0.18) }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func mouseDown(with event: NSEvent) {
-    guard item.stepper == nil else { return }
+    guard item.stepper == nil, item.slider == nil else { return }
+    if item.recordKey != nil {
+      highlight(0.2, duration: 0.05)
+      startRecording()
+      return
+    }
     highlight(0.2, duration: 0.05)
     while let e = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       let inside = bounds.contains(convert(e.locationInWindow, from: nil))

@@ -26,7 +26,7 @@ def check(name, ok, detail=""):
 
 def start(video, *extra):
     subprocess.run(["zsh", f"{ROOT}/isa-build/tools/uitest.sh", "--quit"], capture_output=True); time.sleep(1)
-    subprocess.run(["zsh", f"{ROOT}/isa-build/tools/uitest.sh", video, "--mpv-geometry=1280x720", "-isaAutoRemoveBlackBars", "NO", *extra], capture_output=True)
+    subprocess.run(["zsh", f"{ROOT}/isa-build/tools/uitest.sh", video, "--mpv-geometry=1280x720", "-isaFillScreenOnOpen", "NO", *extra], capture_output=True)
     for _ in range(100):
         try:
             s = socket.socket(socket.AF_UNIX); s.connect(SOCK); break

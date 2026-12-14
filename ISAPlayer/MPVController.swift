@@ -644,9 +644,9 @@ class MPVController: NSObject {
     // Initialize an uninitialized mpv instance. If the mpv instance is already running, an error is returned.
     chkErr(mpv_initialize(mpv))
 
-    // ISA Player: Fill screen sets these per file (and corrects the subtitle size and margin while
-    // filled), so none of them is saved for resume or restored from it.
-    for option in ["video-crop", "panscan", "video-zoom", "video-pan-x", "video-pan-y", "sub-margin-y", "sub-scale"] {
+    // ISA Player: Fill screen and the zoom set these per file (and correct the subtitle size and
+    // position while zoomed), so none of them is saved for resume or restored from it.
+    for option in ["video-crop", "panscan", "video-zoom", "video-pan-x", "video-pan-y", "sub-margin-y", "sub-scale", "sub-pos"] {
       _ = command(rawString: "change-list watch-later-options remove \(option)")
     }
     // ISA Player: every open starts with subtitles off and the audio track picked by language

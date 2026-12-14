@@ -169,7 +169,9 @@ class ViewLayer: CAOpenGLLayer {
       if !inLiveResize {
         isAsynchronous = false
       }
-      if isaZoomLock.withLock({ isaHoldDraws }) { return false }
+      // Held, or a hand-over waits and this isn't its draw (e.g. one AppKit asked for on the main
+      // thread): mpv's picture has changed and must only show with the hand-over's transform.
+      if isaZoomLock.withLock({ isaHoldDraws || (isaHandover != nil && isaHandoverFrame == nil) }) { return false }
       return forceDraw || isaHandoverFrame != nil || videoView.player.mpv.shouldRenderUpdateFrame()
     }
   }
@@ -205,16 +207,26 @@ class ViewLayer: CAOpenGLLayer {
                                     w: Int32(dims[2] + isaExtra),
                                     h: Int32(dims[3]),
                                     internal_format: 0)
+          // ISA: while a zoom move with subtitles runs, a picture is drawn at once (not held until
+          // the film's next frame is due), so the move keeps the screen's rate.
+          var isaBlock: CInt = isaZoomLock.withLock({ isaMoving }) ? 0 : 1
+          // ISA: mpv reads the subtitle settings while drawing; they can't change meanwhile, and
+          // the transform made for them is shown with this picture (see isaTryStep).
+          isaRenderLock.lock()
+          isaRenderLocked = true
           withUnsafeMutablePointer(to: &data) { data in
             withUnsafeMutablePointer(to: &bufferDepth) { bufferDepth in
-              var params: [mpv_render_param] = [
-                mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: .init(data)),
-                mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: .init(flip)),
-                mpv_render_param(type: MPV_RENDER_PARAM_DEPTH, data:.init(bufferDepth)),
-                mpv_render_param()
-              ]
-              mpv_render_context_render(context, &params)
-              ignoreGLError()
+              withUnsafeMutablePointer(to: &isaBlock) { block in
+                var params: [mpv_render_param] = [
+                  mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_FBO, data: .init(data)),
+                  mpv_render_param(type: MPV_RENDER_PARAM_FLIP_Y, data: .init(flip)),
+                  mpv_render_param(type: MPV_RENDER_PARAM_DEPTH, data:.init(bufferDepth)),
+                  mpv_render_param(type: MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: .init(block)),
+                  mpv_render_param()
+                ]
+                mpv_render_context_render(context, &params)
+                ignoreGLError()
+              }
             }
           }
         } else {
@@ -229,7 +241,11 @@ class ViewLayer: CAOpenGLLayer {
         PlayerCore.isaZoomLog("handover drawn")
         isaZoomLock.withLock { if isaHandover?.id == handover.id { isaHandover = nil } }
         isaHandoverFrame = nil
+      } else if isaRenderLocked, let t = isaStepTransform {
+        // A zoom step with subtitles: the transform for the subtitle settings this picture has.
+        transform = t
       }
+      if isaRenderLocked { isaRenderLocked = false; isaRenderLock.unlock() }
       if ViewLayer.isaProbePath != nil { isaProbe(width: Int(dims[2]), height: Int(dims[3])) }
       if ViewLayer.isaSubProbe != nil { isaSubtitleProbe(width: Int(dims[2]), height: Int(dims[3])) }
 
@@ -477,7 +493,9 @@ class ViewLayer: CAOpenGLLayer {
       // ISA black bar zoom hand-over: draw this frame inside one transaction with the new
       // transform, so the new picture and the new transform show up on the same screen refresh.
       isaHandoverFrame = isaZoomLock.withLock { isaHoldDraws ? nil : isaHandover }
-      let inTransaction = isaHandoverFrame != nil
+      // A zoom step's transform is also set while drawing: no implicit (animated) change, or the
+      // shown transform would trail the subtitle settings drawn for it.
+      let inTransaction = isaHandoverFrame != nil || isaZoomLock.withLock({ isaMoving })
       if inTransaction { CATransaction.begin(); CATransaction.setDisableActions(true) }
       if force { forceDraw = true }
       needsFlip = true
@@ -505,13 +523,55 @@ class ViewLayer: CAOpenGLLayer {
   /// Only touched on mpvGLQueue.
   private var isaHandoverFrame: ISAHandover?
 
+  /// Zoom moves with subtitles on screen. The layer transform moves the picture mpv draws, and
+  /// mpv draws the subtitles corrected for that transform (ISAFillScreen), so every picture must be
+  /// shown with the transform its subtitles were set for, also mpv's own next film frame drawn
+  /// between two steps. The subtitle settings change only under `isaRenderLock`, which a draw
+  /// holds while mpv renders, and every draw then shows `isaStepTransform`, the transform for the
+  /// settings it was drawn with.
+  private let isaRenderLock = NSLock()
+  private var isaStepTransform: CATransform3D?
+  /// Only touched on mpvGLQueue.
+  private var isaRenderLocked = false
+  private var isaMoving = false
+
+  /// Set the subtitles for a step (`setSubtitles`, run under the lock) and the transform that goes
+  /// with them, then draw. False (nothing changed) while a picture is being drawn: try next time.
+  func isaTryStep(_ transform: CATransform3D, setSubtitles: () -> Void) -> Bool {
+    guard isaRenderLock.try() else { return false }
+    setSubtitles()
+    isaStepTransform = transform
+    isaRenderLock.unlock()
+    isaZoomLock.withLock { isaMoving = true }
+    update(force: true)
+    return true
+  }
+
+  /// The move with subtitles is over: draws no longer set the transform; it is set to `final` now.
+  func isaEndSteps(_ final: CATransform3D?) {
+    isaRenderLock.lock()
+    isaStepTransform = nil
+    isaRenderLock.unlock()
+    isaZoomLock.withLock { isaMoving = false }
+    if let final {
+      CATransaction.begin(); CATransaction.setDisableActions(true)
+      transform = final
+      CATransaction.commit()
+    }
+  }
+
 
   func isaHoldDrawing(_ hold: Bool) { isaZoomLock.withLock { isaHoldDraws = hold } }
 
   func isaQueueHandover(_ transform: CATransform3D) {
+    // The hand-over frame sets the transform itself (mpv's picture changes with it).
+    isaRenderLock.lock(); isaStepTransform = nil; isaRenderLock.unlock()
+    // Also lets drawing go again (isaHoldDrawing(true) before mpv's change), in the same lock: a draw
+    // between the two would show mpv's new picture with the old transform for a few frames.
     isaZoomLock.withLock {
       isaHandoverIDs += 1
       isaHandover = ISAHandover(id: isaHandoverIDs, transform: transform)
+      isaHoldDraws = false
     }
     update(force: true)
   }
@@ -529,7 +589,8 @@ class ViewLayer: CAOpenGLLayer {
 
   /// Drop any queued hand-over and show the picture untransformed (file change, player closing).
   func isaResetZoomTransform() {
-    isaZoomLock.withLock { isaHandover = nil; isaHoldDraws = false }
+    isaRenderLock.lock(); isaStepTransform = nil; isaRenderLock.unlock()
+    isaZoomLock.withLock { isaHandover = nil; isaHoldDraws = false; isaMoving = false }
     CATransaction.begin(); CATransaction.setDisableActions(true)
     transform = CATransform3DIdentity
     CATransaction.commit()

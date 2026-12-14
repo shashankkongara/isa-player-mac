@@ -46,7 +46,7 @@
 | **Modern control bar** | One bar across the bottom of the picture that scales with the window: seek bar, play, skip back / forward (15 s, adjustable), volume, title, audio, subtitles, Fill screen, speed, settings, full screen. Audio, subtitles, speed and settings open dark panels in the same style. |
 | **Centre buttons** | Three large see-through round buttons in the middle of the picture (back 15 s, play / pause, forward 15 s) that fade in and out with the control bar. Settings panel → Centre buttons: show / hide, skip length (5, 10, 15 or 30 s, also used by the bar), size (small, medium, large) and background darkness (0 % = icons only). |
 | **Seek bar previews** | Hover the seek bar to see a large picture of that moment (Dolby Vision and HDR look right). A click glides the knob to the spot; clicking a previewed spot lands on exactly that frame. |
-| **Smooth zoom** | Fill screen zooms in and out in half a second at the screen's own refresh rate, with no flicker or black frame, even while a 24 fps film plays. A press while it moves turns it around. |
+| **Smooth zoom** | Fill screen zooms in and out in half a second at the screen's own refresh rate, with no flicker or black frame, even while a 24 fps film plays. A press while it moves turns it around. **+** / **−**, the mouse wheel over the Fill screen button or the Zoom slider in Settings zoom anywhere from 1× to 4×, and subtitles keep their size. |
 | **Audio and subtitle defaults** | Subtitles start off (V turns them on). Audio picks English, then Telugu, then Hindi, else the file's default. |
 | **Fast streaming from network drives** | Files on ISA Mount or another network drive get a 2 GB read-ahead buffer, parallel fetching after a jump, and no stutter right after seeking. |
 | **Quick audio / subtitle switching** | Control-bar buttons with pop-up track lists. **A** = next audio track (never off), **V** / **S** = next subtitle track, then off. |
@@ -130,9 +130,9 @@ flowchart LR
 
 - **Decoding stays on the GPU.** Frames come out of VideoToolbox as GPU textures and are never copied
   back to the CPU, which is why 4K HEVC at 60 fps costs so little.
-- **Every ISA Player feature works inside this pipeline**, after decoding. Cropping, zooming and
-  subtitle sizing are mpv render settings, so none of them turns hardware decoding off. (The old
-  Crop menu inserts an FFmpeg video filter instead, which needs hardware decoding off.)
+- **Every ISA Player feature works inside this pipeline**, after decoding. Zooming and subtitle
+  sizing are mpv render settings, so none of them turns hardware decoding off. (The upstream Crop
+  menu inserts an FFmpeg video filter instead, which needs hardware decoding off.)
 - **GPU cost**, measured at 4K60 full screen on a 6K display: about 7 ms per frame, against a budget
   of 16.7 ms.
 
@@ -209,9 +209,13 @@ flowchart TD
 - **Any screen.** The target is worked out from the view it is on now; going full screen, resizing the
   window or moving to another display recomputes it at once.
 - **It follows the playlist.** Once on, the next files fill too, each at its own size.
-- **Subtitles stay as they are.** Subtitles are part of the frame, so while filled they are drawn
-  smaller by the zoom and raised to the bottom of what is on screen: same size and place as normal.
-- **Option** (Video menu, Settings panel): *Fill Screen Automatically* fills every file as it opens.
+- **Subtitles stay as they are.** At any zoom, and all through the move, subtitles keep the size and
+  place they have normally.
+- **Zoom as much as you like.** **+** and **−** zoom in and out (change the keys in Settings →
+  Picture), scroll the mouse wheel or trackpad over the Fill screen button, or drag the Zoom slider in
+  Settings. Up to 4×, always centred; it stops at Fill screen on the way.
+- **Files open as they are.** Nothing zooms on its own when a file opens; *Fill Screen Automatically*
+  (Settings panel) is off unless you turn it on.
 - **Never saved by "resume".** Zoom, pan and the subtitle correction are excluded from mpv's
   watch-later state, so a resumed file never opens oddly zoomed.
 
@@ -274,26 +278,15 @@ November 2026). In ISA Player it showed subtitles late, not at all, or with lett
 mixed together. Blending subtitles into the video frame, the way VLC and most players do, makes them
 part of the frame, so they can never be out of step with it.
 
-### Subtitles on films with built-in bars
+### Subtitles on films with built-in bars, and when zoomed
 
-```mermaid
-flowchart LR
-    subgraph BEFORE["Before the fix"]
-        A1["16:9 file with built-in bars<br/>subtitle at the frame bottom<br/>(inside the bar)"] --> B1["B: video-crop cuts the bars"] --> C1["subtitle placed in the<br/>cut-away area → invisible"]
-    end
-    subgraph AFTER["After the fix"]
-        A2["same file"] --> B2["B: video-crop cuts the bars"] --> C2["subtitle placed at the bottom<br/>of the visible picture"]
-    end
-    style C1 fill:#5a1f5a,color:#fff
-    style C2 fill:#1f5a3a,color:#fff
-```
-
-Many web releases (Hridayapoorvam, The Raja Saab, Son of Sardaar 2) are 16:9 files with the black bars
-built into the picture; others (Dhurandhar) are stored without bars. mpv positioned blended subtitles
-against the whole source frame, so on files with built-in bars the subtitle landed in the bar that
-the old black bar removal cropped away. [`isa-build/mpv-subtitle-crop-fix.patch`](isa-build/mpv-subtitle-crop-fix.patch)
-makes mpv lay subtitles out inside the visible picture instead. When Fill screen changes while paused,
-ISA Player re-draws the current frame (a zero-length exact seek) so the subtitle moves at once.
+Many web releases (Hridayapoorvam, The Raja Saab) are 16:9 files with the black bars built into the
+picture. mpv positioned blended subtitles against the whole source frame, so they could land in a bar
+that isn't on screen. [`isa-build/mpv-subtitle-crop-fix.patch`](isa-build/mpv-subtitle-crop-fix.patch)
+makes mpv lay subtitles out inside the visible picture instead. With Fill screen or any zoom, ISA Player
+sets the subtitle size and position for each step of the zoom, so they keep the size and place they have
+normally all the way through. When the zoom changes while paused, the current frame is re-drawn (a
+zero-length exact seek) so the subtitle moves at once.
 
 **No flicker when the line changes.** mpv's new renderer uploaded the subtitle picture to the graphics
 card in a way that, on macOS, only becomes visible one frame late. So for one frame at every line change
@@ -457,11 +450,11 @@ isa-player-mac
 │   ├── libs.sha256             ★ Fingerprints of the tested library set
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
 │   ├── libplacebo-rect-texture-fix.patch
-│   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles stay visible when the video is cropped
+│   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles laid out in the visible picture
 │   ├── mpv-subtitle-upload-fix.patch  ★ No subtitle flicker when the line changes
 │   └── tools/                         ★ perftest.sh, subtest.sh, bbtest.sh, ipc.py, pause_on_sub.py, winid.swift,
 │                                        stylecap.py, keytest.py, dragrec.py + winrec.swift (window recording),
-│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py, zoomrec.swift,
+│                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py, zoomrec.swift, subzoomrec.swift,
 │                                        subflicker.py (subtitle flicker check)
 ├── isa-lab/bakeoff/                   ★ Speech engine comparison (WhisperKit vs Apple) used to pick Apple
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
@@ -532,25 +525,28 @@ Reports dropped frames on entering full screen and during 30 s of playback, plus
 hardware decoding status and shader compile errors.
 
 ```bash
-python3 isa-build/tools/ipc.py '["get_property","video-crop"]' '["get_property","frame-drop-count"]'
+python3 isa-build/tools/ipc.py '["get_property","video-zoom"]' '["get_property","frame-drop-count"]'
 ```
 
 Works with any ISA Player started with `--mpv-input-ipc-server=/tmp/isa.sock`.
 
 ```bash
-zsh isa-build/tools/subtest.sh /path/to/movie.mkv 1800 /tmp/movie 3840x1598+0+280
+zsh isa-build/tools/zoomsuite.sh /path/to/movie.mkv full NO 4 play 700
 ```
 
-Opens a separate copy of the built app full screen, applies the crop and zoom that pressing B applies,
-pauses on the next subtitle line and captures the window (paused and playing) for checking.
+Opens a test copy full screen (it takes the screen over), presses B four times while playing and
+records the display: one smooth move per press, no black frame, nothing left over.
+
 ```bash
 zsh isa-build/tools/uitest.sh /path/to/movie.mkv
 ```
 
-Starts the built copy muted in the background, next to any open ISA Player, so the control bar can be
+Starts a test copy muted in the background, next to any open ISA Player, so the control bar can be
 driven without the mouse (`python3 isa-build/tools/ipc.py /tmp/isat.sock '["script-message","isa-ui","hover","0.4"]'`).
 `streamtest.py` measures stalls and seek times on network files; `zoomprobe.py` checks every frame of
-the black bar zoom as drawn, `zoomrec.swift` as it reaches the screen.
+the zoom as drawn, `zoomrec.swift` as it reaches the screen.
+`subzoomrec.swift` records the subtitle line's box on every screen frame during a zoom, to check
+subtitles keep their size.
 
 The test tools only ever close that test copy, never the ISA Player you're watching in.
 

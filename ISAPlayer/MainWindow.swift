@@ -20,6 +20,10 @@ class MainWindow: CommonWindow {
 
   override func keyDown(with event: NSEvent) {
     if isaPanelHasTextFocus { return }  // Never a player shortcut while typing in Isa's panel.
+    // The zoom keys (+ and − unless changed in Settings) come before key bindings and menus.
+    if let controller = windowController as? MainWindowController, controller.player.isaHandleZoomKey(event) {
+      return
+    }
     if menu?.performKeyEquivalent(with: event) == true {
       return
     }
@@ -41,6 +45,11 @@ class MainWindow: CommonWindow {
     // select all, quit) still go through the menus.
     if isaPanelHasTextFocus, !event.modifierFlags.contains(.command), let responder = firstResponder {
       responder.keyDown(with: event)
+      return true
+    }
+    // The zoom keys win over menu shortcuts too (a key the user chose may also be a menu's).
+    if event.type == .keyDown, !isaPanelHasTextFocus,
+       let controller = windowController as? MainWindowController, controller.player.isaHandleZoomKey(event) {
       return true
     }
     /// AppKit by default will prioritize menu item key equivalents over arrow key navigation

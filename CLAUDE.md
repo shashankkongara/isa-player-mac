@@ -22,17 +22,20 @@ explains how the player works internally and every lesson learned.
   (`.noindex` keeps it out of Spotlight). `--install` copies to /Applications without quitting an open
   ISA Player (new version starts next launch). Test with the build copy, never quit the user's player.
 - A test copy that leaves `build.noindex` alone: `ISA_DERIVED=build-test.noindex zsh isa-build/build.sh`
-  (`perftest.sh`, `subtest.sh` and `uitest.sh` honour `ISA_DERIVED` too). There is no Beta build any more.
+  builds `com.isaplayer.app.test` with its own settings (`perftest.sh`, `subtest.sh` and `uitest.sh`
+  honour `ISA_DERIVED` too). Experimental features go in a separate Beta app first (see the skill's Rules).
 - New source files must be added to `ISAPlayer.xcodeproj` (the `xcodeproj` Ruby gem works; run it with
   `LANG=en_US.UTF-8`).
 
 ## Testing
 
 - `zsh isa-build/tools/perftest.sh <file> [seconds]` – dropped frames, hwdec, shader errors.
-- `zsh isa-build/tools/subtest.sh <file> <start> <out> [crop]` – subtitles with bars removed, real window.
+- `zsh isa-build/tools/zoomsuite.sh <file> full NO 4 play <start>` – Fill screen moves, recorded from the display.
+- `isa-build/tools/subzoomrec.swift` – subtitle size and place on every screen frame during a zoom.
 - `zsh isa-build/tools/bbtest.sh <file>` – black bar detector result.
 - Subtitle flicker: `uitest.sh <file>`, then `script-message isa-ui subprobe <out.bin>` / `off`, then
   `python3 isa-build/tools/subflicker.py <out.bin>` (details in the skill, "The flicker bug").
 - `python3 isa-build/tools/ipc.py '["get_property","frame-drop-count"]'` against an app started
   with `--mpv-input-ipc-server=/tmp/isa.sock`.
-- Don't ship a playback change without playing a real 4K HDR / Dolby Vision file.
+- Run `isa-build/ACCEPTANCE.md` before every install. Don't ship a playback change without playing a real
+  4K HDR / Dolby Vision file (0 dropped frames), in full screen on the laptop and the LG monitor.

@@ -1965,12 +1965,13 @@ class PlayerCore: NSObject {
 
   /** Scale is a double value in [-100, -1] + [1, 100] */
   func setSubScale(_ scale: Double) {
-    // ISA Player: while Fill screen is on, subtitles are drawn smaller by the zoom (see ISAFillScreen).
-    let fillZoom = info.isaBlackBars.fill.subtitleZoom
-    mpv.setDouble(MPVOption.Subtitles.subScale, abs(scale) / fillZoom, level: .verbose)
+    // ISA Player: while zoomed, subtitles are corrected to keep their size (see ISAFillScreen).
+    if isaSetUserSubtitle(scale: abs(scale)) { return }
+    mpv.setDouble(MPVOption.Subtitles.subScale, abs(scale), level: .verbose)
   }
 
   func setSubPos(_ pos: Int, forPrimary: Bool = true) {
+    if forPrimary, isaSetUserSubtitle(pos: Double(pos)) { return }
     let option = forPrimary ? MPVOption.Subtitles.subPos : MPVOption.Subtitles.secondarySubPos
     mpv.setInt(option, pos, level: .verbose)
   }
@@ -2535,6 +2536,8 @@ class PlayerCore: NSObject {
 
   func subScaleChanged(_ scale: Double) {
     guard scale != 0 else { return }
+    // ISA Player: the zoom's own subtitle correction (ISAFillScreen), not the user's change.
+    if isaSubtitleEcho { return }
     let displayValue = scale >= 1 ? scale : -1 / scale
     let truncated = round(displayValue * 100) / 100
     sendOSD(.subScale(truncated))
@@ -2557,6 +2560,7 @@ class PlayerCore: NSObject {
   }
 
   func subPosChanged(_ position: Double) {
+    if isaSubtitleEcho { return }
     sendOSD(.subPos(position))
     postNotification(.isaSubPositionChanged)
   }

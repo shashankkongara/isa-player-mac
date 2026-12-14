@@ -58,7 +58,7 @@ def start(video, extra=(), auto="NO"):
     subprocess.run(["zsh", f"{ROOT}/isa-build/tools/uitest.sh", "--quit"], capture_output=True)
     time.sleep(1)
     subprocess.run(["zsh", f"{ROOT}/isa-build/tools/uitest.sh", video, "--mpv-geometry=1280x720",
-                    "-hardwareDecoder", "1", "-isaAutoRemoveBlackBars", auto, *extra], capture_output=True)
+                    "-hardwareDecoder", "1", "-isaFillScreenOnOpen", auto, *extra], capture_output=True)
     m = MPV()
     for _ in range(60):
         if m.get("video-params") and m.get("time-pos") is not None:

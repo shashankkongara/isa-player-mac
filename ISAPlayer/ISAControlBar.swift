@@ -99,6 +99,15 @@ final class ISABarButton: NSControl {
   override func mouseExited(with event: NSEvent) { hovering = false }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+  /// Scroll wheel / trackpad over the button (the Fill screen button zooms). When set, scrolling
+  /// here never reaches the window (no volume or seek change).
+  var onScroll: ((NSEvent) -> Void)?
+
+  override func scrollWheel(with event: NSEvent) {
+    guard let onScroll else { super.scrollWheel(with: event); return }
+    onScroll(event)
+  }
+
   override func mouseDown(with event: NSEvent) {
     pressed = true
     // Follow the mouse until it is released; act only when released inside the button.
@@ -715,6 +724,18 @@ final class ISAControlBar: NSView {
     for b in [barsButton, fullScreenButton] {
       b.action = #selector(toolbar(_:))
     }
+    // The wheel over the Fill screen button zooms in and out smoothly.
+    barsButton.toolTip = "Fill screen (B) · scroll to zoom"
+    barsButton.onScroll = { [weak self] event in
+      guard let self else { return }
+      self.mainWindow.showUI()
+      // Away from you zooms in, whatever the scroll direction setting.
+      var amount = Double(event.scrollingDeltaY)
+      if event.isDirectionInvertedFromDevice { amount = -amount }
+      if amount == 0 { return }
+      self.player.isaZoomScroll(amount, precise: event.hasPreciseScrollingDeltas)
+      self.refresh()
+    }
 
     previewView.isHidden = true
     player.isaPreviews.onUpdate = { [weak self] in
@@ -887,13 +908,28 @@ final class ISAControlBar: NSView {
     let subDelay = p.mpv.getDouble(MPVOption.Subtitles.subDelay)
     let audioDelay = p.mpv.getDouble(MPVOption.Audio.audioDelay)
     let auto = Preference.bool(for: .isaAutoRemoveBlackBars)
-    let picture: [ISAMenuPanel.Item] = [
+    var picture: [ISAMenuPanel.Item] = [
       .init(title: "Fill screen", detail: "B", checked: p.isBlackBarRemovalOn, symbol: "rectangle.expand.vertical",
             staysOpen: true) { p.toggleBlackBars() },
       .init(title: "Fill screen automatically", checked: auto, symbol: "wand.and.stars", staysOpen: true) {
         Preference.set(!auto, for: .isaAutoRemoveBlackBars)
         if !auto, !p.isBlackBarRemovalOn, p.info.state.active { p.setBlackBarRemoval(true) }
       },
+      .init(title: "Zoom", symbol: "plus.magnifyingglass",
+            value: ISAControlBar.zoomText(p.isaZoomGoal, fill: p.isaFillZoom),
+            slider: .init(value: p.isaZoomGoal, range: 1...PlayerCore.isaMaxZoom,
+                          text: { ISAControlBar.zoomText($0, fill: p.isaFillZoom) },
+                          changed: { p.isaSetZoom($0) })),
+      .init(title: "Zoom in key", detail: "Click, then press a key", symbol: "keyboard",
+            value: ISAZoomKeys.display(ISAZoomKeys.zoomIn), recordKey: { key in
+              if key == ISAZoomKeys.zoomOut { ISAZoomKeys.zoomOut = ISAZoomKeys.zoomIn }
+              ISAZoomKeys.zoomIn = key
+            }),
+      .init(title: "Zoom out key", detail: "Click, then press a key", symbol: "keyboard",
+            value: ISAZoomKeys.display(ISAZoomKeys.zoomOut), recordKey: { key in
+              if key == ISAZoomKeys.zoomIn { ISAZoomKeys.zoomIn = ISAZoomKeys.zoomOut }
+              ISAZoomKeys.zoomOut = key
+            }),
     ]
     let subtitles: [ISAMenuPanel.Item] = [
       .init(title: "Size", symbol: "textformat.size", value: "\(Int((subScale * 100).rounded()))%",
@@ -905,6 +941,11 @@ final class ISAControlBar: NSView {
       .init(title: "Timing", detail: "− plays the sound earlier", symbol: "clock", value: seconds(audioDelay),
             stepper: ({ p.setAudioDelay(audioDelay - 0.1) }, { p.setAudioDelay(audioDelay + 0.1) })),
     ]
+    if ISAZoomKeys.zoomIn != ISAZoomKeys.defaultIn || ISAZoomKeys.zoomOut != ISAZoomKeys.defaultOut {
+      picture.append(.init(title: "Zoom keys back to + and −", symbol: "arrow.counterclockwise", staysOpen: true) {
+        ISAZoomKeys.zoomIn = ISAZoomKeys.defaultIn; ISAZoomKeys.zoomOut = ISAZoomKeys.defaultOut
+      })
+    }
     var resets: [ISAMenuPanel.Item] = []
     if abs(subDelay) > 0.01 || abs(audioDelay) > 0.01 || abs(subScale - 1) > 0.01 {
       resets.append(.init(title: "Reset size and timing", symbol: "arrow.counterclockwise", staysOpen: true) {
@@ -946,6 +987,13 @@ final class ISAControlBar: NSView {
             .init(title: "Audio", items: audio + resets), .init(title: "More", items: window)]
   }
 
+  /// "Normal", "Fill screen" or a percentage of the normal picture.
+  static func zoomText(_ z: Double, fill: Double) -> String {
+    if fill > 1.0001, abs(log(z) - log(fill)) < 0.012 { return "Fill screen" }
+    if z <= 1.0005 { return "Normal" }
+    return "\(Int((z * 100).rounded()))%"
+  }
+
   static func speedText(_ speed: Double) -> String {
     (String(format: "%.2f", speed).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)) + "×"
   }
@@ -977,9 +1025,12 @@ final class ISAControlBar: NSView {
     if !volumeSlider.isDragging { volumeSlider.value = min(1, info.volume / maxVolume) }
     let hasAudio = info.aid != 0
     muteButton.isEnabled = hasAudio
-    barsButton.isOn = info.isaBlackBars.enabled
+    if isPanelOpen, panel?.anchor === settingsButton { panel?.setSliderValue(player.isaZoomGoal) }
+    barsButton.isOn = info.isaBlackBars.enabled || info.isaBlackBars.fill.customZoom != nil
     barsButton.symbols = info.isaBlackBars.enabled ? ["rectangle.inset.filled", "arrow.up.and.down.square.fill"]
                                                    : ["rectangle.expand.vertical", "arrow.up.and.down.square"]
+    // The user's own zoom shows as a number on the button (e.g. 1.5×).
+    barsButton.text = info.isaBlackBars.fill.customZoom.map { String(format: "%.1f×", $0) }
     subButton.symbols = [info.sid != 0 ? "captions.bubble.fill" : "captions.bubble"]
     let speed = info.playSpeed
     speedButton.text = abs(speed - 1) < 0.001 ? nil : ISAControlBar.speedText(speed)
@@ -1349,6 +1400,52 @@ final class ISAControlBar: NSView {
       return
     }
     if args.first == "bars" { player.toggleBlackBars(); return }
+    if args.first == "zoominfo", args.count > 1 {
+      // Tests: the zoom now, where it is going, the fill size, the button and mpv's own values.
+      let f = player.info.isaBlackBars.fill
+      let line = String(format: "now %.4f goal %.4f fill %.4f custom %@ filled %@ moving %@ button %@ vzoom %.4f subscale %.4f subpos %.3f",
+                        player.isaZoomNow, player.isaZoomGoal, player.isaFillZoom, f.customZoom.map { String($0) } ?? "nil",
+                        String(player.info.isaBlackBars.enabled), String(f.timer != nil), barsButton.text ?? "-",
+                        player.mpv.getDouble(MPVOption.Video.videoZoom), player.mpv.getDouble(MPVOption.Subtitles.subScale),
+                        player.mpv.getDouble(MPVOption.Subtitles.subPos))
+      try? line.write(toFile: args[1], atomically: true, encoding: .utf8)
+      return
+    }
+    if args.first == "zoomscroll", args.count > 2, let lines = Int32(args[1]) {
+      // Tests: a real scroll event (wheel lines, or trackpad pixels with "precise") over the Fill
+      // screen button, through the button's own scrollWheel.
+      let precise = args[2] == "precise"
+      guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 1,
+                             wheel1: lines, wheel2: 0, wheel3: 0), let e = NSEvent(cgEvent: cg) else { return }
+      barsButton.scrollWheel(with: e)
+      return
+    }
+    if args.first == "zoomslider", args.count > 1, let v = Double(args[1]) {
+      // Tests: drag the Settings panel's zoom slider to v (opens the panel).
+      if !(isPanelOpen && panel?.anchor === settingsButton) { showSettingsPanel() }
+      DispatchQueue.main.async { [weak self] in
+        guard let slider = self?.panel?.isaFind(NSSlider.self) else { return }
+        slider.doubleValue = v
+        slider.sendAction(slider.action, to: slider.target)
+      }
+      return
+    }
+    if args.first == "zoompress", args.count > 2, let code = UInt16(args[2]), let win = window {
+      // Tests: a real key press through AppKit (menus, window, controller): zoompress <chars> <keyCode> [shift]
+      let shift = args.count > 3 && args[3] == "shift"
+      let chars = args[1] == "space" ? " " : args[1]
+      if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                  windowNumber: win.windowNumber, context: nil, characters: chars,
+                                  charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+        NSApp.sendEvent(e)
+      }
+      return
+    }
+    if args.first == "zoomkeys", args.count > 2 {
+      // Tests: set the zoom keys (mpv key names) as the Settings rows would.
+      ISAZoomKeys.zoomIn = args[1]; ISAZoomKeys.zoomOut = args[2]
+      return
+    }
     // Test: the button's own click path (bar shown as a click would show it), without moving the mouse.
     if args.first == "clickbars" { mainWindow.showUI(); barsButton.sendAction(barsButton.action, to: barsButton.target); return }
     if args.first == "barsbutton", args.count > 1 {

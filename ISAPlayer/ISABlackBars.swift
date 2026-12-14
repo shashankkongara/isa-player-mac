@@ -282,8 +282,12 @@ extension PlayerCore {
     // Before any other call into mpv: with window-scale watched, each read below can wait for the
     // next film frame.
     if animated { holdWindowScale(true) }
-    // An animation that was cut short leaves its zoom behind: start from the size on screen.
-    let restZoom = zoomState.restZoom ?? mpv.getDouble(MPVOption.Video.videoZoom)
+    // The picture's resting zoom is always none: black bar removal is the only thing that zooms,
+    // and only while it animates. A zoom left over from anything else (an animation cut short, an
+    // old resume file) is ignored, so every switch lands on the right picture. (Taking the zoom
+    // found on screen as the resting one made a stray zoom permanent: over-zoomed picture, and B
+    // could no longer bring the bars back.)
+    let restZoom = 0.0
     zoomState.restZoom = restZoom
 
     func applyNow() {
@@ -367,9 +371,21 @@ extension PlayerCore {
     let view = mainWindow.videoView
     let viewStart = view.convertToBacking(view.bounds).size
     let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
-      guard let self, self.info.state.active, zoomState.zoomTimer === timer else {
+      guard let self, zoomState.zoomTimer === timer else {
         timer.invalidate()
         if zoomState.zoomTimer == nil { holdWindowScale(false) }
+        return
+      }
+      // Stopped (file closing) or not done within 1.5 s (window busy, slow stream): land on the
+      // final picture at once rather than leave a half-way zoom behind.
+      if !self.info.state.active || CACurrentMediaTime() - begun > 1.5 {
+        timer.invalidate()
+        zoomState.zoomTimer = nil
+        zoomState.restZoom = nil
+        zoomState.finalPanscan = nil
+        self.mpv.setDouble(MPVOption.Video.panscan, panscan, level: .verbose)
+        self.mpv.setDouble(MPVOption.Video.videoZoom, restZoom, level: .verbose)
+        holdWindowScale(false)
         return
       }
       let now = view.convertToBacking(view.bounds).size
@@ -530,10 +546,18 @@ extension PlayerCore {
       holdWindowScale(false)
       isaRedrawBlendedSubtitles()
     }
+    let layerBegun = CACurrentMediaTime()
     let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
-      guard let self, self.info.state.active, zoomState.zoomTimer === timer else {
+      guard let self, zoomState.zoomTimer === timer else {
         timer.invalidate()
-        if zoomState.zoomTimer === timer || zoomState.zoomTimer == nil { layer.isaResetZoomTransform() }
+        if zoomState.zoomTimer == nil { layer.isaResetZoomTransform() }
+        return
+      }
+      // Stopped, or not done within 1.5 s (a hand-over frame that never came, a crop that never
+      // showed): land on the final settings with no transform, never a picture stuck half-way.
+      if !self.info.state.active || CACurrentMediaTime() - layerBegun > 1.5 {
+        finish()
+        layer.isaResetZoomTransform()
         return
       }
       // Wait until a hand-over (the start of on → off) is on screen.

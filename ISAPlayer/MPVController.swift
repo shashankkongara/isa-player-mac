@@ -647,6 +647,7 @@ class MPVController: NSObject {
     // ISA Player: black bar removal sets these per file, so don't restore them from watch later.
     _ = command(rawString: "change-list watch-later-options remove video-crop")
     _ = command(rawString: "change-list watch-later-options remove panscan")
+    _ = command(rawString: "change-list watch-later-options remove video-zoom")
     // ISA Player: every open starts with subtitles off and the audio track picked by language
     // (ISATrackDefaults), so a resumed film doesn't bring back old track choices.
     if ISATrackDefaults.subtitlesOff {

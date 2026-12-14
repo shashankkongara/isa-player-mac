@@ -21,6 +21,8 @@ explains how the player works internally and every lesson learned.
 - Build: `zsh isa-build/build.sh` (log in `build.log`) → `build.noindex/Build/Products/Release/`
   (`.noindex` keeps it out of Spotlight). `--install` copies to /Applications without quitting an open
   ISA Player (new version starts next launch). Test with the build copy, never quit the user's player.
+- A test copy that leaves `build.noindex` alone: `ISA_DERIVED=build-test.noindex zsh isa-build/build.sh`
+  (`perftest.sh`, `subtest.sh` and `uitest.sh` honour `ISA_DERIVED` too). There is no Beta build any more.
 - New source files must be added to `iina.xcodeproj` (the `xcodeproj` Ruby gem works; run it with
   `LANG=en_US.UTF-8`).
 

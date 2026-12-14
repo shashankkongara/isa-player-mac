@@ -200,7 +200,18 @@ and **from the screen shape** (2.39:1 on 16:10 → must zoom to fill, trimming t
   bigger, so this never cuts into the picture). Needs ≥ 3 usable frames.
 - Bars under 1% of the dimension are ignored; real bars get `max(2, height/540)` px extra (hides the
   blended grey edge line); offsets/sizes rounded to even.
-- Measured: 0.04–0.1 s for 4K HEVC 10-bit; 3840×2160 with 277 px bars → `3840x1598+0+280`-ish.
+- Measured (Dec 2026, bbtest): 2.0 s for the 4K DV clip, 7 s for a 4K HEVC file on ISA Mount, 11 s
+  for another (network reads); 0.2–0.3 s for 1080p. The old "0.04–0.1 s" note was wrong.
+  `skip_frame = AVDISCARD_NONKEY` was tried and **breaks detection** (open-GOP files give no frames →
+  nil): don't.
+- **Found before the click (14 Dec)**: `isaPrefetchBlackBars` runs 2 s after `fileLoaded`
+  (`isaBlackBarsPrefetchDelay`, off with `isaBlackBarsPrefetch NO`) on a `.utility` queue with 2 decoder
+  threads (`detectInFile:samples:threads:`); results also go to `ISABlackBarDiskCache`
+  (`~/Library/Caches/<bundle>/blackbars.json`, key path|size|mtime). Concurrent askers share one
+  detection (`state.waiting`). B with a known result: 3–38 ms to the first picture change (was 2.1 s);
+  pressed in the first seconds it finishes the check at full speed. 0 dropped frames on the 4K DV
+  clip while it runs. The zoom now eases out (`1-(1-t)^3`): ease-in-out spent ~100 ms almost still.
+  Measure with `isa-build/tools/barstime.py <app> <video> <wait> <fullscreen 0|1>`.
 
 ### Applying (`ISABlackBars.swift`)
 
@@ -497,11 +508,17 @@ the user on 2026-11-30 (before: mostly VLC and QuickTime, WebM → Chrome, SWF �
 - Test clip: `/Users/Shared/ISA Player test/RajaSaab-DV-head.mkv` = first 640 MB of the DV P5 film (header says
   3 h, data ends at ~5 min; previews past that fail by design).
 
-## AI assistant – Beta only (14 Dec 2026, not merged)
+## AI assistant, Isa (built in a Beta 14 Dec 2026, merged into main the same day)
 
-Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.sh --beta` →
-`build-beta.noindex`, installed as `/Applications/ISA Player Beta.app`, never the default app). Branch
-`beta/ai-assistant`. When the user approves a merge: move it into main and remove every Beta trace again.
+Built in a separate Beta app first (rounds 1–6 below mention it); on the user's word ("replace it with a
+stable app … delete all the instances of the beta app") it moved into the main app and every Beta
+trace went: `--beta`, `build-beta*.noindex`, the app and its data (moved to
+`~/.Trash/ISA Player Beta removed 2026-12-14`), LaunchServices entries. Settings (`isaAssistant*`) and
+the 9 chats were copied to `com.isaplayer.app` by hand. Keys: `ISAAssistantKeychain` reads the old
+`com.isaplayer.beta.assistant` item the first time a key is needed, saves it under
+`com.isaplayer.app.assistant` and deletes the old one (macOS may ask once). Test copies:
+`ISA_DERIVED=build-test.noindex zsh isa-build/build.sh` (same bundle id, so pass every test setting as
+a launch argument; tests touch his `MainWindowLastPosition`/`iinaLastPlayedFile*` – put them back).
 - Sparkle button on the bar → right-side panel (the `I` key was removed in round 3) (`ISAAssistantPanel.swift`); chips, streamed
   markdown, sources, "Watching: <title> · <time>" (click to correct; saved per file in `isaAssistantTitles`).
 - Providers (`ISAAssistantProviders.swift`): Claude (Messages API, `web_search_20260318`, `fallbacks:"default"`,
@@ -513,11 +530,11 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
   before to 10 s after (`ISASubtitleExtractor.m`, no need to turn subtitles on), exact frame through a second
   offscreen mpv (`ISAPreviewRenderer(exact: true)`, 1280 px, bars cropped, DV-correct).
 - Testing without real keys: `python3 isa-build/tools/assistant_stub.py` (port 8765) and
-  `defaults write com.isaplayer.beta isaAssistantBaseURL.<anthropic|openai|gemini|tmdb|vision> http://127.0.0.1:8765`
+  launch arguments `-isaAssistantBaseURL.<anthropic|openai|gemini|tmdb|vision> http://127.0.0.1:8765`
   (a test key is used only while an override is set; `isaAssistantTestKey bad` gives the bad-key path). Drive
-  with `uitest.sh --beta <file>` and `script-message isa-assistant open|ask <q>|askframe <q>|chip <n>|dump <file>|frame <file>|context <file>|models [file]|selftest <file>`.
-  **Delete every `isaAssistant*` default and the assistant cache after testing.** Never run `uitest.sh`
-  without `--beta` while the user watches in the build copy.
+  with `ISA_DERIVED=build-test.noindex uitest.sh <file>` and `script-message isa-assistant open|ask <q>|askframe <q>|chip <n>|dump <file>|frame <file>|context <file>|models [file]|selftest <file>`.
+  Never run `uitest.sh`/`perftest.sh`/`subtest.sh` while the user watches: they `pkill` every
+  `Release/ISA Player.app` (the auto-mode guard refuses them too).
 - Round 2 (14 Dec): the assistant is called **Isa** (`ISAAssistant.displayName`). The sparkle button opens
   a glowing orb (`ISAAssistantOrb.swift`, Core Animation only: idle/listening/thinking/answering/error) and a
   compact bar (frame toggle, field, mic, send); the orb moves to the header once there is a chat. Chips are one
@@ -825,3 +842,17 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
     question contains "slowly", and its [Question] regex now handles the escaped newline.
   - Real gemini-3.8-flash: paused frame question then "what doe si tmena": second request was
     [user+picture, model, user] with no new picture, no second thumbnail, answer used the context.
+
+- Round 7 (14 Dec), titles, instant black bars, the merge:
+  - **Stale title**: he watched S04E09 then opened S04E10 from Finder and the top still said E09. Cause:
+    IINA's default `alwaysOpenInNewWindow = true` → a second player window for E10 while the E09 window
+    (full screen, title E09) stayed. ISA default is now `false` (Preference.swift): a file opened from
+    Finder replaces the one playing. The control bar title also refreshes in `updateTitle`.
+    Test: `isa-build/tools/titletest.py <app> <A> <B>` (loadfile, playlist-next, Open With path via
+    `script-message isa-assistant openwith <path>`, full screen, Isa open; one window). Real files:
+    `~/ISA Mount/Suits (2011) S04E09 …` / `S04E10 …`.
+  - History entries were saved with the *next* file's name (persist runs after the URL changed): the
+    chat now keeps its own `fileURL`.
+  - Black bars: see Black bar removal → "Found before the click".
+  - Pre-existing, not from these changes: 3–17 dropped frames *while entering full screen* on the 4K DV
+    clip (same with background detection off); 0 in steady playback.

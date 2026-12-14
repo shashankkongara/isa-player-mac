@@ -5,7 +5,7 @@
 # the crop + panscan=1 that pressing B applies, pauses on the next subtitle line and captures
 # the window to <out-prefix>-paused.png, then plays 2 s and captures <out-prefix>-playing.png.
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-APP="$ROOT/build.noindex/Build/Products/Release/ISA Player.app"
+APP="$ROOT/${ISA_DERIVED:-build.noindex}/Build/Products/Release/ISA Player.app"
 TOOLS=$ROOT/isa-build/tools
 VIDEO=$1; START=$2; OUT=$3; CROP=${4:-}
 [[ -x $ROOT/build.noindex/winid ]] || swiftc -O $TOOLS/winid.swift -o $ROOT/build.noindex/winid

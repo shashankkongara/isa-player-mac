@@ -58,7 +58,7 @@ enum ISAAssistantProviderID: String, CaseIterable {
     switch self {
     case .anthropic: return "claude-opus-5-5"
     case .openai: return "gpt-6.2-sol"
-    case .gemini: return "gemini-4-hydrogen"
+    case .gemini: return "gemini-3.8-flash"
     }
   }
 
@@ -67,7 +67,7 @@ enum ISAAssistantProviderID: String, CaseIterable {
     switch self {
     case .anthropic: return ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]
     case .openai: return ["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"]
-    case .gemini: return ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"]
+    case .gemini: return ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-neon", "gemini-3.5-flash-lite"]
     }
   }
 

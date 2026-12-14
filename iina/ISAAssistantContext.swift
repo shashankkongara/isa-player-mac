@@ -63,6 +63,43 @@ enum ISAAssistantSettings {
     set { d.set(newValue, forKey: "isaAssistantSpeak") }
   }
 
+  /// Keep every chat in Isa's history on this Mac.
+  static var saveHistory: Bool {
+    get { d.object(forKey: "isaAssistantSaveHistory") as? Bool ?? true }
+    set { d.set(newValue, forKey: "isaAssistantSaveHistory") }
+  }
+
+  /// Seconds of quiet after speaking before a dictated question is sent: 2, 3 (default) or 5.
+  static let pauseChoices: [Double] = [2, 3, 5]
+  static var listenPauseIndex: Int {
+    get { min(2, max(0, int("isaAssistantListenPause", 1))) }
+    set { d.set(newValue, forKey: "isaAssistantListenPause") }
+  }
+  static var listenPause: Double {
+    let test = d.double(forKey: "isaAssistantListenPauseSeconds")   // tests only (launch argument)
+    return test > 0 ? test : pauseChoices[listenPauseIndex]
+  }
+
+  /// Isa's speaking voice: engine, voice per engine, speed (0 slower, 1 natural, 2 faster).
+  static var voiceEngine: ISAVoiceEngine {
+    get { ISAVoiceEngine(rawValue: d.string(forKey: "isaAssistantVoiceEngine") ?? "") ?? .auto }
+    set { d.set(newValue.rawValue, forKey: "isaAssistantVoiceEngine") }
+  }
+  static func voice(for e: ISAVoiceEngine) -> String {
+    let v = d.string(forKey: "isaAssistantVoice.\(e.rawValue)") ?? ""
+    return v.isEmpty ? e.defaultVoice : v
+  }
+  static func setVoice(_ v: String, for e: ISAVoiceEngine) { d.set(v, forKey: "isaAssistantVoice.\(e.rawValue)") }
+  /// Gemini's voice: 0 Natural (gemini-3.8-flash-tts: the most lifelike, first words ~0.7 s in the app), 1 Quick (gemini-3.8-flash-lite-tts: starts in about half a second, a little flatter).
+  static var geminiVoiceQuality: Int {
+    get { min(1, max(0, int("isaAssistantGeminiVoiceQuality", 0))) }
+    set { d.set(newValue, forKey: "isaAssistantGeminiVoiceQuality") }
+  }
+  static var voiceSpeed: Int {
+    get { min(2, max(0, int("isaAssistantVoiceSpeed", 1))) }
+    set { d.set(newValue, forKey: "isaAssistantVoiceSpeed") }
+  }
+
   static var provider: ISAAssistantProviderID {
     get { ISAAssistantProviderID(rawValue: d.string(forKey: "isaAssistantProvider") ?? "") ?? .anthropic }
     set { d.set(newValue.rawValue, forKey: "isaAssistantProvider") }
@@ -104,7 +141,7 @@ enum ISAAssistantSettings {
 /// API keys live only in the login Keychain, in items named after this app's bundle id (so the Beta
 /// and the main app never share them). Never in defaults, files or logs.
 enum ISAAssistantKeychain {
-  enum Account: String { case anthropic, openai, gemini, tmdb, vision }
+  enum Account: String { case anthropic, openai, gemini, tmdb, vision, elevenlabs }
 
   static var service: String { (Bundle.main.bundleIdentifier ?? "com.isaplayer.app") + ".assistant" }
 

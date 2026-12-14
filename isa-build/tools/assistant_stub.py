@@ -6,7 +6,7 @@
 # Point the Beta at it (and back with `defaults delete com.isaplayer.beta isaAssistantBaseURL.<p>`):
 #   defaults write com.isaplayer.beta isaAssistantBaseURL.anthropic http://127.0.0.1:8765
 # Each request body is saved (images shortened) to /tmp/isa-stub-<n>-<path>.json.
-import json, sys, time
+import json, re, time, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
@@ -129,6 +129,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         bad = self.key() == "bad"
+        # Canned text that is plainly a test and names the question (never mistaken for Isa's real answer).
+        m = re.findall(r"\[Question\]\s*(.*?)(?:\\n|\")", json.dumps(body))
+        q = (m[-1] if m else "").strip()[:80]
+        self.answer = [f"[Test server, not a real answer] You asked: \u201c{q}\u201d. Canned text: "] + ANSWER
         if self.path.startswith("/v1/models"):
             if bad: return self.json(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
             if self.headers.get("x-api-key"):
@@ -188,7 +192,7 @@ class H(BaseHTTPRequestHandler):
                 {"type": "web_search_result", "url": "https://en.wikipedia.org/wiki/The_Raja_Saab", "title": "The Raja Saab - Wikipedia", "encrypted_content": "x"}]}}, "content_block_start")
             self.send({"type": "content_block_stop", "index": 1}, "content_block_stop")
             self.send({"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}}, "content_block_start")
-            for i, t in enumerate(ANSWER):
+            for i, t in enumerate(self.answer):
                 time.sleep(delay)
                 self.send({"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": t}}, "content_block_delta")
                 if i == 1:
@@ -220,12 +224,42 @@ class H(BaseHTTPRequestHandler):
                 ev({"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": []}})
                 return
             ev({"type": "response.web_search_call.searching", "output_index": 0, "item_id": "ws_1"}); time.sleep(0.5)
-            for t in ANSWER:
+            for t in self.answer:
                 time.sleep(delay)
                 ev({"type": "response.output_text.delta", "item_id": "msg_1", "output_index": 1, "content_index": 0, "delta": t, "logprobs": []})
             ev({"type": "response.output_text.annotation.added", "item_id": "msg_1", "output_index": 1, "content_index": 0, "annotation_index": 0,
                 "annotation": {"type": "url_citation", "start_index": 8, "end_index": 20, "url": "https://www.imdb.com/title/tt0000001/", "title": "The Raja Saab (2026) - IMDb"}})
             ev({"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": []}})
+            return
+        if "-tts:" in self.path or self.path.startswith("/v1/text-to-speech/"):
+            # Speech: a soft 24 kHz voice-like tone, as long as the text would take to say, in chunks.
+            import math, base64, struct
+            if "-tts:" in self.path:
+                text = body["contents"][0]["parts"][0]["text"]
+            else:
+                text = body.get("text", "")
+            secs = max(0.5, len(text) * 0.065)
+            n = int(24000 * secs)
+            def pcm(a, b):
+                return b"".join(struct.pack("<h", int(6000 * math.sin(2 * math.pi * 180 * i / 24000)
+                                                       * (0.6 + 0.4 * math.sin(2 * math.pi * 3 * i / 24000)))) for i in range(a, b))
+            time.sleep(0.25)
+            step = 4800
+            if "-tts:" in self.path:
+                self.sse_start()
+                for a0 in range(0, n, step):
+                    self.send({"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000",
+                               "data": base64.b64encode(pcm(a0, min(n, a0 + step))).decode()}}]}}]})
+                    time.sleep(0.03)
+                self.wfile.flush()
+            else:
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/pcm")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                for a0 in range(0, n, step):
+                    self.wfile.write(pcm(a0, min(n, a0 + step))); self.wfile.flush(); time.sleep(0.03)
+            self.close_connection = True
             return
         if ":streamGenerateContent" in self.path:
             if bad: return self.json(400, {"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}})
@@ -244,10 +278,10 @@ class H(BaseHTTPRequestHandler):
                 self.send({"candidates": [{"content": {"parts": [{"text": tool_answer(results)}], "role": "model"}, "finishReason": "STOP"}]})
                 return
             self.sse_start()
-            for i, t in enumerate(ANSWER):
+            for i, t in enumerate(self.answer):
                 time.sleep(delay)
                 c = {"content": {"parts": [{"text": t}], "role": "model"}}
-                if i == len(ANSWER) - 1:
+                if i == len(self.answer) - 1:
                     c["finishReason"] = "STOP"
                     c["groundingMetadata"] = {"webSearchQueries": ["The Raja Saab cast", "Prabhas Raja Saab"],
                                               "searchEntryPoint": {"renderedContent": "<div></div>"},

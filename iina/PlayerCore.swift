@@ -2190,8 +2190,9 @@ class PlayerCore: NSObject {
     isaAutoSubtitles.fileLoaded()
     isaStreamBoost.fileLoaded()
     isaPreviews.fileLoaded()
+    // Every opening of a video starts Isa with an empty chat (the last one is in her history).
+    isaAssistant.fileOpened()
     if mainWindow.isaControlBar?.isAssistantOpen == true {
-      isaAssistant.refreshFile()
       isaAssistant.lookUpTMDBIfNeeded()
     }
 

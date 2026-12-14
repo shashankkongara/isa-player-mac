@@ -114,8 +114,12 @@ final class ISAAssistantListener {
   var onText: ((String) -> Void)?
   /// Microphone level, 0…1, about 20 times a second.
   var onLevel: ((Float) -> Void)?
-  /// Speech then a short pause (click-to-talk sends then).
+  /// Speech then a long enough pause (Isa's settings: 2, 3 or 5 s): send.
   var onSilence: (() -> Void)?
+  /// About to send (the last second of the pause): 0…1 of that second left, or nil when speech resumed.
+  var onSendSoon: ((Double?) -> Void)?
+  private var detector = ISAPauseDetector(pause: 3, now: CACurrentMediaTime())
+  private var soon = false
   var onError: ((ISAVoiceError) -> Void)?
 
   private(set) var isListening = false
@@ -152,6 +156,8 @@ final class ISAAssistantListener {
     let gen = generation
     finalText = ""; volatileText = ""; buffers = 0; peak = 0
     startedAt = CACurrentMediaTime(); lastChange = startedAt
+    detector = ISAPauseDetector(pause: ISAAssistantSettings.listenPause, now: startedAt)
+    soon = false
     lock.lock(); pending = []; lock.unlock()
     isListening = true
     isaVoiceLog("start, mic permission \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)")
@@ -171,7 +177,7 @@ final class ISAAssistantListener {
         self.mic = mic
       }
       isaVoiceLog("mic started")
-      self.watchdog = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.check() }
+      self.watchdog = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.check() }
       Task { @MainActor in
         do {
           let speech = try await ISASpeechSession.make()
@@ -198,7 +204,7 @@ final class ISAAssistantListener {
   static var testFile: String?
   static var debugResults = false
 
-  /// Plays a sound file as 0.1 s microphone buffers (16 kHz mono Int16), in real time, then 2 s of silence.
+  /// Plays a sound file as 0.1 s microphone buffers (16 kHz mono Int16), in real time, then 6 s of silence.
   static func play(_ path: String, to sink: @escaping (AVAudioPCMBuffer) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
       guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)),
@@ -207,13 +213,13 @@ final class ISAAssistantListener {
       let fmt = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
       guard let conv = AVAudioConverter(from: file.processingFormat, to: fmt) else { return }
       let outFrames = AVAudioFrameCount(Double(src.frameLength) * 16000 / file.processingFormat.sampleRate) + 1600
-      guard let all = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: outFrames + 32000) else { return }
+      guard let all = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: outFrames + 96000) else { return }
       var fed = false
       _ = conv.convert(to: all, error: nil) { _, status in
         if fed { status.pointee = .endOfStream; return nil }
         fed = true; status.pointee = .haveData; return src
       }
-      let total = Int(all.frameLength) + 32000   // + 2 s of silence
+      let total = Int(all.frameLength) + 96000   // + 6 s of silence
       var at = 0
       while at < total {
         let n = min(1600, total - at)
@@ -238,6 +244,7 @@ final class ISAAssistantListener {
       guard let self, self.isListening else { return }
       self.buffers += 1
       self.peak = max(self.peak, level)
+      self.detector.level(level, at: CACurrentMediaTime())
       let now = CACurrentMediaTime()
       if now - self.lastLevelSent > 0.045 { self.lastLevelSent = now; self.onLevel?(level) }
     }
@@ -252,21 +259,27 @@ final class ISAAssistantListener {
       volatileText = text
     }
     lastChange = CACurrentMediaTime()
+    detector.text(transcript, at: lastChange)
     onText?(transcript)
   }
 
   private func check() {
     guard isListening else { return }
     let now = CACurrentMediaTime()
-    let elapsed = now - startedAt
-    if buffers == 0, elapsed > 2.5 { isaVoiceLog("no audio buffers"); fail(.noAudio); return }
-    if !transcript.isEmpty {
-      // Words, then a pause: done.
-      if now - lastChange > 1.5 { onSilence?() }
-      else if elapsed > 30 { onSilence?() }
-    } else if elapsed > 7 {
+    if buffers == 0, now - startedAt > 2.5 { isaVoiceLog("no audio buffers"); fail(.noAudio); return }
+    switch detector.state(at: now) {
+    case .send:
+      isaVoiceLog(String(format: "pause of %.1f s: send (%d chars, %.1f s after the last words)",
+                         detector.pause, transcript.count, now - detector.lastText))
+      onSilence?()
+    case .soon(let left):
+      soon = true
+      onSendSoon?(left)
+    case .nothingHeard:
       isaVoiceLog(String(format: "nothing recognised, %d buffers, peak level %.2f", buffers, peak))
       fail(.nothingHeard)
+    case .waiting, .listening:
+      if soon { soon = false; onSendSoon?(nil) }
     }
   }
 
@@ -470,97 +483,3 @@ enum ISAVoiceSelfTest {
   }
 }
 
-// MARK: - Speaking
-
-/// Reads answers aloud sentence by sentence as they stream in. Thread-safe `feed`/`finish`/`stop`.
-final class ISAAssistantSpeaker: NSObject, AVSpeechSynthesizerDelegate {
-  /// Speaking started or stopped (main thread).
-  var onSpeaking: ((Bool) -> Void)?
-  private let synth = AVSpeechSynthesizer()
-  private var pending = ""
-  private let lock = NSLock()
-  private var queued = 0
-
-  override init() {
-    super.init()
-    synth.delegate = self
-  }
-
-  static let voice: AVSpeechSynthesisVoice? = {
-    func novelty(_ v: AVSpeechSynthesisVoice) -> Bool {
-      if #available(macOS 14.0, *) { return v.voiceTraits.contains(.isNoveltyVoice) || v.voiceTraits.contains(.isPersonalVoice) }
-      return false
-    }
-    let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") && !novelty($0) }
-    func rank(_ v: AVSpeechSynthesisVoice) -> Int {
-      var r = 0
-      switch v.quality { case .premium: r += 300; case .enhanced: r += 200; default: break }
-      if v.language == "en-US" { r += 20 } else if v.language == "en-GB" { r += 10 }
-      return r
-    }
-    return english.max { rank($0) < rank($1) } ?? AVSpeechSynthesisVoice(language: "en-US")
-  }()
-
-  var isSpeaking: Bool { synth.isSpeaking }
-
-  func feed(_ text: String) {
-    lock.lock()
-    pending += text
-    var sentences: [String] = []
-    // Speak whole sentences as soon as they are complete.
-    while let r = pending.range(of: #"[.!?](\s|$)|\n"#, options: .regularExpression), r.upperBound < pending.endIndex || pending.hasSuffix("\n") {
-      sentences.append(String(pending[..<r.upperBound]))
-      pending = String(pending[r.upperBound...])
-    }
-    lock.unlock()
-    sentences.forEach(speak)
-  }
-
-  func finish() {
-    lock.lock()
-    let rest = pending
-    pending = ""
-    lock.unlock()
-    speak(rest)
-  }
-
-  func stop() {
-    lock.lock(); pending = ""; lock.unlock()
-    DispatchQueue.main.async {
-      if self.synth.isSpeaking { self.synth.stopSpeaking(at: .immediate) }
-    }
-  }
-
-  /// Markdown and links out, so only words are read.
-  static func plain(_ s: String) -> String {
-    var t = s
-    t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
-    t = t.replacingOccurrences(of: #"[*_`#>]"#, with: "", options: .regularExpression)
-    t = t.replacingOccurrences(of: #"^\s*[-•]\s+"#, with: "", options: [.regularExpression])
-    return t.trimmingCharacters(in: .whitespacesAndNewlines)
-  }
-
-  private func speak(_ sentence: String) {
-    let text = ISAAssistantSpeaker.plain(sentence)
-    guard text.rangeOfCharacter(from: .alphanumerics) != nil else { return }
-    DispatchQueue.main.async {
-      let u = AVSpeechUtterance(string: text)
-      u.voice = ISAAssistantSpeaker.voice
-      u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.04
-      u.postUtteranceDelay = 0.05
-      self.queued += 1
-      if self.queued == 1 { self.onSpeaking?(true) }
-      self.synth.speak(u)
-    }
-  }
-
-  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { done() }
-  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { done() }
-
-  private func done() {
-    DispatchQueue.main.async {
-      self.queued = max(0, self.queued - 1)
-      if self.queued == 0 { self.onSpeaking?(false) }
-    }
-  }
-}

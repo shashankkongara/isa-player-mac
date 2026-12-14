@@ -13,6 +13,18 @@ import Cocoa
 final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
   var scale: CGFloat { didSet { build() } }
   var onChange: (() -> Void)?
+  /// The Voice section's Preview button: speak one sentence with this engine and voice.
+  var onPreviewVoice: ((ISAVoiceEngine, String) -> Void)?
+  private var voiceButton: ISAMenuButton?
+  private var voiceY: CGFloat = 0
+
+  /// Test hook: scroll to the Voice section.
+  func scrollToVoice() {
+    layoutSubtreeIfNeeded()
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, voiceY - round(60 * scale))))
+    scroll.reflectScrolledClipView(scroll.contentView)
+  }
+  private var elevenField: ISAKeyField!
   private let scroll = NSScrollView()
   private let content = ISAFlippedView()
   private var keyField: ISAKeyField!
@@ -193,6 +205,14 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
 
     groupTitle("Voice")
     switchRow("Speak answers", on: ISAAssistantSettings.speakAnswers) { on in ISAAssistantSettings.speakAnswers = on }
+    buildVoice()
+    separator()
+
+    groupTitle("History")
+    switchRow("Save chat history", on: ISAAssistantSettings.saveHistory) { on in ISAAssistantSettings.saveHistory = on }
+    let note = label("Kept only on this Mac. Open it with the clock button.", size: 11, alpha: 0.5)
+    place(note, height: round(15 * scale))
+    y += round(15 * scale)
     separator()
 
     groupTitle("Appearance")
@@ -227,6 +247,12 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
     place(tmdbField, height: fieldH)
     y += fieldH + round(16 * scale)
 
+    sectionLabel("ElevenLabs key", tick: ISAAssistantKeychain.has(.elevenlabs))
+    elevenField = ISAKeyField(scale: scale, placeholder: ISAAssistantKeychain.has(.elevenlabs) ? "Paste a new key to replace" : "Optional · ElevenLabs voice for Isa")
+    elevenField.onSave = { [weak self] value in self?.saveKey(value, account: .elevenlabs, refresh: false) }
+    place(elevenField, height: fieldH)
+    y += fieldH + round(16 * scale)
+
     sectionLabel("Google Vision key", tick: ISAAssistantKeychain.has(.vision))
     visionField = ISAKeyField(scale: scale, placeholder: ISAAssistantKeychain.has(.vision) ? "Paste a new key to replace" : "Optional · image search for “who is this”")
     visionField.onSave = { [weak self] value in self?.saveKey(value, account: .vision, refresh: false) }
@@ -234,6 +260,113 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
     y += fieldH + pad
 
     content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(y, bounds.height))
+  }
+
+  // MARK: Voice
+
+  /// Engine, voice (with Preview), speed, and how long a pause sends a spoken question.
+  private func buildVoice() {
+    y += round(4 * scale)
+    let chosen = ISAAssistantSettings.voiceEngine
+    let engines = ISAVoiceEngine.allCases
+    voiceY = y
+    sectionLabel("Speaking voice")
+    let seg = ISASegments(titles: engines.map { $0 == .auto ? "Auto" : $0.title }, scale: scale)
+    seg.selected = engines.firstIndex(of: chosen) ?? 0
+    seg.onChange = { [weak self] i in
+      ISAAssistantSettings.voiceEngine = engines[i]
+      self?.build()
+    }
+    place(seg, height: round(30 * scale))
+    y += round(30 * scale) + round(8 * scale)
+
+    let engine = chosen.resolved
+    // Why another engine speaks than the one picked.
+    var why: String?
+    if chosen == .auto { why = "Using \(engine.title)" + (engine == .mac ? " (add a Gemini or ElevenLabs key for a natural voice)" : "") }
+    else if engine != chosen { why = "No \(chosen.title) key yet: the Mac voice speaks" }
+    if let why {
+      let l = label(why, size: 11, alpha: 0.5)
+      l.frame = NSRect(x: pad, y: y - round(4 * scale), width: inner, height: round(15 * scale))
+      content.addSubview(l)
+      y += round(18 * scale)
+    }
+
+    let button = ISAMenuButton(scale: scale)
+    let voices = engine.voices
+    let current = ISAAssistantSettings.voice(for: engine)
+    let pick = voices.first { $0.id == current } ?? voices.first
+    button.title = pick?.name ?? "System voice"
+    button.hint = pick?.hint
+    button.onClick = { [weak self] in self?.showVoiceMenu(engine) }
+    voiceButton = button
+    let previewW = round(92 * scale)
+    let row = NSView()
+    let preview = ISAChip(title: "▶︎ Preview")
+    preview.scale = scale
+    preview.onClick = { [weak self] in
+      self?.onPreviewVoice?(engine, ISAAssistantSettings.voice(for: engine))
+    }
+    preview.toolTip = "Hear this voice"
+    row.addSubview(button); row.addSubview(preview)
+    let h = round(30 * scale)
+    place(row, height: h)
+    y += h + round(10 * scale)
+    button.frame = NSRect(x: 0, y: 0, width: row.frame.width - previewW - round(6 * scale), height: h)
+    preview.frame = NSRect(x: row.frame.width - previewW, y: round(2 * scale), width: previewW, height: h - round(4 * scale))
+
+    if engine == .mac, ISAVoiceEngine.onlyCompactMacVoices {
+      let hint = ISAChip(title: "Get a better Mac voice…")
+      hint.scale = scale
+      hint.onClick = { NSWorkspace.shared.open(ISAVoiceEngine.spokenContentSettings) }
+      hint.toolTip = "System Settings › Accessibility › Spoken Content › System voice › Manage Voices: download a Premium or Siri voice"
+      controlRow("", hint, height: round(26 * scale))
+    }
+
+    if engine == .gemini {
+      let q = ISASegments(titles: ["Most natural", "Quickest start"], scale: scale)
+      q.selected = ISAAssistantSettings.geminiVoiceQuality
+      q.onChange = { i in ISAAssistantSettings.geminiVoiceQuality = i }
+      q.toolTip = "Most natural: Gemini 3.8 Flash TTS (first words in about 0.7 s). Quickest start: Flash-Lite TTS (about 0.4 s), a little flatter."
+      controlRow("Quality", q, height: round(26 * scale))
+    }
+
+    let speed = ISASegments(titles: ["Slower", "Natural", "Faster"], scale: scale)
+    speed.selected = ISAAssistantSettings.voiceSpeed
+    speed.onChange = { i in ISAAssistantSettings.voiceSpeed = i }
+    controlRow("Speed", speed, height: round(26 * scale))
+
+    let pause = ISASegments(titles: ISAAssistantSettings.pauseChoices.map { "\(Int($0)) s" }, scale: scale)
+    pause.selected = ISAAssistantSettings.listenPauseIndex
+    pause.onChange = { i in ISAAssistantSettings.listenPauseIndex = i }
+    pause.toolTip = "When you talk to Isa, your question is sent after this much quiet"
+    controlRow("Send after", pause, height: round(26 * scale))
+  }
+
+  private func showVoiceMenu(_ engine: ISAVoiceEngine) {
+    guard let voiceButton else { return }
+    let current = ISAAssistantSettings.voice(for: engine)
+    let menu = NSMenu()
+    menu.appearance = NSAppearance(named: .darkAqua)
+    for v in engine.voices {
+      let item = NSMenuItem(title: v.name, action: #selector(voicePicked(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = [engine.rawValue, v.id]
+      item.state = v.id == current ? .on : .off
+      let t = NSMutableAttributedString(string: v.name, attributes: [.font: NSFont.menuFont(ofSize: round(13 * scale))])
+      t.append(NSAttributedString(string: "   " + v.hint, attributes: [.font: NSFont.menuFont(ofSize: round(11 * scale)),
+                                                                       .foregroundColor: NSColor.secondaryLabelColor]))
+      item.attributedTitle = t
+      menu.addItem(item)
+    }
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: voiceButton.bounds.height + 4), in: voiceButton)
+  }
+
+  @objc private func voicePicked(_ sender: NSMenuItem) {
+    guard let pair = sender.representedObject as? [String], pair.count == 2, let engine = ISAVoiceEngine(rawValue: pair[0]) else { return }
+    ISAAssistantSettings.setVoice(pair[1], for: engine)
+    build()
+    onPreviewVoice?(engine, pair[1])
   }
 
   // MARK: Keys

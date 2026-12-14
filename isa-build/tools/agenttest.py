@@ -90,8 +90,10 @@ try:
     for provider in ["gemini", "anthropic", "openai"]:
         if os.path.exists(SOCK): os.remove(SOCK)
         args = [os.path.join(APP, "Contents/MacOS", os.path.basename(APP)[:-4])]
-        for p in ["anthropic", "openai", "gemini", "tmdb", "vision"]:
+        for p in ["anthropic", "openai", "gemini", "tmdb", "vision", "elevenlabs"]:
             args += [f"-isaAssistantBaseURL.{p}", "http://127.0.0.1:8765"]
+        # Test chats never go into the real history.
+        args += ["-isaAssistantHistoryDir", "/tmp/isa-agenttest-history"]
         args += ["-isaAssistantProvider", provider, "-isaAssistantEnabled", "YES", "-isaPreviewLog", "NO",
                  f"--mpv-input-ipc-server={SOCK}", "--mpv-mute=yes", "--mpv-pause=yes", f"--mpv-start={START}", VIDEO]
         app = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -577,7 +577,7 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
     (it looked like a flash). Test: `openprobe <out>` samples opacity/mask/scale every 50 ms;
     `-isaAssistantSlowMotion 10` (launch argument) for frame-by-frame stills. A test window left in slow motion
     on his screen looked to him like an empty panel: close test copies promptly.
-  - Header: new chat (keeps the old one: "↩ Previous chat" chip) and clear chat (trash). Three chips: one row
+  - Header: new chat and clear chat (trash) (round 5: the old chat goes to the history, no chip). Three chips: one row
     spanning exactly the input bar when they fit, else stacked full width. Appearance (live, saved):
     Background 5 steps (tint over the blur, default 2), Panel size, Text size, Orb colour, Glow; settings are in
     sections Model / Voice / Appearance / Extra keys. Launch-argument values are strings: read ints with
@@ -619,6 +619,51 @@ Built in the separate Beta app ("ISA Player Beta", `com.isaplayer.beta`, `build.
     `isa-build/tools/agenttest.py <app> <video> <start> <lines…>` (stub providers script tool calls; checks
     the player really paused/seeked/switched subtitles, images went back, dialogue lines were sent with no web
     search). Hooks: `uistate <out>`, `closewindow`. A 5-minute cut is made with a small libavformat remux.
+
+- Round 5 (14 Dec), fresh chats, history, dictation pauses, a natural voice, and the lessons:
+  - **Fresh chat on every opening** (also the same file again in a reused window): `PlayerCore.fileLoaded`
+    always calls `isaAssistant.fileOpened()` (persist, then empty). The per-run `histories` cache and the
+    "↩ Previous chat" chip are gone; old chats live in the history.
+  - **History** (`ISAAssistantHistory.swift`): one JSON per chat in `Application Support/<bundle id>/Isa History`
+    (240 px JPEG thumbnails, sources, model), saved after each answer / stop / new chat / file change, only with
+    a question and "Save chat history" on; ≤ 500 chats / 60 MB, oldest pruned. Page inside the panel (clock
+    button, push transition): search (all words, title + every message), Today / Yesterday / weekday / date
+    groups, rows = title · first question · time, trash on hover, "Clear all history" with a sheet. A chat opens
+    read-only (no Search deeper); "Continue this chat" and clickable frame times only when its video is open.
+    Not merged into "Clear Saved Subtitles" (different data). Tests use `-isaAssistantHistoryDir <dir>` so test
+    chats never reach his real history (agenttest once wrote 3 there; moved out).
+  - **Dictation cut him off**: the old rule sent 1.5 s after the recogniser's text last changed, and its
+    updates come in bursts. `ISAPauseDetector` (`ISAAssistantSpeech.swift`) sends after 2/3/5 s (setting,
+    default 3) of quiet judged from the mic level (adaptive noise floor) plus no new words; recogniser text
+    arrives 1–2.5 s late, so words heard while the level showed voice are dated to that voice, not to now
+    (otherwise a 3.5 s pause looked like 1 s and didn't send). Steady noise: text unchanged for pause + 3 s
+    sends. 5 min hard cap. The send button lights up in the last second (`onSendSoon`).
+    Proved with recordings through `voicefile`: 1 s + 2 s pauses → one question; 3.5 s pause → sent after
+    part one; 41 s dictation → one question.
+  - **Voice** (`ISAAssistantSpeaker`, new): sentence-by-sentence (first sentence alone), engines Gemini TTS
+    (default when a Gemini key exists: `gemini-3.8-flash-tts` "Most natural", or `gemini-3.8-flash-lite-tts`
+    "Quickest start"), ElevenLabs (`eleven_v4_turbo`, pcm_24000, optional key under Extra keys), Mac
+    (best Premium/Enhanced/Siri voice, ~0.9× rate, button to Spoken Content if only compact voices). OpenAI TTS
+    skipped: tts-1/gpt-4o-mini-tts retire 6 Jan 2027. Output-only AVAudioEngine (player → time-pitch → mixer,
+    same default output as the film), meter tap → orb level; film ducked to 33 % while speaking, restored on
+    stop / new question / mic / close. Cloud error → Mac voice for the rest of the answer. `ISASpokenText`
+    strips Markdown, links, URLs, [n], "Sources:" and says "S4E4" as "season 4, episode 4".
+    Measured with his key (Dec 2026), in the app (one sentence first): flash-tts first sound 0.72 s,
+    flash-lite-tts 0.43 s. A whole 12 s answer in one request took 11.8 s to start on flash-tts (it returns
+    long clips whole), which is why the first sentence goes alone. Price: flash $9 / 1M audio tokens
+    (25 tok/s) = $0.0135 per minute ($0.027 from 1 Jan 2027); lite $0.009 ($0.018).
+  - Real Gemini 3.8 Flash checks (through a local relay that adds his test key, test copy only): "can't you see
+    the frame?" → named Amy (Melanie Papalia) with Mike from behind, 5.4 s; "what did they just say?" → the
+    exact four subtitle lines, 2.3 s; "go back 30 seconds" → 179.1 → 153.2 s, "Back 30 seconds.", 4.2 s.
+    The model wrote "[1]" marks; the chat now hides numbered citation marks. Stub replies start with
+    "[Test server, not a real answer] You asked: …" so he never mistakes them for Isa (he saw "Prabhas" every time).
+  - Sources row only when the answer has real web links (not suggestions alone); prompt: search the web only
+    when needed. Gemini default model `gemini-3.8-flash`.
+  - Tests: `isa-build/tools/round5test.py <app> <video> <dv video> <voice dir> <shots dir>` (fresh chat,
+    history page, dictation recordings, stub Gemini voice, ducking, stop, DV frames while speaking); hooks
+    `history [search]`, `historyopen <i>`, `historyback`, `historydump <out>`, `historydelete <i>`,
+    `historyclear`, `continue`, `previewvoice <engine> <voice>`, `speakstats <out>`, `speakstop`. The stub
+    answers `*-tts:streamGenerateContent` and `/v1/text-to-speech/` with a tone.
 
 ## Ideas / open items
 

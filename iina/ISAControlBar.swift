@@ -1237,9 +1237,47 @@ final class ISAControlBar: NSView {
       let orbs = [assistantPanel?.bigOrb, assistantPanel?.headerOrb].compactMap { $0 }
       let text = orbs.map { String(format: "visible=%d frames=%d gpu=%.3fms ", $0.isHiddenOrHasHiddenAncestor ? 0 : 1, $0.framesDrawn, $0.gpuMilliseconds) + $0.debugGeometry }
       try? (text.joined(separator: "\n") + "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "history":
+      // history [search text…]: opens Isa's history page (and types a search).
+      openAssistant(); assistantPanel?.showHistory(true)
+      if args.count > 1, let h = assistantPanel?.historyView {
+        h.searchField.stringValue = args.dropFirst().joined(separator: " "); h.reloadList()
+      }
+    case "historyopen" where args.count > 1:
+      if let h = assistantPanel?.historyView, let i = Int(args[1]) {
+        let list = ISAAssistantHistory.shared.search(h.searchField.stringValue)
+        if list.indices.contains(i) { h.open(list[i]) }
+      }
+    case "historyback": assistantPanel?.historyView.closeChat()
+    case "settingsvoice": assistantPanel?.settings.scrollToVoice()
+    case "historydump" where args.count > 1:
+      // Rows shown, the empty line, the open chat's text and whether it can be continued.
+      ISAAssistantHistory.shared.flush()
+      let h = assistantPanel?.historyView
+      var lines = ["saved=\(ISAAssistantHistory.shared.chats.count)", "empty=\(h?.emptyText ?? "")",
+                   "open=\(h?.openChat?.title ?? "")", "canContinue=\(h?.canContinue ?? false)"]
+      lines += (h?.visibleRowTitles ?? []).map { "row=" + $0 }
+      lines.append("detail=" + (h?.detailText ?? "").replacingOccurrences(of: "\n", with: " / "))
+      lines.append("frames=" + (h?.debugFrames ?? ""))
+      try? (lines.joined(separator: "\n") + "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "historydelete" where args.count > 1:
+      if let i = Int(args[1]), ISAAssistantHistory.shared.chats.indices.contains(i) {
+        ISAAssistantHistory.shared.delete(ISAAssistantHistory.shared.chats[i].id)
+      }
+    case "historyclear": ISAAssistantHistory.shared.clearAll()
+    case "continue":
+      if let c = assistantPanel?.historyView.openChat { player.isaAssistant.continueChat(c); assistantPanel?.showHistory(false) }
+    case "previewvoice" where args.count > 2:
+      if let e = ISAVoiceEngine(rawValue: args[1]) { openAssistant(); assistantPanel?.speaker.preview(engine: e, voice: args[2]) }
+    case "speakstats" where args.count > 1:
+      let sp = assistantPanel?.speaker
+      let delays = (sp?.firstAudioDelays ?? []).map { String(format: "%.0f", $0 * 1000) }.joined(separator: ",")
+      let text = "speaking=\(sp?.isSpeaking ?? false) engine=\(sp?.lastEngineUsed?.rawValue ?? "-") firstAudioMs=\(delays) error=\(sp?.lastError ?? "-") volume=\(player.mpv.getDouble(MPVOption.Audio.volume))\n"
+      try? text.write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "speakstop": assistantPanel?.speaker.stop()
     case "voices" where args.count > 1:
-      let v = ISAAssistantSpeaker.voice
-      try? "\(v?.name ?? "none") \(v?.language ?? "") quality=\(v?.quality.rawValue ?? 0)\n".write(toFile: args[1], atomically: true, encoding: .utf8)
+      let text = ISAVoiceEngine.macVoices.prefix(10).map { "\($0.name) \($0.language) \(ISAVoiceEngine.qualityName($0.quality))" }.joined(separator: "\n")
+      try? (text + "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
     case "models":
       // Test hook: press "Refresh list"; "models <file>" writes the status line and the cached list.
       openAssistant(); assistantPanel?.showSettings(true)

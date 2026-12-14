@@ -205,10 +205,101 @@ enum ISAAssistantSelfTest {
     }
 
     // What is read aloud: no Markdown, no link targets.
-    let spoken = ISAAssistantSpeaker.plain("- **Prabhas** as [Raja Saab](https://x.y)")
-    check("speech text plain", spoken == "Prabhas as Raja Saab", spoken)
+    let spoken = ISASpokenText.clean("- **Prabhas** as [Raja Saab](https://x.y)")
+    check("speech text plain", spoken == "Prabhas as Raja Saab.", spoken)
     check("prompt names Isa and bans guessing", ISAAssistant.systemPrompt.contains("You are Isa")
           && ISAAssistant.systemPrompt.contains("Name only people whose face is clearly visible"))
+
+    // --- Round 5 ---
+    // Spoken text: no Markdown, links, URLs, citations, source lists; episodes said in words.
+    let said = ISASpokenText.clean("## Cast\n**Mike** said _this_ [1]. See https://example.com/x\n- Suits S4E4 & more\nSources: imdb.com")
+    check("speech cleaner", said == "Cast. Mike said this. See. Suits season 4, episode 4 and more.", said)
+    check("speech cleaner keeps plain sentences", ISASpokenText.clean("Back 30 seconds.") == "Back 30 seconds.")
+    let (done, rest) = ISASpokenText.sentences("Paused. Subtitles are on! And now")
+    check("sentences split as they stream", done == ["Paused. ", "Subtitles are on! "] && rest == "And now", "\(done) | \(rest)")
+    // Pause detection: 1 s and 2 s pauses never send; 3 s of quiet does; noise can't hold it open.
+    var pd = ISAPauseDetector(pause: 3, now: 0)
+    var tt = 0.0
+    func run(_ seconds: Double, level: Float, words: Bool) -> ISAPauseDetector.State {
+      var last = ISAPauseDetector.State.waiting
+      let end = tt + seconds
+      while tt < end - 1e-9 {
+        tt += 0.1
+        // Speech rises and falls between syllables; noise (or silence) is steady.
+        pd.level(words && Int(tt * 10) % 3 == 0 ? level * 0.15 : level, at: tt)
+        if words && Int(tt * 10) % 7 == 0 { pd.text("words", at: tt) }
+        last = pd.state(at: tt)
+        if last == .send { return last }
+      }
+      return last
+    }
+    _ = run(0.5, level: 0.02, words: false)
+    _ = run(3, level: 0.7, words: true)
+    let p1 = run(1, level: 0.02, words: false)
+    _ = run(2, level: 0.7, words: true)
+    let p2 = run(2, level: 0.02, words: false)
+    _ = run(2, level: 0.7, words: true)
+    let p3 = run(3.5, level: 0.02, words: false)
+    check("pause: 1 s and 2 s keep listening, 3 s sends", p1 != .send && p2 != .send && p3 == .send, "\(p1) \(p2) \(p3)")
+    pd = ISAPauseDetector(pause: 3, now: 0); tt = 0
+    _ = run(2, level: 0.7, words: true)
+    let noisy = run(7, level: 0.7, words: false)   // a loud room, no new words
+    check("pause: steady noise still sends", noisy == .send, "\(noisy)")
+    pd = ISAPauseDetector(pause: 3, now: 0); tt = 0
+    _ = run(40, level: 0.7, words: true)   // 40 s of dictation without a pause
+    check("pause: long dictation is not cut", pd.state(at: tt) != .send)
+    var soonSeen = false
+    for _ in 0..<35 { tt += 0.1; pd.level(0.02, at: tt); if case .soon = pd.state(at: tt) { soonSeen = true } }
+    check("pause: the last second is signalled", soonSeen)
+
+    // Gemini voice request and answer.
+    let tb = ISAAssistantSpeaker.geminiBody("Hi.", voice: "Sulafat", speed: 1)
+    let tcfg = tb["generationConfig"] as? [String: Any]
+    check("voice: Gemini asks for audio with the chosen voice", (tcfg?["responseModalities"] as? [String]) == ["AUDIO"]
+          && ((tcfg?["speechConfig"] as? [String: Any])?["voiceConfig"] as? [String: Any])?["voice"] as? String == "Sulafat")
+    let pcm = Data([1, 0, 2, 0, 3, 0, 4, 0])
+    let ev: [String: Any] = ["candidates": [["content": ["parts": [["inlineData": ["mimeType": "audio/L16;codec=pcm;rate=24000", "data": pcm.base64EncodedString()]]]]]]]
+    let audio = ISAAssistantSpeaker.geminiAudio(ev)
+    check("voice: Gemini audio decoded", audio.count == 1 && audio[0].0 == pcm && audio[0].1 == 24000)
+    check("voice: Automatic without keys is the Mac", ISAAssistantKeychain.usable(.gemini) || ISAAssistantKeychain.usable(.elevenlabs) || ISAVoiceEngine.auto.resolved == .mac)
+    check("voice: ElevenLabs asks for its realtime model", (ISAAssistantSpeaker.elevenBody("x", speed: 0)["model_id"] as? String) == "eleven_v4_turbo")
+
+    // History: save, find, open, delete, prune order (in a scratch folder).
+    let hdir = NSTemporaryDirectory() + "isa-history-selftest-\(UUID().uuidString)"
+    let store = ISAAssistantHistory.shared
+    store.flush()
+    store.directoryOverride = URL(fileURLWithPath: hdir, isDirectory: true)
+    store.reset()
+    func chat(_ id: String, _ title: String, _ q: String, ago: Double) -> ISAHistoryChat {
+      ISAHistoryChat(id: id, fileKey: "k-" + id, title: title, fileName: title + ".mkv", created: Date(timeIntervalSinceNow: -ago),
+                     updated: Date(timeIntervalSinceNow: -ago), model: "Gemini 3.8 Flash",
+                     messages: [ISAHistoryMessage(role: "user", text: q), ISAHistoryMessage(role: "assistant", text: "Answer to " + q)])
+    }
+    store.save(chat("a", "Suits · S4 E4", "What did they just say?", ago: 3 * 86400))
+    store.save(chat("b", "The Raja Saab", "Who is in this frame?", ago: 60))
+    store.save(ISAHistoryChat(id: "c", fileKey: "k", title: "Empty", fileName: "e", created: Date(), updated: Date(), model: nil,
+                              messages: [ISAHistoryMessage(role: "assistant", text: "hi")]))
+    store.flush()
+    check("history: chats with a question saved, newest first", store.chats.map { $0.id } == ["b", "a"], "\(store.chats.map { $0.id })")
+    store.reset(); store.load()
+    check("history: read back from disk", store.chats.map { $0.id } == ["b", "a"] && store.chat("a")?.messages.count == 2)
+    check("history: search by question and title", store.search("just say").map { $0.id } == ["a"] && store.search("raja").map { $0.id } == ["b"]
+          && store.search("nothing like this").isEmpty)
+    let groups = ISAAssistantHistory.grouped(store.chats)
+    check("history: grouped by day", groups.first?.0 == "Today" && groups.count == 2, "\(groups.map { $0.0 })")
+    store.delete("a"); store.flush()
+    check("history: delete one", store.chats.map { $0.id } == ["b"] && !FileManager.default.fileExists(atPath: hdir + "/a.json"))
+    store.clearAll(); store.flush()
+    let left = (try? FileManager.default.contentsOfDirectory(atPath: hdir))?.filter { $0.hasSuffix(".json") } ?? []
+    check("history: clear all", store.chats.isEmpty && left.isEmpty, "\(left)")
+    let um = ISAAssistantMessage(role: .user, text: "q")
+    um.frameTime = 12.5
+    let back = ISAAssistantHistory.live(ISAAssistantHistory.stored(um))
+    check("history: message round trip", back.role == .user && back.text == "q" && back.frameTime == 12.5)
+    store.directoryOverride = nil
+    store.reset()
+    try? FileManager.default.removeItem(atPath: hdir)
+    check("prompt: web search only when needed", ISAAssistant.systemPrompt.contains("Search the web only"))
 
     // --- Round 4: tools ---
     let specs = ISAAssistantTools.specs(vision: false)

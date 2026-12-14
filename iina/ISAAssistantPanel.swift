@@ -34,6 +34,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private let heading = NSTextField(labelWithString: ISAAssistant.displayName)
   private let newChatButton = ISAPanelIconButton(symbol: "square.and.pencil", tip: "New chat")
   private let clearButton = ISAPanelIconButton(symbol: "trash", tip: "Clear chat")
+  private let historyButton = ISAPanelIconButton(symbol: "clock.arrow.circlepath", tip: "History")
   private let gearButton = ISAPanelIconButton(symbol: "gearshape", tip: "Settings")
   private let closeButton = ISAPanelIconButton(symbol: "xmark", tip: "Close")
   private let watching = NSButton(title: "", target: nil, action: nil)
@@ -45,7 +46,6 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private let emptyLabel = NSTextField(labelWithString: "")
   private let chipBox = ISAFlippedView()
   private var chips: [ISAChip] = []
-  private let previousChip = ISAChip(title: "↩ Previous chat")
   private let banner = ISAVoiceBanner()
   private let inputBack = NSView()
   let input = NSTextField()
@@ -53,7 +53,13 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private let micButton = ISAPanelIconButton(symbol: "mic", tip: "Talk to Isa")
   private let sendButton = ISAPanelIconButton(symbol: "arrow.up.circle.fill", tip: "Ask (Return)")
   let settings: ISAAssistantSettingsView
+  let historyView: ISAAssistantHistoryView
   private var showingSettings = false
+  private var showingHistory = false
+  /// Settings or history fill the panel instead of the chat.
+  private var onOtherPage: Bool { showingSettings || showingHistory }
+  /// The film's volume before Isa started speaking (restored when she stops).
+  private var duckedVolume: Double?
   private var timer: Timer?
   private var clickMonitor: Any?
   private var resignObserver: Any?
@@ -81,6 +87,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     self.bar = bar
     self.scale = bar.scale
     settings = ISAAssistantSettingsView(scale: bar.scale)
+    historyView = ISAAssistantHistoryView(scale: bar.scale)
     super.init(frame: .zero)
     wantsLayer = true
     layer?.masksToBounds = false
@@ -102,8 +109,9 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     effect.addSubview(tint)
 
     heading.textColor = .white
-    for v in [headerOrb, heading, newChatButton, clearButton, gearButton, closeButton, bigOrb] as [NSView] { effect.addSubview(v) }
+    for v in [headerOrb, heading, newChatButton, historyButton, clearButton, gearButton, closeButton, bigOrb] as [NSView] { effect.addSubview(v) }
     newChatButton.onClick = { [weak self] in self?.newChat() }
+    historyButton.onClick = { [weak self] in self?.toggleHistory() }
     clearButton.onClick = { [weak self] in self?.clearChat() }
     gearButton.onClick = { [weak self] in self?.toggleSettings() }
     closeButton.onClick = { [weak self] in self?.bar.closeAssistant() }
@@ -155,11 +163,19 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     settings.isHidden = true
     settings.onChange = { [weak self] in self?.applyAppearance(); self?.render() }
     effect.addSubview(settings)
+    settings.onPreviewVoice = { [weak self] engine, voice in self?.speaker.preview(engine: engine, voice: voice) }
+
+    historyView.isHidden = true
+    historyView.currentFileKey = { [weak self] in self?.assistant.fileKey ?? "" }
+    historyView.onContinue = { [weak self] chat in
+      self?.assistant.continueChat(chat)
+      self?.showHistory(false)
+    }
+    historyView.onSeek = { [weak self] t in self?.player.seek(absoluteSecond: t) }
+    historyView.onBack = { [weak self] in self?.showHistory(false) }
+    effect.addSubview(historyView)
 
     effect.addSubview(chipBox)
-    previousChip.onClick = { [weak self] in self?.assistant.restorePrevious() }
-    previousChip.toolTip = "Bring back the chat before “New chat”"
-    chipBox.addSubview(previousChip)
     for (i, title) in ISAAssistant.chips.enumerated() {
       let chip = ISAChip(title: title)
       chip.onClick = { [weak self] in self?.chipClicked(i) }
@@ -207,6 +223,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
       self.bigOrb.setLevel(level); self.headerOrb.setLevel(level)
     }
     listener.onSilence = { [weak self] in self?.finishListening(send: true) }
+    listener.onSendSoon = { [weak self] left in self?.showSendSoon(left) }
     listener.onError = { [weak self] error in
       guard let self else { return }
       self.endListeningUI()
@@ -216,7 +233,11 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
       self.errorUntil = CACurrentMediaTime() + 1.4
       self.updateOrb()
     }
-    speaker.onSpeaking = { [weak self] on in self?.speaking = on; self?.updateOrb() }
+    speaker.onSpeaking = { [weak self] on in self?.speakingChanged(on) }
+    speaker.onLevel = { [weak self] level in
+      guard let self, self.forcedOrbState == nil, !self.isListening else { return }
+      self.bigOrb.setLevel(level); self.headerOrb.setLevel(level)
+    }
 
     applyAppearance()
   }
@@ -401,6 +422,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     sceneColours.stop()
     if isListening { listener.cancel(); endListeningUI() }
     speaker.stop()
+    restoreDuckedVolume()
     if assistant.speaker === speaker { assistant.speaker = nil }
     timer?.invalidate()
     timer = nil
@@ -458,7 +480,9 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     let s = scale
     effect.layer?.cornerRadius = 16 * s
     heading.font = .systemFont(ofSize: round(15 * s), weight: .semibold)
-    for b in [newChatButton, clearButton, gearButton, closeButton, frameButton, micButton] { b.iconSize = round(14 * s) }
+    for b in [newChatButton, historyButton, clearButton, gearButton, closeButton, frameButton, micButton] { b.iconSize = round(14 * s) }
+    historyView.scale = s
+    historyView.textScale = textScale
     sendButton.iconSize = round(22 * s)
     watching.font = .systemFont(ofSize: round(12 * s))
     titleField.font = .systemFont(ofSize: round(12.5 * s))
@@ -467,7 +491,6 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     setPlaceholder(placeholderText)
     emptyLabel.font = .systemFont(ofSize: round(12 * t))
     chips.forEach { $0.scale = t }
-    previousChip.scale = t
     banner.scale = s
     render()
   }
@@ -490,7 +513,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     // Header: orb (once there is a chat), name, buttons.
     let headerH = round(46 * s)
     let orbSize = round(22 * s)
-    let chatting = !assistant.messages.isEmpty && !showingSettings
+    let chatting = !assistant.messages.isEmpty && !onOtherPage
     headerOrb.frame = NSRect(x: pad, y: h - headerH + (headerH - orbSize) / 2, width: orbSize, height: orbSize)
     headerOrb.isHidden = !chatting
     let headH = ceil(heading.intrinsicContentSize.height)
@@ -498,7 +521,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     heading.frame = NSRect(x: headX, y: h - headerH + (headerH - headH) / 2, width: 120 * s, height: headH)
     let b = round(28 * s)
     var x = w - pad - b + round(4 * s)
-    for button in [closeButton, gearButton, clearButton, newChatButton] {
+    for button in [closeButton, gearButton, clearButton, historyButton, newChatButton] {
       button.frame = NSRect(x: x, y: h - headerH + (headerH - b) / 2, width: b, height: b)
       x -= b + round(2 * s)
     }
@@ -541,7 +564,6 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     let maxW = w - 2 * pad
     let need = chips.reduce(0) { $0 + $1.preferredWidth } + CGFloat(chips.count - 1) * gap
     var rows: [[ISAChip]] = need <= maxW ? [chips] : chips.map { [$0] }
-    if !previousChip.isHidden { rows.insert([previousChip], at: 0) }
     let boxH = CGFloat(rows.count) * chipH + CGFloat(max(0, rows.count - 1)) * gap
     chipBox.frame = NSRect(x: pad, y: above, width: maxW, height: boxH)
     for (r, row) in rows.enumerated() {
@@ -563,6 +585,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     chatView.textContainerInset = NSSize(width: round(4 * s), height: round(6 * s))
     chatView.frame.size.width = chatScroll.contentSize.width
     settings.frame = NSRect(x: 0, y: bottom, width: w, height: max(40, bodyTop - bottom))
+    historyView.frame = NSRect(x: 0, y: bottom, width: w, height: max(40, bodyTop - bottom))
 
     // The big orb in the middle of an empty chat.
     let free = bodyTop - above
@@ -579,48 +602,67 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private func toggleSettings() {
     showingSettings.toggle()
     if !showingSettings && !ISAAssistantSettings.enabled { showingSettings = true }
+    if showingSettings { showingHistory = false }
     updateMode()
   }
 
   func showSettings(_ on: Bool) {
     showingSettings = on
+    if on { showingHistory = false }
     updateMode()
+  }
+
+  private func toggleHistory() { showHistory(!showingHistory) }
+
+  func showHistory(_ on: Bool) {
+    guard on != showingHistory || (on && showingSettings) else { return }
+    showingHistory = on
+    if on { showingSettings = false; historyView.reload() }
+    // The same short push as inside the history.
+    let push = CATransition()
+    push.type = .push
+    push.subtype = on ? .fromRight : .fromLeft
+    push.duration = reduceMotion ? 0 : 0.22
+    push.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.25, 1)
+    effect.layer?.add(push, forKey: "isa.pagePush")
+    updateMode()
+    if on { window?.makeFirstResponder(historyView.searchField) }
   }
 
   private func updateMode() {
     gearButton.isOn = showingSettings
+    historyButton.isOn = showingHistory
     settings.isHidden = !showingSettings
+    historyView.isHidden = !showingHistory
     if showingSettings { settings.reload() }
-    for v in [chatScroll, inputBack, input, frameButton, micButton, sendButton] as [NSView] { v.isHidden = showingSettings }
-    if showingSettings { banner.isHidden = true } else { banner.isHidden = voiceError == nil }
+    for v in [chatScroll, inputBack, input, frameButton, micButton, sendButton] as [NSView] { v.isHidden = onOtherPage }
+    if onOtherPage { banner.isHidden = true } else { banner.isHidden = voiceError == nil }
     updateChips()
     updateEmpty()
     updateHeaderButtons()
     needsLayout = true
-    if !showingSettings { window?.makeFirstResponder(input) }
+    if !onOtherPage { window?.makeFirstResponder(input) }
   }
 
   private func updateChips() {
     let fresh = assistant.messages.isEmpty
-    let show = !showingSettings && fresh && input.stringValue.isEmpty && !isListening && ISAAssistantSettings.enabled && voiceError == nil
+    let show = !onOtherPage && fresh && input.stringValue.isEmpty && !isListening && ISAAssistantSettings.enabled && voiceError == nil
     if chipBox.isHidden == show { chipBox.isHidden = !show; needsLayout = true }
-    let prev = assistant.previousMessages.isEmpty
-    if previousChip.isHidden != prev { previousChip.isHidden = prev; needsLayout = true }
   }
 
   private func updateHeaderButtons() {
     let has = !assistant.messages.isEmpty
     for b in [newChatButton, clearButton] {
-      b.isEnabled = has && !showingSettings
+      b.isEnabled = has && !onOtherPage
     }
   }
 
   private func updateEmpty() {
-    let empty = assistant.messages.isEmpty && !showingSettings
+    let empty = assistant.messages.isEmpty && !onOtherPage
     let wasHidden = bigOrb.isHidden
     bigOrb.isHidden = !empty
     emptyLabel.isHidden = !empty
-    chatScroll.isHidden = empty || showingSettings
+    chatScroll.isHidden = empty || onOtherPage
     if wasHidden != bigOrb.isHidden { needsLayout = true }
     let p = ISAAssistantSettings.provider
     let old = emptyLabel.stringValue
@@ -643,7 +685,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     voiceError = error
     banner.message = error?.localizedDescription ?? ""
     banner.actionTitle = error?.settingsURL == nil ? nil : "Open Settings"
-    banner.isHidden = error == nil || showingSettings
+    banner.isHidden = error == nil || onOtherPage
     updateChips()
     needsLayout = true
     if case .nothingHeard? = error {
@@ -661,6 +703,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     if isListening { listener.cancel(); endListeningUI() }
     assistant.newChat()
     if showingSettings { showSettings(false) }
+    if showingHistory { showHistory(false) }
     window?.makeFirstResponder(input)
   }
 
@@ -789,6 +832,8 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
         assistant.askDeeper(messages[index])
       case "settings":
         showSettings(true)
+      case "seek":
+        if let t = Double(url.lastPathComponent) { player.seek(absoluteSecond: t) }
       default: break
       }
       return true
@@ -824,7 +869,9 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   func startListening(hold: Bool = false) {
     guard !isListening, ISAAssistantSettings.enabled else { return }
     if showingSettings { showSettings(false) }
+    if showingHistory { showHistory(false) }
     speaker.stop()
+    restoreDuckedVolume()
     setVoiceError(nil)
     isListening = true
     input.stringValue = ""
@@ -869,12 +916,48 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     micButton.isOn = false
     micButton.symbol = "mic"
     micButton.tint = .white
+    sendButton.tint = ISAControlBar.accentHot
     if let v = savedVolume { player.mpv.setDouble(MPVOption.Audio.volume, v) }
     savedVolume = nil
     bigOrb.setLevel(0); headerOrb.setLevel(0)
     updateEmpty()
     updateChips()
     updateOrb()
+  }
+
+  /// Isa started or stopped speaking: the film goes down to a third while she talks, then back.
+  private func speakingChanged(_ on: Bool) {
+    speaking = on
+    if on {
+      if duckedVolume == nil, savedVolume == nil, !player.mpv.getFlag(MPVOption.Audio.mute) {
+        let v = player.mpv.getDouble(MPVOption.Audio.volume)
+        duckedVolume = v
+        player.mpv.setDouble(MPVOption.Audio.volume, v * 0.33)
+      }
+    } else {
+      restoreDuckedVolume()
+      bigOrb.setLevel(0); headerOrb.setLevel(0)
+    }
+    updateOrb()
+  }
+
+  private func restoreDuckedVolume() {
+    guard let v = duckedVolume else { return }
+    duckedVolume = nil
+    player.mpv.setDouble(MPVOption.Audio.volume, v)
+  }
+
+  /// The last second of the pause before a dictated question is sent: the send button lights up
+  /// and the orb settles, so the moment is predictable. `nil`: speech resumed.
+  private func showSendSoon(_ left: Double?) {
+    guard isListening else { return }
+    if let left {
+      sendButton.alphaValue = 1
+      sendButton.tint = ISAControlBar.accentHot.blended(withFraction: CGFloat(left), of: .white) ?? ISAControlBar.accentHot
+      if forcedOrbState == nil { bigOrb.setLevel(Float(left) * 0.15); headerOrb.setLevel(Float(left) * 0.15) }
+    } else {
+      sendButton.tint = ISAControlBar.accentHot
+    }
   }
 
   func stopSpeakingIfNeeded() -> Bool {
@@ -964,7 +1047,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     updateOrb()
     updateHeaderButtons()
     needsLayout = true
-    guard !showingSettings else { return }
+    guard !onOtherPage else { return }
     let clip = chatScroll.contentView
     let atBottom = clip.bounds.maxY >= chatView.frame.height - 30
     let scrollY = clip.bounds.origin.y
@@ -1124,6 +1207,12 @@ final class ISAChip: NSView {
 struct ISAAssistantChatRenderer {
   let scale: CGFloat
   let width: CGFloat
+  /// An old chat from the history: no "Search deeper".
+  var readOnly = false
+  /// Frame times jump the video (only when that video is the one open).
+  var seekable = true
+
+  init(scale: CGFloat, width: CGFloat) { self.scale = scale; self.width = width }
 
   private var body: NSFont { .systemFont(ofSize: round(13.5 * scale)) }
   private var small: NSFont { .systemFont(ofSize: round(11 * scale)) }
@@ -1179,7 +1268,11 @@ struct ISAAssistantChatRenderer {
       a.addAttribute(.paragraphStyle, value: paragraph(alignment: .right, spacing: 2), range: NSRange(location: 0, length: a.length))
       out.append(a)
       let t = m.frameTime.map { VideoTime($0).stringRepresentation } ?? ""
-      out.append(text("\n" + t + "\n", font: meta, color: NSColor(white: 1, alpha: 0.38), alignment: .right, spacing: 4))
+      out.append(text("\n", font: meta, color: .clear, alignment: .right, spacing: 4))
+      var extra: [NSAttributedString.Key: Any] = [:]
+      if seekable, let ft = m.frameTime { extra[.link] = URL(string: "isa-action://seek/\(ft)")! }
+      out.append(text(t, font: meta, color: NSColor(white: 1, alpha: seekable ? 0.55 : 0.38), alignment: .right, spacing: 4, extra: extra))
+      out.append(text("\n", font: meta, color: .clear, alignment: .right, spacing: 4))
     }
     let q = m.deep ? m.text + "  ·  deeper" : m.text
     out.append(text(q + "\n", font: .systemFont(ofSize: round(13.5 * scale), weight: .semibold),
@@ -1193,7 +1286,9 @@ struct ISAAssistantChatRenderer {
   // then only her own reply remains.
   private func renderAssistant(_ m: ISAAssistantMessage, index: Int, into out: NSMutableAttributedString) {
     if !m.text.isEmpty {
-      out.append(ISAMarkdown.render(m.text.trimmingCharacters(in: .whitespacesAndNewlines), font: body,
+      // Numbered citation marks ("[1]") mean nothing in the chat: the sources have their own row.
+      let shown = m.text.replacingOccurrences(of: #"\s?\[\d{1,2}(?:[,–-]\s?\d{1,2})*\]"#, with: "", options: .regularExpression)
+      out.append(ISAMarkdown.render(shown.trimmingCharacters(in: .whitespacesAndNewlines), font: body,
                                     color: NSColor(white: 1, alpha: 0.93), paragraph: paragraph(spacing: 5), scale: scale))
       out.append(text("\n", font: body, color: .white, spacing: 3))
     }
@@ -1218,7 +1313,8 @@ struct ISAAssistantChatRenderer {
     }
     guard !m.streaming else { return }
     // Meta line: Sources ▸ · Search deeper            Model name
-    let hasSources = !m.sources.isEmpty || !m.suggestions.isEmpty || (m.lookup?.pages.isEmpty == false)
+    // Only when the answer really used the web (links to show); never an empty row.
+    let hasSources = !m.sources.isEmpty || (m.lookup?.pages.isEmpty == false && m.note?.contains("image search found") == true)
     let line = NSMutableAttributedString()
     let para = paragraph(spacing: 2)
     para.tabStops = [NSTextTab(textAlignment: .right, location: width)]
@@ -1228,7 +1324,7 @@ struct ISAAssistantChatRenderer {
                                                      .link: URL(string: url)!, .paragraphStyle: para])
     }
     if hasSources { line.append(action("Sources " + (m.sourcesOpen ? "▾" : "▸"), "isa-action://sources/\(index)")) }
-    if !m.deep, !m.text.isEmpty, m.error == nil {
+    if !readOnly, !m.deep, !m.text.isEmpty, m.error == nil {
       if line.length > 0 { line.append(NSAttributedString(string: "   ", attributes: [.font: meta, .paragraphStyle: para])) }
       line.append(action("Search deeper", "isa-action://deeper/\(index)"))
     }

@@ -1173,7 +1173,9 @@ final class ISAControlBar: NSView {
     case "closewindow": mainWindow.window?.close()   // test: the panel must not come back
     case "stop": player.isaAssistant.stop()
     case "type" where args.count > 1: assistantPanel?.input.stringValue = args.dropFirst().joined(separator: " ")
-    case "dump" where args.count > 1: player.isaAssistant.dump(to: args[1], panelOpen: isAssistantOpen)
+    case "dump" where args.count > 1:
+      player.isaAssistant.dump(to: args[1], panelOpen: isAssistantOpen)
+      if let text = assistantPanel?.renderedChatText { try? text.write(toFile: args[1] + ".chat.txt", atomically: true, encoding: .utf8) }
     case "frame" where args.count > 1: player.isaAssistant.saveFrame(to: args[1])
     case "context" where args.count > 1: player.isaAssistant.saveContext(to: args[1])
     case "title" where args.count > 1: player.isaAssistant.setTitle(args.dropFirst().joined(separator: " "))

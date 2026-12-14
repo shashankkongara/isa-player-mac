@@ -50,8 +50,25 @@ def dump(ipc):
         time.sleep(0.1)
     return {}
 
+TOOL_WORDS = ["tool", "look_at_frame", "get_dialogue", "search_dialogue", "get_playback_state", "play_pause", "set_volume",
+              "set_speed", "set_subtitles", "set_audio_track", "set_black_bars", "set_fullscreen", "go_to", "function", "{\""]
+
+def results():
+    try: return json.load(open("/tmp/isa-stubresults.json"))
+    except (OSError, ValueError): return []
+
+def chat_text():
+    try: return open("/tmp/isa-agenttest-dump.json.chat.txt").read()
+    except OSError: return ""
+
+def clean_chat(P, q):
+    text = chat_text()
+    bad = [w for w in TOOL_WORDS if w in text.lower()]
+    check(P + q + " -> chat shows no tool names or results", not bad and text.strip() != "", bad or "empty chat")
+
 def ask(ipc, q, chip=None):
     clear_stub()
+    if os.path.exists("/tmp/isa-stubresults.json"): os.remove("/tmp/isa-stubresults.json")
     ipc.cmd("set_property", "pause", True)
     ipc.cmd("set_property", "time-pos", START)
     time.sleep(0.6)
@@ -94,14 +111,15 @@ try:
 
             for q in ["can't you see the frame?", "why is she cute?"]:
                 m, t = ask(ipc, q)
-                check(P + q + " -> looked (image went back to the model)", "[image received]" in m.get("text", ""), m)
-                check(P + q + " -> 'Looked at the frame' shown", any("Looked at the frame" in a for a in m.get("actions", [])), m.get("actions"))
-                check(P + q + " -> thumbnail in chat", True)
+                r = results()
+                check(P + q + " -> looked (image went back to the model)", any(x["image"] for x in r), r)
+                check(P + q + " -> reply is Isa's own words", m.get("text") == "Done.", m.get("text"))
+                clean_chat(P, q)
 
             m, t = ask(ipc, "go back 30 seconds")
             pos = ipc.cmd("get_property", "time-pos") or 0
             check(P + "go back 30 seconds -> moved back", abs(pos - (START - 30)) < 2.5, f"pos={pos} {m}")
-            check(P + "go back 30 -> action line", any("Jumped to" in a for a in m.get("actions", [])), m.get("actions"))
+            clean_chat(P, "go back 30 seconds")
 
             ipc.cmd("set_property", "sid", "no")
             m, t = ask(ipc, "turn on english subtitles")
@@ -115,7 +133,8 @@ try:
             paused = ipc.cmd("get_property", "pause")
             check(P + "multi-step (2 rounds): paused, at 1:00, subtitles off", paused is True and abs(pos - 60) < 2.5 and sid in (False, "no"),
                   f"paused={paused} pos={pos} sid={sid} {m.get('actions')}")
-            check(P + "multi-step answer saw both rounds", m.get("text", "").count("|") >= 1, m.get("text"))
+            check(P + "multi-step: all three results went back", len(results()) == 3, results())
+            clean_chat(P, "multi-step")
 
             m, t = ask(ipc, None, chip=2)
             bodies = stub_bodies()
@@ -125,7 +144,7 @@ try:
             for line in EXPECT:
                 check(P + f"what did they just say -> sent “{line[:40]}”", line in first)
             check(P + "what did they just say -> playhead marked", "playhead" in first)
-            check(P + "what did they just say -> 'Read the dialogue' shown", any("dialogue" in a.lower() for a in m.get("actions", [])), m.get("actions"))
+            clean_chat(P, "what did they just say")
         finally:
             app.terminate()
             try: app.wait(5)

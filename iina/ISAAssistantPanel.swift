@@ -38,6 +38,8 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private let closeButton = ISAPanelIconButton(symbol: "xmark", tip: "Close")
   private let watching = NSButton(title: "", target: nil, action: nil)
   private let titleField = NSTextField()
+  /// The chat as it is shown (test hook: no tool names or results may appear).
+  private(set) var renderedChatText = ""
   private let chatScroll = NSScrollView()
   private let chatView = NSTextView()
   private let emptyLabel = NSTextField(labelWithString: "")
@@ -967,6 +969,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     let atBottom = clip.bounds.maxY >= chatView.frame.height - 30
     let scrollY = clip.bounds.origin.y
     let width = max(100, chatScroll.contentSize.width - 2 * chatView.textContainerInset.width - 10)
+    defer { renderedChatText = chatView.string }
     chatView.textStorage?.setAttributedString(ISAAssistantChatRenderer(scale: textScale, width: width)
       .render(assistant.messages))
     chatView.sizeToFit()
@@ -1186,12 +1189,9 @@ struct ISAAssistantChatRenderer {
     }
   }
 
+  // What Isa did is never written into the chat: while working the orb and a short status show it,
+  // then only her own reply remains.
   private func renderAssistant(_ m: ISAAssistantMessage, index: Int, into out: NSMutableAttributedString) {
-    // What Isa did, in one quiet line ("Looked at the frame · Jumped to 12:30").
-    if !m.actions.isEmpty {
-      let line = m.actions.map { "✓ " + $0 }.joined(separator: "   ")
-      out.append(text(line + "\n", font: small, color: NSColor(white: 1, alpha: 0.45), spacing: 4))
-    }
     if !m.text.isEmpty {
       out.append(ISAMarkdown.render(m.text.trimmingCharacters(in: .whitespacesAndNewlines), font: body,
                                     color: NSColor(white: 1, alpha: 0.93), paragraph: paragraph(spacing: 5), scale: scale))

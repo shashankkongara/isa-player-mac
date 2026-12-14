@@ -37,12 +37,11 @@ def question_of(text):
     return text.split("[Question]")[-1].strip() if "[Question]" in text else text
 
 def tool_answer(results):
-    # results: list of (text, has_image)
-    parts = []
-    for text, img in results:
-        first = text.splitlines()[0] if text else ""
-        parts.append(first + (" [image received]" if img else ""))
-    return "Tool results: " + " | ".join(parts)
+    # results: list of (text, has_image). What came back is written to a file for the test to check;
+    # the answer itself is short and natural, like Isa's (the chat never shows tool results).
+    with open("/tmp/isa-stubresults.json", "w") as f:
+        json.dump([{"text": t, "image": img} for t, img in results], f)
+    return "Done."
 
 def anthropic_state(body):
     msgs = body.get("messages", [])

@@ -800,3 +800,28 @@ with ScreenCaptureKit – the window must be visible, a covered window is not re
   created; switched off it just hides its row. Checked: skip 30 jumps +30 s, icons-only, off.
 - Test hook: `isa-ui center back|play|forward`. Checked on the DV clip: +15 / -15 s land right, play
   toggles, 0 dropped frames. Real mouse hover/click feel needs the user.
+
+- Round 6 (14 Dec), header buttons, the jumping chat, follow-up memory:
+  - **Header**: New chat is always enabled and leaves History/Settings for an empty chat; the trash is
+    hidden (not greyed) when there is no chat or another page is open. Hidden buttons are skipped in
+    layout. The small header orb shows on chat, History and Settings (big orb only on an empty chat).
+  - **Scrolling**: the cause was `render()` re-setting the whole attributed string on every streamed
+    token and only re-scrolling when "at bottom" was measured *before* the reflow, plus layout passes
+    (input field, chips, banner) and the text view's own lazy growth changing the height without a
+    re-scroll. Now `followLatest` (set on a new question, cleared when he scrolls up, set again at the
+    bottom; `boundsDidChange` on the clip view, ignored while `programmaticScroll`) decides: follow →
+    scroll to end in render, in layout and on the text view's `frameDidChange`; not following → the exact
+    offset is restored (clamped).
+  - **Follow-ups**: history already carried earlier text turns on all three providers, but no picture.
+    Now the user message keeps the JPEG it was sent with (`frameJPEG`/`frameJPEGTime`, memory only); the
+    newest one goes back in the history with "[Picture: the frame at …]", older ones dropped. A question
+    at the same moment (|Δt| < 0.75 s) grabs no new frame and shows no new thumbnail; the context says
+    the earlier picture is still on screen. A new frame clears pictures from the history (one image per
+    request). Same-role turns are merged (`ISAAssistant.alternate`). Prompt: short follow-ups refer to
+    earlier turns; read through typos.
+  - Tests: `isa-build/tools/round6test.py <app> <video>` (19 checks: header on every page, 16-message
+    chat with real wheel events during a slow stub answer, follow-up request shape). Hooks: `header <out>`,
+    `click new|history|trash|gear`, `wheel <px>`, `scrollstate <out>`. The stub streams slowly when the
+    question contains "slowly", and its [Question] regex now handles the escaped newline.
+  - Real gemini-3.8-flash: paused frame question then "what doe si tmena": second request was
+    [user+picture, model, user] with no new picture, no second thumbnail, answer used the context.

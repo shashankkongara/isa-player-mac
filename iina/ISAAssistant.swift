@@ -22,6 +22,10 @@ final class ISAAssistantMessage {
   var suggestions: [String] = []
   var thumbnail: NSImage?
   var frameTime: Double?
+  /// The picture the model saw with this question (memory only): follow-ups send it again in the
+  /// history instead of grabbing the same frame anew.
+  var frameJPEG: Data?
+  var frameJPEGTime: Double?
   var note: String?
   var lookup: ISAVisionLookup?
   var streaming = false
@@ -314,17 +318,31 @@ final class ISAAssistant {
     let name = self.name
     let tmdbKnown = tmdb
     let hasPicture = snap.path != nil && player.info.vid != 0
-    let sendFrame = attachFrame && hasPicture
-    let people = sendFrame && ISAAssistant.wantsPeople(q)
     let dialogueQuestion = ISAAssistant.isDialogueQuestion(q)
-    // History: earlier questions and answers as plain text (no frames, no old context).
-    let history: [ISAAssistantTurn] = messages.dropLast(2).compactMap { m in
+    // History: every earlier question and answer of this chat. The newest picture the model already
+    // saw goes back with its question (older pictures are dropped to keep requests small), so a
+    // follow-up like "what does it mean?" can use it without looking again.
+    let earlier = Array(messages.dropLast(2))
+    let lastPicture = earlier.lastIndex { $0.role == .user && $0.frameJPEG != nil }
+    var history: [ISAAssistantTurn] = earlier.enumerated().compactMap { i, m in
       switch m.role {
-      case .user: return ISAAssistantTurn(role: .user, text: m.text)
+      case .user:
+        var text = m.text
+        if i == lastPicture, let t = m.frameJPEGTime { text = "[Picture: the frame at \(VideoTime(t).stringRepresentation)]\n" + text }
+        return ISAAssistantTurn(role: .user, text: text, jpeg: i == lastPicture ? m.frameJPEG : nil)
       case .assistant: return m.text.isEmpty ? nil : ISAAssistantTurn(role: .assistant, text: m.text)
       case .notice: return nil
       }
     }
+    // Two user turns in a row (an answer that failed) are merged so every provider accepts them.
+    history = ISAAssistant.alternate(history)
+    let previousFrameTime = lastPicture.flatMap { earlier[$0].frameJPEGTime }
+    // The same moment as the picture already in the chat: no new grab, no second thumbnail.
+    let samePicture = previousFrameTime.map { abs($0 - snap.position) < 0.75 } ?? false
+    let sendFrame = attachFrame && hasPicture && !samePicture
+    let people = sendFrame && ISAAssistant.wantsPeople(q)
+    // A new frame goes with this question: the older picture stays out of the history.
+    if sendFrame { for i in history.indices { history[i].jpeg = nil } }
     reply.streaming = true
     reply.status = sendFrame ? "Looking at the frame…" : dialogueQuestion ? "Reading the dialogue…" : "Thinking…"
     onChange?()
@@ -334,7 +352,10 @@ final class ISAAssistant {
     let speaker = spoken && ISAAssistantSettings.speakAnswers ? self.speaker : nil
     let t0 = CACurrentMediaTime()
     let runner = ISAToolRunner(player: player, snap: snap, grabber: grabber, queue: workQueue)
-    runner.onFrame = { [weak self] image, time in
+    runner.onFrame = { [weak self] image, time, jpeg in
+      if user.frameJPEG == nil { user.frameJPEG = jpeg; user.frameJPEGTime = time }
+      // The model looked again at the moment already shown above: no duplicate thumbnail.
+      if let p = previousFrameTime, abs(p - time) < 0.75 { return }
       if user.thumbnail == nil { user.thumbnail = image; user.frameTime = time; self?.onChange?() }
     }
     runner.onLookup = { [weak self] lookup in reply.lookup = lookup; self?.onChange?() }
@@ -405,7 +426,8 @@ final class ISAAssistant {
 
       let context = ISAAssistant.contextText(snap: snap, name: name, tmdb: info, dialogue: dialogue,
                                              frameSent: jpeg != nil, lookup: lookup, lookupError: lookupError,
-                                             peopleQuestion: people, hasPicture: hasPicture)
+                                             peopleQuestion: people, hasPicture: hasPicture,
+                                             earlierPicture: previousFrameTime, samePicture: samePicture)
       var asked = context + "\n\n[Question]\n" + q
       if deep { asked += "\n\n(The viewer asked for a thorough answer: search as much as you need and give more detail.)" }
       if spoken { asked += "\n\n(Asked by voice; the answer is read aloud. Keep it very short; confirm actions in two or three words.)" }
@@ -566,6 +588,10 @@ final class ISAAssistant {
   that": seek back a few seconds and play).
   - Never mention tools, functions, calls or results, and never show their raw text or JSON. Speak \
   as someone who simply did it or looked: "Done.", "Back 30 seconds.", "Subtitles are on."
+  - This is one conversation. Short follow-ups ("what does it mean?", "why?", "and her?", "who's \
+  that again?") are about the previous turns: answer them from what was already asked, answered and \
+  seen, including the earlier picture. Don't look at the frame again for the same moment. Viewers \
+  type fast: read through typos ("what doe si tmena" = "what does it mean").
   - Search the web only when the answer needs facts you don't already know well (cast and \
   characters you're unsure of, release details, recent news). Playback requests, what is on screen, \
   what was said, and everyday knowledge need no search.
@@ -607,7 +633,7 @@ final class ISAAssistant {
   static func contextText(snap: ISAPlayerSnapshot, name: ISAMediaName, tmdb: ISATMDBInfo?,
                           dialogue: String?, frameSent: Bool,
                           lookup: ISAVisionLookup?, lookupError: String?, peopleQuestion: Bool,
-                          hasPicture: Bool = true) -> String {
+                          hasPicture: Bool = true, earlierPicture: Double? = nil, samePicture: Bool = false) -> String {
     var lines = ["[Player context]"]
     if let url = snap.url {
       lines.append("File name: \(url.lastPathComponent)")
@@ -627,13 +653,33 @@ final class ISAAssistant {
       lines.append("Dialogue: no text subtitles near the playhead. If the question needs what was said, call get_dialogue (it transcribes the audio).")
     }
     if frameSent { lines.append("The attached picture is the exact frame on screen at \(pos), black bars removed.") }
-    else if hasPicture { lines.append("No picture attached. Call look_at_frame to see the screen.") }
+    else if samePicture, let t = earlierPicture {
+      lines.append("The picture with the earlier question (the frame at \(VideoTime(t).stringRepresentation)) is still what is on screen: use it. Call look_at_frame only for a different moment.")
+    } else if hasPicture {
+      lines.append("No picture attached. Call look_at_frame to see the screen."
+                   + (earlierPicture.map { " (The picture in the conversation is from \(VideoTime($0).stringRepresentation); the playhead has moved since.)" } ?? ""))
+    }
     if peopleQuestion {
       if let lookup { lines.append("Reverse image lookup results for this frame (Google Cloud Vision web detection):\n" + lookup.summary) }
       else if let lookupError { lines.append("Reverse image lookup failed: \(lookupError)") }
       else if frameSent { lines.append("Reverse image lookup: not set up (no Google Cloud Vision key).") }
     }
     return lines.joined(separator: "\n")
+  }
+
+  /// Joins turns of the same role that follow each other (a failed answer leaves two questions in a row).
+  static func alternate(_ turns: [ISAAssistantTurn]) -> [ISAAssistantTurn] {
+    var out: [ISAAssistantTurn] = []
+    for t in turns {
+      if let last = out.last, last.role == t.role {
+        out[out.count - 1].text += "\n\n" + t.text
+        if out[out.count - 1].jpeg == nil { out[out.count - 1].jpeg = t.jpeg }
+      } else {
+        out.append(t)
+      }
+    }
+    if out.first?.role == .assistant { out.removeFirst() }
+    return out
   }
 
   // MARK: Test hooks (`script-message isa-assistant …`)

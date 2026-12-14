@@ -165,7 +165,7 @@ final class ISAToolRunner: @unchecked Sendable {
   private let grabber: ISAAssistantFrameGrabber
   private let queue: DispatchQueue
   /// Thumbnails of looked-at frames go to the chat through this.
-  var onFrame: ((NSImage, Double) -> Void)?
+  var onFrame: ((NSImage, Double, Data) -> Void)?
   var onLookup: ((ISAVisionLookup) -> Void)?
 
   init(player: PlayerCore, snap: ISAPlayerSnapshot, grabber: ISAAssistantFrameGrabber, queue: DispatchQueue) {
@@ -204,7 +204,7 @@ final class ISAToolRunner: @unchecked Sendable {
     }
     guard let (data, image, _) = grabbed else { return .init(text: "Couldn't read the frame from the file.", isError: true) }
     let thumb = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
-    await MainActor.run { self.onFrame?(thumb, t) }
+    await MainActor.run { self.onFrame?(thumb, t, data) }
     let when = time == nil ? "the moment the viewer asked" : "the requested time"
     return .init(text: "The exact frame at \(ISAAssistantDialogue.time(t)) (\(when)), black bars removed, \(image.width)×\(image.height).", jpeg: data)
   }

@@ -60,6 +60,10 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   private var onOtherPage: Bool { showingSettings || showingHistory }
   /// The film's volume before Isa started speaking (restored when she stops).
   private var duckedVolume: Double?
+  /// The chat keeps the newest message in view (off while he reads further up).
+  private var followLatest = true
+  private var renderedCount = 0
+  private var programmaticScroll = false
   private var timer: Timer?
   private var clickMonitor: Any?
   private var resignObserver: Any?
@@ -147,6 +151,13 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     chatView.autoresizingMask = [.width]
     chatView.textContainer?.widthTracksTextView = true
     chatScroll.documentView = chatView
+    chatScroll.contentView.postsBoundsChangedNotifications = true
+    NotificationCenter.default.addObserver(self, selector: #selector(chatScrolled(_:)),
+                                           name: NSView.boundsDidChangeNotification, object: chatScroll.contentView)
+    // The text view grows on its own as it lays out lines; keep following the newest one.
+    chatView.postsFrameChangedNotifications = true
+    NotificationCenter.default.addObserver(self, selector: #selector(chatResized(_:)),
+                                           name: NSView.frameDidChangeNotification, object: chatView)
     chatScroll.drawsBackground = false
     chatScroll.hasVerticalScroller = true
     chatScroll.scrollerStyle = .overlay
@@ -513,7 +524,8 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     // Header: orb (once there is a chat), name, buttons.
     let headerH = round(46 * s)
     let orbSize = round(22 * s)
-    let chatting = !assistant.messages.isEmpty && !onOtherPage
+    // The small orb sits in the header whenever the big one isn't showing (chat, History, Settings).
+    let chatting = !assistant.messages.isEmpty || onOtherPage
     headerOrb.frame = NSRect(x: pad, y: h - headerH + (headerH - orbSize) / 2, width: orbSize, height: orbSize)
     headerOrb.isHidden = !chatting
     let headH = ceil(heading.intrinsicContentSize.height)
@@ -521,7 +533,7 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     heading.frame = NSRect(x: headX, y: h - headerH + (headerH - headH) / 2, width: 120 * s, height: headH)
     let b = round(28 * s)
     var x = w - pad - b + round(4 * s)
-    for button in [closeButton, gearButton, clearButton, historyButton, newChatButton] {
+    for button in [closeButton, gearButton, clearButton, historyButton, newChatButton] where !button.isHidden {
       button.frame = NSRect(x: x, y: h - headerH + (headerH - b) / 2, width: b, height: b)
       x -= b + round(2 * s)
     }
@@ -581,9 +593,20 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
 
     let bodyTop = lineY - round(6 * s)
     let bodyBottom = bottom + inputH + round(6 * s) + (banner.isHidden ? 0 : banner.frame.height + round(8 * s))
+    // Resizing the chat area (input field growing, banner, chips) keeps the reading position: the
+    // newest line stays in view when following, otherwise the same text stays at the top.
+    let keepY = chatScroll.contentView.bounds.origin.y
+    programmaticScroll = true
     chatScroll.frame = NSRect(x: pad - round(4 * s), y: bodyBottom, width: w - 2 * pad + round(8 * s), height: max(40, bodyTop - bodyBottom))
     chatView.textContainerInset = NSSize(width: round(4 * s), height: round(6 * s))
     chatView.frame.size.width = chatScroll.contentSize.width
+    if !onOtherPage, !chatScroll.isHidden {
+      let clip = chatScroll.contentView
+      let maxY = max(0, chatView.frame.height - clip.bounds.height)
+      let y = followLatest ? maxY : min(keepY, maxY)
+      if abs(clip.bounds.origin.y - y) > 0.5 { clip.scroll(to: NSPoint(x: 0, y: y)); chatScroll.reflectScrolledClipView(clip) }
+    }
+    programmaticScroll = false
     settings.frame = NSRect(x: 0, y: bottom, width: w, height: max(40, bodyTop - bottom))
     historyView.frame = NSRect(x: 0, y: bottom, width: w, height: max(40, bodyTop - bottom))
 
@@ -650,11 +673,14 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     if chipBox.isHidden == show { chipBox.isHidden = !show; needsLayout = true }
   }
 
+  /// No header button is ever shown dead: New chat works from every page (it leaves History or
+  /// Settings for an empty chat); the trash only appears when there is a chat to clear.
   private func updateHeaderButtons() {
     let has = !assistant.messages.isEmpty
-    for b in [newChatButton, clearButton] {
-      b.isEnabled = has && !onOtherPage
-    }
+    newChatButton.isEnabled = true
+    clearButton.isEnabled = true
+    let hideTrash = !has || onOtherPage
+    if clearButton.isHidden != hideTrash { clearButton.isHidden = hideTrash; needsLayout = true }
   }
 
   private func updateEmpty() {
@@ -1048,16 +1074,88 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
     updateHeaderButtons()
     needsLayout = true
     guard !onOtherPage else { return }
+    // A new question: show it and follow the answer as it streams.
+    let count = assistant.messages.count
+    if count > renderedCount, assistant.messages.last(where: { $0.role == .user }) === assistant.messages.dropLast().last {
+      followLatest = true
+    }
+    if count < renderedCount { followLatest = true }
+    renderedCount = count
     let clip = chatScroll.contentView
-    let atBottom = clip.bounds.maxY >= chatView.frame.height - 30
     let scrollY = clip.bounds.origin.y
     let width = max(100, chatScroll.contentSize.width - 2 * chatView.textContainerInset.width - 10)
     defer { renderedChatText = chatView.string }
+    // Replacing the text and resizing must never move what he is reading: the offset is restored
+    // exactly, unless he is following the newest message.
+    programmaticScroll = true
+    defer { programmaticScroll = false }
     chatView.textStorage?.setAttributedString(ISAAssistantChatRenderer(scale: textScale, width: width)
       .render(assistant.messages))
     chatView.sizeToFit()
-    if keepScroll { clip.scroll(to: NSPoint(x: 0, y: scrollY)); chatScroll.reflectScrolledClipView(clip) }
-    else if atBottom { chatView.scrollToEndOfDocument(nil) }
+    if followLatest && !keepScroll {
+      chatView.scrollToEndOfDocument(nil)
+    } else {
+      let maxY = max(0, chatView.frame.height - clip.bounds.height)
+      clip.scroll(to: NSPoint(x: 0, y: min(scrollY, maxY)))
+      chatScroll.reflectScrolledClipView(clip)
+    }
+  }
+
+  /// He scrolled: reading something earlier stops following the answer; back at the bottom resumes.
+  @objc private func chatScrolled(_ note: Notification) {
+    guard !programmaticScroll else { return }
+    let clip = chatScroll.contentView
+    followLatest = clip.bounds.maxY >= chatView.frame.height - 24
+  }
+
+  @objc private func chatResized(_ note: Notification) {
+    guard followLatest, !onOtherPage, !programmaticScroll else { return }
+    let clip = chatScroll.contentView
+    let maxY = max(0, chatView.frame.height - clip.bounds.height)
+    guard abs(clip.bounds.origin.y - maxY) > 0.5 else { return }
+    programmaticScroll = true
+    clip.scroll(to: NSPoint(x: 0, y: maxY)); chatScroll.reflectScrolledClipView(clip)
+    programmaticScroll = false
+  }
+
+  /// Test hook: scroll offset of the chat and whether it follows the newest message.
+  var chatScrollState: (offset: CGFloat, max: CGFloat, following: Bool) {
+    let clip = chatScroll.contentView
+    return (clip.bounds.origin.y, max(0, chatView.frame.height - clip.bounds.height), followLatest)
+  }
+
+  /// Test hook: header buttons as shown (name: hidden/enabled), and the small orb.
+  var headerState: String {
+    let named: [(String, ISAPanelIconButton)] = [("new", newChatButton), ("history", historyButton), ("trash", clearButton),
+                                                 ("gear", gearButton), ("close", closeButton)]
+    return named.map { "\($0.0)=\($0.1.isHidden ? "hidden" : $0.1.isEnabled ? "on" : "DEAD")" }.joined(separator: " ")
+      + " orb=\(headerOrb.isHidden ? "hidden" : "shown") page=\(showingSettings ? "settings" : showingHistory ? "history" : "chat")"
+  }
+
+  /// Test hook: a real scroll-wheel event on the chat (positive = up, in pixels).
+  func wheel(_ dy: CGFloat) {
+    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(dy), wheel2: 0, wheel3: 0),
+          let e = NSEvent(cgEvent: cg) else { return }
+    chatScroll.scrollWheel(with: e)
+  }
+
+  /// Test hook: click a header button by name.
+  func clickHeader(_ name: String) {
+    switch name {
+    case "new": newChatButton.onClick?()
+    case "history": historyButton.onClick?()
+    case "trash": clearButton.onClick?()
+    case "gear": gearButton.onClick?()
+    default: break
+    }
+  }
+
+  /// Test hook: scroll the chat like a trackpad would (lines up, negative = down).
+  func testScroll(by dy: CGFloat) {
+    let clip = chatScroll.contentView
+    let maxY = max(0, chatView.frame.height - clip.bounds.height)
+    clip.scroll(to: NSPoint(x: 0, y: min(maxY, max(0, clip.bounds.origin.y - dy))))
+    chatScroll.reflectScrolledClipView(clip)
   }
 
   // Clicks and scrolls inside the panel stay inside it.

@@ -129,10 +129,6 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         bad = self.key() == "bad"
-        # Canned text that is plainly a test and names the question (never mistaken for Isa's real answer).
-        m = re.findall(r"\[Question\]\s*(.*?)(?:\\n|\")", json.dumps(body))
-        q = (m[-1] if m else "").strip()[:80]
-        self.answer = [f"[Test server, not a real answer] You asked: \u201c{q}\u201d. Canned text: "] + ANSWER
         if self.path.startswith("/v1/models"):
             if bad: return self.json(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
             if self.headers.get("x-api-key"):
@@ -161,7 +157,14 @@ class H(BaseHTTPRequestHandler):
         with open(f"/tmp/isa-stub-{count}-{name}.json", "w") as f:
             json.dump({"path": self.path.split("?")[0], "body": shorten(body)}, f, indent=1)
         bad = self.key() == "bad"
+        # Canned text that is plainly a test and names the question (never mistaken for Isa's real answer).
+        m = re.findall(r"\[Question\](?:\\n|\s)*(.*?)(?:\\n|\")", json.dumps(body))
+        q = (m[-1] if m else "").strip()[:80]
+        self.answer = [f"[Test server, not a real answer] You asked: \u201c{q}\u201d. Canned text: "] + ANSWER
         delay = 0.12
+        if "slowly" in q.lower():   # tests that need to act while an answer streams
+            delay = 0.5
+            self.answer = self.answer + ["\n\nMore canned lines so the answer is long:\n"] + [f"- Line {i} of the slow test answer.\n" for i in range(1, 13)]
         if self.path.startswith("/v1/messages"):
             if bad: return self.json(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
             self.sse_start()

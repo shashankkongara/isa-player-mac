@@ -1250,6 +1250,14 @@ final class ISAControlBar: NSView {
       }
     case "historyback": assistantPanel?.historyView.closeChat()
     case "settingsvoice": assistantPanel?.settings.scrollToVoice()
+    case "header" where args.count > 1:
+      try? ((assistantPanel?.headerState ?? "") + "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "click" where args.count > 1: assistantPanel?.clickHeader(args[1])
+    case "wheel" where args.count > 1: if let d = Double(args[1]) { assistantPanel?.wheel(CGFloat(d)) }
+    case "scrollstate" where args.count > 1:
+      if let st = assistantPanel?.chatScrollState {
+        try? "\(st.offset) \(st.max) \(st.following)\n".write(toFile: args[1], atomically: true, encoding: .utf8)
+      }
     case "historydump" where args.count > 1:
       // Rows shown, the empty line, the open chat's text and whether it can be continued.
       ISAAssistantHistory.shared.flush()

@@ -29,7 +29,10 @@ def titles(tag, want):
     w=os.path.splitext(os.path.basename(want))[0]
     import re
     ep=re.search(r"S0?(\d+)E0?(\d+)",w); isa_ok = d["isa"]=="" or (ep and f"S{ep.group(1)} E{ep.group(2)}" in d["isa"])
-    ok = w in d["window"] and d["bar"]==w and bool(isa_ok) and d["file"]==os.path.basename(want)
+    # The bar shows the film's or episode's clean name, with "Season x · Episode y" above it.
+    norm=lambda t: re.sub(r"[\W_]+"," ",t).strip().lower()
+    bar_ok = norm(d["bar"])!="" and norm(d["bar"]) in norm(w) and (not ep or f"Season {ep.group(1)} · Episode {ep.group(2)}" in d["barline"])
+    ok = w in d["window"] and bar_ok and bool(isa_ok) and d["file"]==os.path.basename(want)
     bad += not ok
     print(("PASS " if ok else "FAIL ")+tag, {k:v[:40] for k,v in d.items()})
 try:

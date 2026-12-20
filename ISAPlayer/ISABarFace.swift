@@ -1,0 +1,881 @@
+//
+//  ISABarFace.swift
+//  ISA Player
+//
+//  Draws the playback bar in one of its four layouts (see ISABarDesign). It knows nothing about the
+//  player: ISAControlBar gives it a State to show and connects the buttons. The Settings page shows
+//  the same view with sample values, so its pictures are always the real thing.
+//
+//  All measurements are those of the approved designs, drawn for a window 1440 points wide; `s`
+//  scales them to the window. y runs upwards from the bottom edge.
+//
+
+import Cocoa
+
+final class ISABarFace: NSView {
+
+  struct State: Equatable {
+    var paused = true
+    var position = 0.0          // 0…1
+    var buffered = 0.0
+    var chapters: [Double] = []
+    var elapsed = "0:00"
+    var remaining = "0:00"
+    var volume = 0.7
+    var muted = false
+    var hasAudio = true
+    var audioName = "–"
+    var subtitleName = "Off"
+    var subtitlesOn = false
+    var speed = "1×"
+    var speedChanged = false
+    var filled = false
+    var zoom: String?
+    var fullScreen = false
+    var pip = false
+    var hasNext = true
+    var title = ""
+    var subtitle = ""
+    var badges: [String] = []
+    var endsAt = ""
+    var skip = 15
+  }
+
+  private(set) var design: ISABarLayout
+  private(set) var style: ISABarStyle
+  private(set) var state = State()
+  /// Fixed scale (the pictures in Settings); nil = from the width.
+  var fixedScale: CGFloat?
+  /// Show the moving lights (off in the small pictures).
+  var allowsMotion = true
+
+  let seekBar = ISABarSlider()
+  let volumeSlider = ISABarSlider()
+  let playButton = ISABarButton(.play, tip: "Play", key: "Space")
+  let backButton = ISABarButton(.back(15), tip: "Back 15 seconds")
+  let forwardButton = ISABarButton(.forward(15), tip: "Forward 15 seconds")
+  let muteButton = ISABarButton(.volume, tip: "Mute", key: "M")
+  let items: [ISABarItem: ISABarButton]
+  let elapsedLabel = NSTextField(labelWithString: "0:00")
+  let remainingLabel = NSTextField(labelWithString: "0:00")
+  let titleLabel = NSTextField(labelWithString: "")
+  private let subtitleLabel = NSTextField(labelWithString: "")
+  private let endsLabel = NSTextField(labelWithString: "")
+  /// Title, badges and "Ends at": fades while the seek bar's picture is shown over it.
+  private let titleRow = ISABarPassthroughView(frame: .zero)
+  private var badgeViews: [(ISABarSurface, NSTextField)] = []
+  private let panel = ISABarPanelView(frame: .zero)
+  /// Where the bar takes the mouse (draws nothing).
+  let zone = ISABarPassthroughView(frame: .zero)
+  private let scrim = CAGradientLayer()
+  private let volumeBox = ISABarSurface(frame: .zero)
+  private let middleCapsule = ISABarSurface(frame: .zero)
+  private let endCapsule = ISABarSurface(frame: .zero)
+  private var dividers: [ISABarSurface] = []
+  private var usedDividers = 0
+  let tip = ISABarTip(frame: .zero)
+  private var tipWork: DispatchWorkItem?
+  /// Set while a menu panel or the assistant is open: no name tags then.
+  var tipsAllowed: () -> Bool = { true }
+
+  var allButtons: [ISABarButton] { [playButton, backButton, forwardButton, muteButton] + ISABarItem.allCases.compactMap { items[$0] } }
+
+  init(design: ISABarLayout, style: ISABarStyle) {
+    self.design = design
+    self.style = style
+    var b: [ISABarItem: ISABarButton] = [:]
+    b[.audio] = ISABarButton(.audio, tag: Preference.ToolBarButton.audioTrack.rawValue, tip: "Audio", key: "A")
+    b[.subtitles] = ISABarButton(.subtitles, tag: Preference.ToolBarButton.subTrack.rawValue, tip: "Subtitles", key: "S")
+    b[.speed] = ISABarButton(.speed, tip: "Playback speed")
+    b[.isa] = ISABarButton(.isa, tip: "Ask \(ISAAssistant.displayName)")
+    b[.fill] = ISABarButton(.fillArrows(on: false), tag: Preference.ToolBarButton.blackBars.rawValue, tip: "Fill screen · scroll to zoom", key: "B")
+    b[.fullScreen] = ISABarButton(.fullScreen, tag: Preference.ToolBarButton.fullScreen.rawValue, tip: "Full screen", key: "F")
+    b[.pip] = ISABarButton(.pip, tip: "Mini player")
+    b[.next] = ISABarButton(.next, tip: "Next")
+    b[.settings] = ISABarButton(.settings, tag: Preference.ToolBarButton.settings.rawValue, tip: "Quick settings")
+    items = b
+    super.init(frame: .zero)
+    wantsLayer = true
+    layer?.masksToBounds = false
+    scrim.startPoint = CGPoint(x: 0.5, y: 0)
+    scrim.endPoint = CGPoint(x: 0.5, y: 1)
+    scrim.locations = [0, 0.4, 1]
+    scrim.actions = ["bounds": NSNull(), "position": NSNull(), "colors": NSNull(), "hidden": NSNull()]
+    layer?.addSublayer(scrim)
+    for v in [zone, panel, volumeBox, middleCapsule, endCapsule, titleRow] as [NSView] { addSubview(v) }
+    for l in [subtitleLabel, titleLabel, endsLabel] {
+      l.textColor = .white
+      l.lineBreakMode = .byTruncatingTail
+      titleRow.addSubview(l)
+    }
+    for l in [elapsedLabel, remainingLabel] { l.lineBreakMode = .byClipping; addSubview(l) }
+    remainingLabel.alignment = .right
+    endsLabel.alignment = .right
+    volumeSlider.growsOnHover = false
+    addSubview(seekBar)
+    addSubview(volumeSlider)
+    allButtons.forEach { b in
+      addSubview(b)
+      b.onHover = { [weak self] button, inside in self?.hovered(button, inside) }
+    }
+    addSubview(tip)
+  }
+
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var mouseDownCanMoveWindow: Bool { false }
+
+  func set(design: ISABarLayout, style: ISABarStyle) {
+    guard design != self.design || style != self.style else { return }
+    self.design = design
+    self.style = style
+    tip.hide()
+    apply(state)
+    needsLayout = true
+  }
+
+  // MARK: State
+
+  func show(_ new: State) {
+    guard new != state else { return }
+    let old = state
+    apply(new)
+    // Widths that depend on a text.
+    if old.title != new.title || old.subtitle != new.subtitle || old.badges != new.badges || old.endsAt != new.endsAt
+        || old.audioName != new.audioName || old.subtitleName != new.subtitleName || old.speed != new.speed
+        || old.elapsed.count != new.elapsed.count || old.remaining.count != new.remaining.count { needsLayout = true }
+  }
+
+  private func apply(_ n: State) {
+    state = n
+    if !seekBar.isDragging { seekBar.value = n.position }
+    seekBar.secondary = n.buffered
+    seekBar.marks = n.chapters
+    if elapsedLabel.stringValue != n.elapsed { elapsedLabel.stringValue = n.elapsed }
+    if remainingLabel.stringValue != n.remaining { remainingLabel.stringValue = n.remaining }
+    playButton.glyph = n.paused ? .play : .pause
+    playButton.tip = n.paused ? "Play" : "Pause"
+    backButton.glyph = .back(n.skip)
+    forwardButton.glyph = .forward(n.skip)
+    backButton.tip = "Back \(n.skip) seconds"
+    forwardButton.tip = "Forward \(n.skip) seconds"
+    muteButton.glyph = n.muted ? .muted : n.volume < 0.34 ? .volumeLow : .volume
+    muteButton.tip = n.muted ? "Sound on" : "Mute"
+    muteButton.isEnabled = n.hasAudio
+    if !volumeSlider.isDragging { volumeSlider.value = n.volume }
+
+    func b(_ i: ISABarItem) -> ISABarButton { items[i]! }
+    b(.audio).label = "Audio"
+    b(.audio).value = n.audioName
+    b(.subtitles).label = "Subtitles"
+    b(.subtitles).value = n.subtitleName
+    b(.subtitles).glyph = n.subtitlesOn && !valueShown(.subtitles) ? .subtitlesOn : .subtitles
+    let speedLook = look(of: .speed)
+    b(.speed).text = speedLook == .icon ? n.speed : nil
+    b(.speed).label = speedLook == .labelled ? "\(n.speed) Speed" : "Speed"
+    b(.speed).value = n.speed
+    b(.isa).label = look(of: .isa) == .labelled ? "\(ISAAssistant.displayName) AI" : "Ask \(ISAAssistant.displayName)"
+    b(.fill).glyph = design.hasTitleRow ? .fillPicture(on: n.filled) : .fillArrows(on: n.filled)
+    b(.fill).text = boxed(.fill) ? nil : n.zoom
+    b(.fill).value = n.zoom
+    b(.fill).label = "Fill screen"
+    b(.fill).isOn = n.filled || n.zoom != nil
+    b(.fullScreen).glyph = n.fullScreen ? .exitFullScreen : .fullScreen
+    b(.fullScreen).label = n.fullScreen ? "Exit" : "Full screen"
+    b(.fullScreen).tip = n.fullScreen ? "Leave full screen" : "Full screen"
+    b(.pip).label = "Mini player"
+    b(.pip).isOn = n.pip
+    b(.next).label = "Next"
+    b(.next).isEnabled = n.hasNext
+    b(.settings).label = "Settings"
+    titleLabel.stringValue = n.title
+    subtitleLabel.stringValue = n.subtitle
+    endsLabel.stringValue = n.endsAt
+  }
+
+  private func zone(of item: ISABarItem) -> Int { style.zones.firstIndex { $0.contains(item) } ?? 0 }
+
+  /// How a button looks where it sits in this layout.
+  private func look(of item: ISABarItem) -> ISABarButton.Look {
+    switch design {
+    case .pill: return .icon
+    case .panel: return style.labels ? .labelled : .icon
+    case .info:
+      switch zone(of: item) {
+      case 0: return .icon
+      case 1: return [.isa, .audio, .subtitles, .speed].contains(item) ? .chip(accented: item == .isa) : .icon
+      default: return .chip(accented: item == .isa)
+      }
+    case .capsules: return zone(of: item) == 1 ? .segment : .icon
+    }
+  }
+
+  private func boxed(_ item: ISABarItem) -> Bool {
+    switch look(of: item) {
+    case .chip, .segment: true
+    default: false
+    }
+  }
+  private func valueShown(_ item: ISABarItem) -> Bool { boxed(item) }
+
+  // MARK: Name tags
+
+  private func hovered(_ button: ISABarButton, _ inside: Bool) {
+    tipWork?.cancel()
+    guard inside, tipsAllowed() else { tip.hide(); return }
+    let work = DispatchWorkItem { [weak self, weak button] in
+      guard let self, let button, self.tipsAllowed(), !button.isHidden else { return }
+      self.showTip(for: button)
+    }
+    tipWork = work
+    // Moving on to the next button shows its tag at once.
+    DispatchQueue.main.asyncAfter(deadline: .now() + (tip.isHidden ? 0.35 : 0.02), execute: work)
+  }
+
+  func showTip(for button: ISABarButton) {
+    let f = button.coreFrame
+    tip.show(button.tip, key: button.tipKey, centre: f.midX, bottom: f.maxY + 8 * s, limit: (8 * s)...(bounds.width - 8 * s), scale: max(0.85, s),
+             palette: palette)
+  }
+
+  func hideTip() { tipWork?.cancel(); tip.hide() }
+
+  /// Make room for the picture over the seek bar.
+  func fadeTitleRow(_ out: Bool) {
+    let target: CGFloat = out ? 0 : 1
+    guard design.hasTitleRow, titleRow.alphaValue != target || titleFading != out else { return }
+    titleFading = out
+    NSAnimationContext.runAnimationGroup { $0.duration = 0.14; titleRow.animator().alphaValue = target }
+  }
+  private var titleFading = false
+
+  // MARK: Sizes
+
+  /// Scale of everything: 1 in a window 1440 points wide, times the size chosen in Settings.
+  static func scale(forWidth width: CGFloat, style: ISABarStyle) -> CGFloat {
+    min(2.2, max(0.62, width / 1440)) * CGFloat(style.size)
+  }
+  private var s: CGFloat { fixedScale.map { $0 * CGFloat(style.size) } ?? ISABarFace.scale(forWidth: bounds.width, style: style) }
+  /// Edges of boxes and capsules; finer in the small pictures in Settings.
+  private var hairline: CGFloat { s < 0.5 ? 0.5 : 1 }
+  private var palette: ISABarPalette { style.palette(for: design) }
+
+  /// Rows of the design, from the bottom edge up, before scaling.
+  private struct Rows {
+    var controls: CGFloat      // centre of the buttons
+    var seek: CGFloat          // centre of the seek bar
+    var title: CGFloat = 0     // centre of the film's name
+    var panel: ClosedRange<CGFloat>?
+    var top: CGFloat           // height of the whole bar
+  }
+
+  private static func rows(_ design: ISABarLayout, _ style: ISABarStyle, compact: Bool) -> Rows {
+    let b = CGFloat(style.buttonSize), p = CGFloat(style.playSize), gap = CGFloat(style.bottomGap)
+    switch design {
+    case .pill:
+      let h = max(96, 68 * b * p + 28, 60 * b + 28), y = 30 * gap
+      return Rows(controls: y + h / 2, seek: y + h + 52, panel: y...(y + h), top: y + h + 52 + 18)
+    case .panel:
+      // The seek bar sits in the middle between the panel's top edge and the top of the buttons' icons.
+      let row = max(60 * b, 72 * b * p - 12), h = 146 - 60 + row, y = 32 * gap
+      return Rows(controls: y + 16.5 + row / 2, seek: y + h - 35.5, panel: y...(y + h), top: y + h)
+    case .info, .capsules:
+      let play: CGFloat = design == .info ? 64 : 58
+      let row = max(play * b * p, 50 * b), y = (design == .info ? 20 : 22) * gap
+      let controls = y + row / 2, seek = y + row + 12 + 11
+      let hasTitle = !compact && (style.title || style.badges || style.endsAt || !style.visible(0).isEmpty && design == .info)
+      let title = seek + 11 + 12 + 17
+      return Rows(controls: controls, seek: seek, title: hasTitle ? title : 0,
+                  top: !hasTitle ? seek + 16 : title + (style.title ? 41 : 20))
+    }
+  }
+
+  private static func compact(width: CGFloat) -> Bool { width < 560 }
+
+  static func height(forWidth width: CGFloat, design: ISABarLayout, style: ISABarStyle) -> CGFloat {
+    ceil(rows(design, style, compact: compact(width: width)).top * scale(forWidth: width, style: style))
+  }
+
+  static func height(scale: CGFloat, design: ISABarLayout, style: ISABarStyle) -> CGFloat {
+    ceil(rows(design, style, compact: false).top * scale * CGFloat(style.size))
+  }
+
+  /// Top of the seek bar's row: panels and the preview picture open above it.
+  var seekTop: CGFloat { seekBar.bandFrame.maxY }
+  /// Subtitles stay above this while the bar shows: its top (or the film's name) plus a clear gap.
+  var subtitleFloor: CGFloat { panelFloor + 40 }
+  /// Menu panels open above this: the film's name stays readable.
+  var panelFloor: CGFloat { layoutSubtreeIfNeeded(); return titleRow.isHidden ? seekTop : bounds.height }
+
+  // MARK: Layout
+
+  private func snap(_ v: CGFloat) -> CGFloat {
+    let k = window?.backingScaleFactor ?? 2
+    return (v * k).rounded() / k
+  }
+
+  private func place(_ b: ISABarButton, centreX x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat, bleed: CGFloat = 0) {
+    placed.insert(ObjectIdentifier(b))
+    b.bleed = bleed
+    b.frame = NSRect(x: snap(x - width / 2) - bleed, y: snap(y - height / 2) - bleed, width: snap(width) + 2 * bleed, height: snap(height) + 2 * bleed)
+  }
+
+  /// Buttons given a place in this pass; the others are hidden at its end. (Hiding them all first
+  /// would end the highlight and name tag of the one under the mouse.)
+  private var placed: Set<ObjectIdentifier> = []
+
+  private func divider(x: CGFloat, y: CGFloat, height: CGFloat, color: NSColor) {
+    if usedDividers == dividers.count {
+      let d = ISABarSurface(frame: .zero)
+      addSubview(d, positioned: .below, relativeTo: seekBar)
+      dividers.append(d)
+    }
+    let d = dividers[usedDividers]
+    usedDividers += 1
+    d.isHidden = false
+    d.frame = NSRect(x: snap(x), y: snap(y - height / 2), width: 1, height: snap(height))
+    d.set(fill: color, radius: 0)
+  }
+
+  override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); needsLayout = true }
+  override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); needsLayout = true }
+
+  override func layout() {
+    super.layout()
+    guard bounds.width > 10 else { return }
+    usedDividers = 0
+    [volumeBox, middleCapsule, endCapsule].forEach { $0.isHidden = true }
+    placed = []
+    let compact = fixedScale == nil && ISABarFace.compact(width: bounds.width)
+    let r = ISABarFace.rows(design, style, compact: compact)
+    skinButtons()
+    // The labelled panel has everything on it; the other layouts need the fade to stay readable on a bright film.
+    scrim.isHidden = design == .panel
+    panel.isHidden = design.hasTitleRow
+    titleRow.isHidden = !design.hasTitleRow || r.title == 0
+    if !scrim.isHidden { layoutScrim() }
+    switch design {
+    case .pill: layoutPill(r)
+    case .panel: layoutPanel(r)
+    case .info: layoutInfo(r)
+    case .capsules: layoutCapsules(r)
+    }
+    for b in allButtons { b.isHidden = !placed.contains(ObjectIdentifier(b)) }
+    for d in dividers.dropFirst(usedDividers) { d.isHidden = true }
+    let top = seekBar.bandFrame.maxY + 6 * s
+    zone.frame = design.hasTitleRow ? NSRect(x: 0, y: 0, width: bounds.width, height: top)
+      : panel.frame.union(NSRect(x: elapsedLabel.frame.minX, y: panel.frame.minY, width: remainingLabel.frame.maxX - elapsedLabel.frame.minX,
+                                 height: max(panel.frame.height, (design == .pill ? top : panel.frame.maxY) - panel.frame.minY)))
+    for b in allButtons where !b.isHidden { b.updateTrackingAreas() }
+    evenNames()
+  }
+
+  /// Boxes of one group show their names all or not at all, in one text size.
+  private func evenNames() {
+    let group = items.values.filter { !$0.isHidden && $0.value != nil && $0.look != .icon && $0.look != .labelled }
+    let fits = group.map(\.rowFit)
+    let all = !fits.contains(nil)
+    let scale = fits.compactMap { $0 }.min() ?? 1
+    group.forEach { $0.showsName = all; $0.rowScale = all ? scale : 1 }
+  }
+
+  private func layoutScrim() {
+    let k = CGFloat(style.background)
+    let base = style.themeValue == .tinted ? ISABarPalette.mix(palette.deep, .black, 0.9) : NSColor.black
+    scrim.frame = NSRect(x: 0, y: 0, width: bounds.width, height: (design == .pill ? 290 : 340) * s)
+    scrim.colors = (design == .pill ? [0.6, 0.5, 0] : [0.9, 0.675, 0]).map { base.withAlphaComponent(min(1, $0 * k)).cgColor }
+  }
+
+  /// Colours, text sizes and glow for the current design.
+  private func skinButtons() {
+    let p = palette, theme = style.themeValue, glow = CGFloat(style.glow), k = CGFloat(style.background)
+    let overFilm = design.hasTitleRow
+    let (fill, edge) = theme.surface(p, capsule: design == .capsules)
+    var plain = ISABarButton.Skin()
+    plain.palette = p
+    plain.fill = fill.withAlphaComponent(min(1, fill.alphaComponent * k))
+    plain.edge = edge
+    plain.radial = !overFilm
+    plain.line = hairline
+    // On the film itself icons are always white; on a panel, box or capsule they follow the theme.
+    var onSurface = plain
+    onSurface.ink = theme.ink
+    onSurface.softInk = theme.softInk(panel: !overFilm)
+    for (item, b) in items {
+      b.look = look(of: item)
+      let surface = !overFilm || b.look == .segment || (design == .capsules && zone(of: item) == 2)
+        || { if case .chip(let accented) = b.look { return !accented || theme == .light }; return false }()
+      b.skin = surface ? onSurface : plain
+    }
+    for b in [backButton, forwardButton] { b.look = .icon; b.skin = overFilm ? plain : onSurface }
+    muteButton.look = .icon
+    muteButton.skin = overFilm && design != .capsules ? plain : onSurface
+    var play = plain
+    let (radius, alpha): (CGFloat, CGFloat) = switch design {
+    case .pill: (12, 0.45)
+    case .panel: (6, 0.35)
+    case .info: (20, 0.55)
+    case .capsules: (20, 0.6)
+    }
+    play.glowRadius = radius * s * (0.6 + 0.4 * glow)
+    play.glowAlpha = glow < 0.02 ? 0 : min(1, alpha * glow)
+    playButton.look = .play
+    playButton.skin = play
+
+    var seek = ISABarSlider.Skin()
+    seek.palette = p
+    let motion = style.movingLight && allowsMotion
+    seek.moving = motion
+    // The slim pill's seek bar floats on the film; the labelled panel's sits on the panel.
+    seek.ink = design == .panel ? theme.ink : .white
+    let thick = CGFloat(style.seekThickness)
+    let height: CGFloat = switch design { case .pill, .capsules: 6; case .panel: 7; case .info: 5 }
+    seek.trackAlpha = overFilm ? 0.26 : 0.20
+    seek.bufferedAlpha = overFilm ? 0.34 : 0.22
+    seek.knob = (overFilm ? 16 : 18) * s * max(0.8, min(1.4, 0.5 + 0.5 * thick))
+    seek.ringWidth = (overFilm ? 5 : 3) * s * min(1, glow)
+    seek.glowAlpha = min(1, (overFilm ? 0.65 : design == .pill ? 0.55 : 0.45) * glow)
+    seek.glowRadius = (overFilm ? 6 : design == .pill ? 3.5 : 2) * s * (0.6 + 0.4 * glow)
+    seek.chapterGap = style.chapters ? 4 * s : 0
+    seekBar.trackHeight = max(2, height * s * thick)
+    seekBar.skin = seek
+
+    var vol = seek
+    vol.moving = false
+    vol.chapterGap = 0
+    vol.ink = !overFilm || design == .capsules ? theme.ink : .white
+    vol.trackAlpha = overFilm ? 0.28 : 0.20
+    vol.knob = 12 * s
+    vol.ringWidth = overFilm ? 0 : 2 * s * min(1, glow)
+    vol.glowAlpha = overFilm ? 0 : seek.glowAlpha
+    vol.glowRadius = overFilm ? 0 : seek.glowRadius * 0.8
+    volumeSlider.trackHeight = max(2, (design == .pill ? 6 : design == .panel ? 5 : 4) * s)
+    volumeSlider.skin = vol
+  }
+
+  private func layoutSeek(x0: CGFloat, x1: CGFloat, y: CGFloat) {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: 15 * s, weight: .medium)
+    let h = ceil(font.ascender - font.descender) + 2
+    for l in [elapsedLabel, remainingLabel] { l.font = font }
+    let onLight = design == .panel && style.themeValue == .light
+    elapsedLabel.textColor = onLight ? style.themeValue.ink : .white
+    remainingLabel.textColor = onLight ? style.themeValue.ink : design.hasTitleRow ? .white : ISABarPalette.hex(0xCFE0F5)
+    func width(_ l: NSTextField) -> CGFloat {
+      // Digits have one width, so the bar only moves when a digit is added.
+      ceil((l.stringValue as NSString).size(withAttributes: [.font: font]).width) + 1
+    }
+    let wl = width(elapsedLabel), wr = width(remainingLabel), pad: CGFloat = 2   // the labels' own inset
+    let ly = snap(y - h / 2 - 0.5 * s)
+    elapsedLabel.frame = NSRect(x: snap(x0) - pad, y: ly, width: wl + 2 * pad, height: h)
+    remainingLabel.frame = NSRect(x: snap(x1) - wr - pad, y: ly, width: wr + 2 * pad, height: h)
+    let gap = 16 * s, row = 24 * s
+    let bar = NSRect(x: snap(x0 + wl + gap), y: snap(y - row / 2), width: max(8, snap(x1 - wr - gap) - snap(x0 + wl + gap)), height: snap(row))
+    seekBar.bleed = round(16 * s)
+    seekBar.frame = bar.insetBy(dx: -seekBar.bleed, dy: -seekBar.bleed)
+  }
+
+  private func layoutVolume(x0: CGFloat, x1: CGFloat, y: CGFloat) {
+    guard style.volumeSlider, x1 - x0 > 24 * min(1, s) else { volumeSlider.isHidden = true; return }
+    volumeSlider.isHidden = false
+    volumeSlider.bleed = round(12 * s)
+    volumeSlider.frame = NSRect(x: snap(x0), y: snap(y - 12 * s), width: snap(x1 - x0), height: snap(24 * s))
+      .insetBy(dx: -volumeSlider.bleed, dy: -volumeSlider.bleed)
+  }
+
+  /// Back, play, forward around `x`.
+  private func layoutTransport(x: CGFloat, y: CGFloat, skip: CGFloat, icon: CGFloat, play: CGFloat, playIcon: CGFloat, gap: CGFloat) {
+    let b = CGFloat(style.buttonSize) * s, p = play * b * CGFloat(style.playSize)
+    for k in [backButton, forwardButton] { k.iconSize = icon * b }
+    playButton.iconSize = playIcon * b * CGFloat(style.playSize)
+    place(playButton, centreX: x, y: y, width: p, height: p, bleed: ceil(playButton.skin.glowRadius * 1.5) + 2)
+    let d = p / 2 + gap * s + skip * b / 2
+    place(backButton, centreX: x - d, y: y, width: skip * b, height: skip * b)
+    place(forwardButton, centreX: x + d, y: y, width: skip * b, height: skip * b)
+  }
+
+  /// Leave out the least important buttons until `needed` fits into `room`.
+  private func fit(_ list: [ISABarItem], room: CGFloat, needed: ([ISABarItem]) -> CGFloat) -> [ISABarItem] {
+    var kept = list
+    for item in ISABarItem.dropOrder where needed(kept) > room + 0.5 { kept.removeAll { $0 == item } }
+    return kept
+  }
+
+  // MARK: Slim pill
+
+  private func layoutPill(_ r: Rows) {
+    let b = CGFloat(style.buttonSize), w = min(1040 * s * CGFloat(style.barWidth) * max(1, b), bounds.width - 24 * min(1, s))
+    let frame = NSRect(x: snap((bounds.width - w) / 2), y: snap(r.panel!.lowerBound * s), width: snap(w),
+                       height: snap((r.panel!.upperBound - r.panel!.lowerBound) * s))
+    layoutFloating(frame, radius: 48, ring: 0.42, halo: 0.16)
+    let y = frame.midY
+    let seekWidth = min(1280 * s * CGFloat(style.barWidth), bounds.width - 32 * min(1, s))
+    layoutSeek(x0: (bounds.width - seekWidth) / 2, x1: (bounds.width + seekWidth) / 2, y: r.seek * s)
+    layoutTransport(x: bounds.width / 2, y: y, skip: 58, icon: 32, play: 68, playIcon: 32, gap: 20)
+    let pad = 26 * s, inner = 30 * s, size = 60 * b * s
+    let leftEdge = frame.minX + pad, leftEnd = backButton.coreFrame.minX - inner
+    let rightStart = forwardButton.coreFrame.maxX + inner, rightEdge = frame.maxX - pad
+    items.values.forEach { $0.iconSize = 32 * b * s; $0.fontSize = 18 * b * s }
+    muteButton.iconSize = 32 * b * s
+
+    // Left: volume first, then the buttons, spread evenly up to the centre group.
+    let mute = 48 * b * s
+    let slider = style.volumeSlider ? 124 * s * CGFloat(style.volumeLength) : 0
+    var sliderWidth = slider
+    let wanted = style.visible(0)
+    let roomLeft = leftEnd - leftEdge
+    func needLeft(_ l: [ISABarItem]) -> CGFloat { mute + (sliderWidth > 0 ? sliderWidth + 22 * s : 0) + CGFloat(l.count) * size }
+    if needLeft(wanted) > roomLeft { sliderWidth = max(0, min(slider, roomLeft - mute - 22 * s - CGFloat(wanted.count) * size)) }
+    if sliderWidth < 40 * s { sliderWidth = 0 }
+    let left = fit(wanted, room: roomLeft, needed: needLeft)
+    place(muteButton, centreX: leftEdge + mute / 2, y: y, width: mute, height: mute)
+    let sliderX = leftEdge + mute + 2 * s
+    if sliderWidth > 0 { layoutVolume(x0: sliderX, x1: sliderX + sliderWidth, y: y) } else { volumeSlider.isHidden = true }
+    let volumeEnd = sliderWidth > 0 ? sliderX + sliderWidth : leftEdge + mute
+    if !left.isEmpty {
+      let gap = (leftEnd - volumeEnd - CGFloat(left.count) * size) / CGFloat(left.count)
+      for (i, item) in left.enumerated() {
+        place(items[item]!, centreX: volumeEnd + gap + (size + gap) * CGFloat(i) + size / 2, y: y, width: size, height: size)
+      }
+    }
+    spread(style.visible(1), from: rightStart, to: rightEdge, y: y, width: { _ in size }, height: size)
+  }
+
+  /// Buttons spread evenly: the first starts at `x0`, the last ends at `x1`.
+  private func spread(_ wanted: [ISABarItem], from x0: CGFloat, to x1: CGFloat, y: CGFloat, width: (ISABarItem) -> CGFloat, height: CGFloat) {
+    let list = fit(wanted, room: x1 - x0) { $0.reduce(0) { $0 + width($1) } }
+    guard !list.isEmpty else { return }
+    let total = list.reduce(0) { $0 + width($1) }
+    let gap = list.count > 1 ? (x1 - x0 - total) / CGFloat(list.count - 1) : 0
+    var x = list.count > 1 ? x0 : x1 - total
+    for item in list {
+      let w = width(item)
+      place(items[item]!, centreX: x + w / 2, y: y, width: w, height: height)
+      x += w + gap
+    }
+  }
+
+  private func layoutFloating(_ frame: NSRect, radius: CGFloat, ring: CGFloat, halo: CGFloat) {
+    panel.frame = frame
+    let glow = CGFloat(style.glow)
+    panel.set(theme: style.themeValue, palette: palette, background: CGFloat(style.background),
+              radius: max(4, radius * s * CGFloat(style.roundness)), scale: s, ringAlpha: ring * min(1.6, glow),
+              haloAlpha: halo * glow, moving: style.movingLight && allowsMotion)
+  }
+
+  // MARK: Labelled panel
+
+  private func layoutPanel(_ r: Rows) {
+    let b = CGFloat(style.buttonSize), w = min(1200 * s * CGFloat(style.barWidth) * max(1, b), bounds.width - 24 * min(1, s))
+    let frame = NSRect(x: snap((bounds.width - w) / 2), y: snap(r.panel!.lowerBound * s), width: snap(w),
+                       height: snap((r.panel!.upperBound - r.panel!.lowerBound) * s))
+    layoutFloating(frame, radius: 32, ring: 0.3, halo: 0.07)
+    let edge = min(28 * s, frame.width * 0.04)
+    layoutSeek(x0: frame.minX + edge, x1: frame.maxX - edge, y: r.seek * s)
+    let y = r.controls * s
+    layoutTransport(x: bounds.width / 2, y: y, skip: 54, icon: 30, play: 72, playIcon: 32, gap: 20)
+    let leftEdge = frame.minX + edge, leftEnd = backButton.coreFrame.minX - 34 * s
+    let rightStart = forwardButton.coreFrame.maxX + 34 * s, rightEdge = frame.maxX - edge
+    let height = 60 * b * s
+    items.values.forEach { $0.iconSize = 26 * b * s; $0.fontSize = (style.labels ? 11.5 : 17) * b * s; $0.cornerRadius = 14 * s * CGFloat(style.roundness) }
+    muteButton.iconSize = 26 * b * s
+
+    // Left: the volume box takes what the buttons leave.
+    let base: [ISABarItem: CGFloat] = [.subtitles: 76, .audio: 68, .speed: style.labels ? 72 : 68]
+    func width(_ i: ISABarItem) -> CGFloat { (style.labels ? base[i] ?? 84 : 64) * b * s }
+    let mute = 44 * b * s, gap = 15 * s
+    let least = style.volumeSlider ? mute + 80 * s : mute
+    let room = leftEnd - leftEdge
+    func need(_ l: [ISABarItem]) -> CGFloat { l.reduce(0) { $0 + width($1) + gap } + mute }
+    let left = fit(style.visible(0), room: room, needed: need)
+    let buttons = left.reduce(0) { $0 + width($1) + gap }
+    let boxWidth = room - buttons
+    let hasSlider = boxWidth >= least && style.volumeSlider
+    volumeBox.isHidden = !hasSlider
+    if hasSlider {
+      volumeBox.frame = NSRect(x: snap(leftEdge), y: snap(y - height / 2), width: snap(boxWidth), height: snap(height))
+      volumeBox.set(fill: style.themeValue.ink.withAlphaComponent(0.05), radius: 14 * s * CGFloat(style.roundness))
+      place(muteButton, centreX: leftEdge + 8 * s + mute / 2, y: y, width: mute, height: mute)
+      let x0 = leftEdge + 8 * s + mute + 10 * s
+      layoutVolume(x0: x0, x1: x0 + (leftEdge + boxWidth - 16 * s - x0) * min(1, CGFloat(style.volumeLength)), y: y)
+    } else {
+      volumeSlider.isHidden = true
+      place(muteButton, centreX: leftEdge + mute / 2, y: y, width: mute, height: mute)
+    }
+    if hasSlider {
+      var x = leftEdge + boxWidth
+      for item in left {
+        place(items[item]!, centreX: x + gap + width(item) / 2, y: y, width: width(item), height: height)
+        x += gap + width(item)
+      }
+    } else if !left.isEmpty {
+      // No slider: spread the buttons evenly up to the centre group.
+      let free = (leftEnd - leftEdge - mute - left.reduce(0) { $0 + width($1) }) / CGFloat(left.count)
+      var x = leftEdge + mute
+      for item in left {
+        place(items[item]!, centreX: x + free + width(item) / 2, y: y, width: width(item), height: height)
+        x += free + width(item)
+      }
+    }
+    let right = style.visible(1)
+    // 96 wide each in the design; narrower when more buttons are shown.
+    let share = right.isEmpty ? 0 : (rightEdge - rightStart) / CGFloat(right.count)
+    let rw = min(96 * b * s, max(share - 2 * s, (style.labels ? 78 : 62) * b * s))
+    spread(right, from: rightStart, to: rightEdge, y: y, width: { _ in rw }, height: height)
+  }
+
+  // MARK: Title row (info bar, grouped capsules)
+
+  /// Room for the whole text (a label draws 2 points inside its frame, and cuts the text when it is a hair too narrow).
+  private func width(of l: NSTextField) -> CGFloat {
+    ceil((l.stringValue as NSString).size(withAttributes: [.font: l.font!]).width) + 6
+  }
+
+  /// `right`: where "Ends at" must end.
+  private func layoutTitle(_ r: Rows, edge: CGFloat, right: CGFloat) {
+    guard r.title > 0 else { return }
+    titleRow.frame = bounds
+    let y = r.title * s
+    let endsFont = NSFont.systemFont(ofSize: (design == .info ? 15 : 14) * s)
+    endsLabel.font = endsFont
+    endsLabel.textColor = ISABarPalette.hex(0xD5D8DC)
+    endsLabel.isHidden = !style.endsAt || state.endsAt.isEmpty
+    var limit = right
+    if !endsLabel.isHidden {
+      let w = width(of: endsLabel), h = ceil(endsLabel.intrinsicContentSize.height)
+      // Level with the name in the info bar; a little lower, near the time left, in the capsules.
+      let cy = design == .info ? y : y - 9 * s
+      endsLabel.frame = NSRect(x: snap(right - w + 3), y: snap(cy - h / 2), width: w, height: h)
+      limit = endsLabel.frame.minX - 24 * s
+    }
+
+    let nameFont = NSFont.systemFont(ofSize: 28 * s, weight: .bold)
+    titleLabel.font = nameFont
+    subtitleLabel.font = .systemFont(ofSize: 14 * s)
+    subtitleLabel.textColor = ISABarPalette.hex(0xD5D8DC)
+    titleLabel.isHidden = !style.title
+    subtitleLabel.isHidden = !style.title || state.subtitle.isEmpty
+
+    // Badges, as many as are known; the name gives way to them.
+    let texts = style.badges ? state.badges : []
+    while badgeViews.count < texts.count {
+      let box = ISABarSurface(frame: .zero), l = NSTextField(labelWithString: "")
+      titleRow.addSubview(box)
+      titleRow.addSubview(l)
+      badgeViews.append((box, l))
+    }
+    let filled = design == .capsules
+    var widths: [CGFloat] = []
+    for (i, (box, l)) in badgeViews.enumerated() {
+      box.isHidden = i >= texts.count
+      l.isHidden = box.isHidden
+      guard i < texts.count else { continue }
+      l.attributedStringValue = NSAttributedString(string: texts[i], attributes: [
+        .font: NSFont.systemFont(ofSize: 12 * s, weight: .bold), .foregroundColor: NSColor.white, .kern: 0.6 * s])
+      l.sizeToFit()
+      widths.append(round(l.frame.width - 4 + (filled ? 16 : 16) * s))
+    }
+    let gap = 12 * s
+    let badgeTotal = widths.reduce(0) { $0 + $1 + gap }
+    var x = edge
+    if style.title {
+      let natural = width(of: titleLabel)
+      let room = max(60 * s, limit - edge - badgeTotal)
+      let w = min(natural, room), h = ceil(titleLabel.intrinsicContentSize.height)
+      titleLabel.frame = NSRect(x: snap(edge - 2), y: snap(y - h / 2), width: w, height: h)
+      let sh = ceil(subtitleLabel.intrinsicContentSize.height)
+      subtitleLabel.frame = NSRect(x: snap(edge - 2), y: snap(y + 31.5 * s - sh / 2), width: max(40, limit - edge), height: sh)
+      x = edge + w - 5 + gap
+    }
+    let bh = round(23 * s)
+    for i in texts.indices {
+      let (box, l) = badgeViews[i]
+      if x + widths[i] > limit { box.isHidden = true; l.isHidden = true; continue }
+      box.frame = NSRect(x: snap(x), y: snap(y - bh / 2), width: widths[i], height: bh)
+      if filled { box.set(fill: NSColor(white: 1, alpha: 0.16), radius: 5 * s) }
+      else { box.set(fill: .clear, edge: NSColor(white: 1, alpha: 0.55), radius: 5 * s, line: hairline) }
+      l.setFrameOrigin(NSPoint(x: box.frame.midX - l.frame.width / 2 + 0.3 * s, y: snap(box.frame.midY - l.frame.height / 2)))
+      x += widths[i] + gap
+    }
+  }
+
+  // MARK: Info bar
+
+  private func layoutInfo(_ r: Rows) {
+    let b = CGFloat(style.buttonSize), bs = b * s
+    let edge = max(fixedScale == nil ? 14 : 0, 40 * s), x0 = edge, x1 = bounds.width - edge, y = r.controls * s
+    layoutSeek(x0: x0, x1: x1, y: r.seek * s)
+    items.values.forEach { $0.fontSize = 16 * bs; $0.iconSize = 23 * bs; $0.cornerRadius = 12 * s * CGFloat(style.roundness) }
+
+    // Title line: "Ends at", a divider, then the small buttons.
+    var right = x1
+    if r.title > 0 {
+      let top = fit(style.visible(0), room: (x1 - x0) * 0.4) { CGFloat($0.count) * 44 * bs }
+      if !top.isEmpty {
+        for item in top.reversed() {
+          let button = items[item]!
+          button.iconSize = 24 * bs
+          button.fontSize = 14 * bs
+          place(button, centreX: right - 20 * bs, y: (r.title + 0.5) * s, width: 40 * bs, height: 40 * bs)
+          right -= 44 * bs
+        }
+        right += 4 * bs
+        if style.endsAt, !state.endsAt.isEmpty {
+          divider(x: right - 7 * s, y: (r.title) * s, height: 22 * s, color: NSColor(white: 1, alpha: 0.22))
+          right -= 21 * s
+        }
+      }
+    }
+    layoutTitle(r, edge: x0, right: right)
+
+    layoutTransport(x: bounds.width / 2, y: y, skip: 52, icon: 30, play: 64, playIcon: 32, gap: 24)
+    let gap = 24 * s, leftEnd = backButton.coreFrame.minX - gap, rightStart = forwardButton.coreFrame.maxX + gap
+    let h = 50 * bs
+
+    // Right: equally wide boxes that fill the side exactly (176 each in the design).
+    let between = 10 * s, room = x1 - rightStart
+    let boxes = fit(style.visible(2), room: room) { CGFloat($0.count) * 92 * bs + CGFloat(max(0, $0.count - 1)) * between }
+    let boxWidth = boxes.isEmpty ? 176 * s : (room - between * CGFloat(boxes.count - 1)) / CGFloat(boxes.count)
+    for (i, item) in boxes.enumerated() {
+      place(items[item]!, centreX: rightStart + (boxWidth + between) * CGFloat(i) + boxWidth / 2, y: y, width: boxWidth, height: h)
+    }
+
+    // Left, from the centre outwards: boxes and icons, a divider, then the volume with the rest.
+    muteButton.iconSize = 28 * bs
+    let mute = 50 * bs
+    let chip = min(boxWidth, 200 * s)
+    func width(_ i: ISABarItem) -> CGFloat { if case .chip = look(of: i) { return chip }; return mute }
+    let leftRoom = leftEnd - x0
+    func need(_ l: [ISABarItem]) -> CGFloat { l.reduce(0) { $0 + width($1) + gap } + mute }
+    let left = fit(style.visible(1), room: leftRoom, needed: need)
+    var x = leftEnd
+    for item in left.reversed() {
+      let w = width(item), button = items[item]!
+      if button.look == .icon { button.iconSize = 28 * bs }
+      place(button, centreX: x - w / 2, y: y, width: w, height: h)
+      x -= w + gap
+    }
+    place(muteButton, centreX: x0 + mute / 2, y: y, width: mute, height: mute)
+    let sliderStart = x0 + mute + 12 * s
+    if left.isEmpty {
+      layoutVolume(x0: sliderStart, x1: sliderStart + min(leftEnd - sliderStart, 260 * s * CGFloat(style.volumeLength)), y: y)
+    } else {
+      // …slider, 18, divider, 18, first button
+      let line = x + gap - 18 * s
+      let end = line - 18 * s
+      if style.volumeSlider, end - sliderStart > 40 * s {
+        layoutVolume(x0: sliderStart, x1: sliderStart + (end - sliderStart) * min(1, CGFloat(style.volumeLength)), y: y)
+        divider(x: line, y: y, height: 26 * s, color: NSColor(white: 1, alpha: 0.22))
+      } else {
+        volumeSlider.isHidden = true
+      }
+    }
+  }
+
+  // MARK: Grouped capsules
+
+  private func layoutCapsules(_ r: Rows) {
+    let b = CGFloat(style.buttonSize), bs = b * s
+    let edge = max(fixedScale == nil ? 14 : 0, 40 * s), x0 = edge, x1 = bounds.width - edge, y = r.controls * s
+    layoutSeek(x0: x0, x1: x1, y: r.seek * s)
+    layoutTitle(r, edge: x0, right: x1)
+    items.values.forEach { $0.fontSize = 16 * bs; $0.iconSize = 23 * bs; $0.cornerRadius = 25 * s * CGFloat(style.roundness) }
+    let (fill, line) = style.themeValue.surface(palette, capsule: true)
+    let surface = fill.withAlphaComponent(min(1, fill.alphaComponent * CGFloat(style.background)))
+    let radius = 25 * bs * CGFloat(style.roundness), h = 50 * bs
+
+    // Play, back, forward, next…
+    let play = 58 * bs * CGFloat(style.playSize), gap = 12 * s, skip = 50 * bs
+    playButton.iconSize = 30 * bs * CGFloat(style.playSize)
+    backButton.iconSize = 30 * bs
+    forwardButton.iconSize = 30 * bs
+    place(playButton, centreX: x0 + play / 2, y: y, width: play, height: play, bleed: ceil(playButton.skin.glowRadius * 1.5) + 2)
+    var x = x0 + play + gap
+    for button in [backButton, forwardButton] { place(button, centreX: x + skip / 2, y: y, width: skip, height: skip); x += skip + gap }
+
+    // Widths of the rest, so that nothing is squeezed: buttons leave one by one in a narrow window.
+    func endWidth(_ n: Int) -> CGFloat { n == 0 ? 0 : (20 * s + CGFloat(n) * 72 * bs) }
+    let mute = 42 * bs
+    var slider = style.volumeSlider ? 170 * s * CGFloat(style.volumeLength) : 0
+    func volumeWidth() -> CGFloat { slider > 0 ? 6 * s + mute + 10 * s + slider + 18 * s : mute + 12 * s }
+    func need(_ l: [ISABarItem]) -> CGFloat {
+      let z = (0..<3).map { k in l.filter { style.zones[k].contains($0) }.count }
+      return CGFloat(z[0]) * (skip + gap) + 8 * s + volumeWidth() + (z[1] > 0 ? 28 * s + CGFloat(z[1]) * 120 * bs : 0)
+        + (z[2] > 0 ? 12 * s + endWidth(z[2]) : 0)
+    }
+    let all = (0..<3).flatMap { style.visible($0) }
+    let room = x1 - x
+    if need(all) > room { slider = max(0, slider - (need(all) - room)); if slider < 50 * s { slider = 0 } }
+    let kept = fit(all, room: room, needed: need)
+    let zones = (0..<3).map { k in kept.filter { style.zones[k].contains($0) } }
+
+    for item in zones[0] {
+      items[item]!.iconSize = 28 * bs
+      place(items[item]!, centreX: x + skip / 2, y: y, width: skip, height: skip)
+      x += skip + gap
+    }
+    x += 8 * s
+    let vw = volumeWidth()
+    volumeBox.isHidden = false
+    volumeBox.frame = NSRect(x: snap(x), y: snap(y - h / 2), width: snap(vw), height: snap(h))
+    volumeBox.set(fill: surface, edge: line, radius: radius, line: hairline)
+    muteButton.iconSize = 25 * bs
+    place(muteButton, centreX: x + 6 * s + mute / 2, y: y, width: mute, height: mute)
+    if slider > 0 { layoutVolume(x0: x + 6 * s + mute + 10 * s, x1: x + vw - 18 * s, y: y) } else { volumeSlider.isHidden = true }
+    x += vw
+
+    // Right capsule at the edge, the middle one fills what is left.
+    var right = x1
+    if !zones[2].isEmpty {
+      let w = endWidth(zones[2].count)
+      endCapsule.isHidden = false
+      endCapsule.frame = NSRect(x: snap(x1 - w), y: snap(y - h / 2), width: snap(w), height: snap(h))
+      endCapsule.set(fill: surface, edge: line, radius: radius, line: hairline)
+      let cell = (w - 20 * s) / CGFloat(zones[2].count)
+      for (i, item) in zones[2].enumerated() {
+        let button = items[item]!
+        button.iconSize = 27 * bs
+        place(button, centreX: x1 - w + 10 * s + cell * (CGFloat(i) + 0.5), y: y, width: 48 * bs, height: min(48 * bs, h - 2))
+      }
+      right = x1 - w - 12 * s
+    }
+    if !zones[1].isEmpty {
+      let start = x + 28 * s, w = right - start
+      middleCapsule.isHidden = false
+      middleCapsule.frame = NSRect(x: snap(start), y: snap(y - h / 2), width: snap(w), height: snap(h))
+      middleCapsule.set(fill: surface, edge: line, radius: radius, line: hairline)
+      let cell = (w - 12 * s) / CGFloat(zones[1].count)
+      for (i, item) in zones[1].enumerated() {
+        place(items[item]!, centreX: start + 6 * s + cell * (CGFloat(i) + 0.5), y: y, width: cell, height: h)
+        if i > 0 { divider(x: start + 6 * s + cell * CGFloat(i) - 0.5, y: y, height: 24 * s, color: style.themeValue.ink.withAlphaComponent(0.2)) }
+      }
+    }
+  }
+
+  // MARK: Tests
+
+  /// Every visible part's frame, for measuring gaps and widths (`isa-ui barframes <file>`).
+  func report() -> String {
+    layoutSubtreeIfNeeded()
+    func line(_ name: String, _ r: NSRect) -> String { String(format: "%@ %.1f %.1f %.1f %.1f", name, r.minX, r.minY, r.width, r.height) }
+    var out = ["design \(design.rawValue) scale \(String(format: "%.4f", s)) size \(bounds.width)x\(bounds.height)"]
+    for (name, b) in [("play", playButton), ("back", backButton), ("forward", forwardButton), ("mute", muteButton)] where !b.isHidden { out.append(line(name, b.coreFrame)) }
+    for i in ISABarItem.allCases where !items[i]!.isHidden { out.append(line(i.rawValue, items[i]!.coreFrame)) }
+    out.append(line("seek", seekBar.bandFrame))
+    if !volumeSlider.isHidden { out.append(line("volume", volumeSlider.bandFrame)) }
+    for (name, v) in [("panel", panel as NSView), ("volumeBox", volumeBox), ("middle", middleCapsule), ("end", endCapsule),
+                      ("elapsed", elapsedLabel), ("remaining", remainingLabel)] where !v.isHidden { out.append(line(name, v.frame)) }
+    if !titleRow.isHidden {
+      for (name, l) in [("title", titleLabel), ("subtitle", subtitleLabel), ("ends", endsLabel)] where !l.isHidden { out.append(line(name, l.frame) + " '" + l.stringValue + "'") }
+      for (box, l) in badgeViews where !box.isHidden { out.append(line("badge", box.frame) + " '" + l.stringValue + "'") }
+    }
+    if !tip.isHidden { out.append(line("tip", tip.frame) + " alpha \(tip.alphaValue)") }
+    return out.joined(separator: "\n") + "\n"
+  }
+}
+
+/// A view that never takes the mouse.
+final class ISABarPassthroughView: NSView {
+  override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
+  required init?(coder: NSCoder) { fatalError() }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}

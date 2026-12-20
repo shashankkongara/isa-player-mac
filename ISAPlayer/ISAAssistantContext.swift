@@ -318,6 +318,21 @@ struct ISAMediaName: Equatable {
                         year: year, season: season, episode: episode)
   }
 
+  /// The episode's own name, when the file has one after its number: "Suits.S04E06.Litt.the.Hell.Up.1080p" → "Litt the Hell Up".
+  static func episodeName(in fileName: String) -> String? {
+    var name = (fileName as NSString).deletingPathExtension
+    guard let r = name.range(of: #"(?i)(?<![A-Za-z0-9])(s\d{1,2}[ ._-]?e\d{1,3}|\d{1,2}x\d{2,3})(?![0-9])"#, options: .regularExpression) else { return nil }
+    name = String(name[r.upperBound...])
+    if let j = name.range(of: junk, options: .regularExpression) { name = String(name[..<j.lowerBound]) }
+    name = name.replacingOccurrences(of: #"\[[^\]]*\]?|\([^)]*\)?|\{[^}]*\}?"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"[._]+|\s+"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: #"(?<![0-9])(19[2-9]\d|20[0-4]\d)(?![0-9]).*$"#, with: "", options: .regularExpression)
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      .trimmingCharacters(in: CharacterSet(charactersIn: " -–:([{"))
+    // A lone number or a time range is not a name ("30to35").
+    return name.count > 1 && name.range(of: #"^[0-9 ]*(to)?[0-9 ]*$"#, options: .regularExpression) == nil ? name : nil
+  }
+
   private static func firstMatch(_ pattern: String, _ text: String) -> [String]? {
     guard let regex = try? NSRegularExpression(pattern: pattern),
           let m = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }

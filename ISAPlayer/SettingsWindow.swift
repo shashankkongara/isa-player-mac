@@ -33,6 +33,7 @@ class SettingsWindow: CommonWindow {
   static let `default`: SettingsWindow = SettingsWindow([
     SettingsPageGeneral(),
     SettingsPageUI(),
+    SettingsPageBar(),
     SettingsPageVideo(),
     SettingsPageAudio(),
     SettingsPageSubtitles(),
@@ -47,6 +48,8 @@ class SettingsWindow: CommonWindow {
   let sidebarList: NSTableView
   private let contentScrollView: NSScrollView
   private let highlightView: HighlightView
+  /// Tests: the page's scroll view.
+  var isaContentScroll: NSScrollView? { contentScrollView }
 
   var pages: [SettingsPage]
   private var cachedPageViews: [String: NSView] = [:]

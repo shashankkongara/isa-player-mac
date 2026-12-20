@@ -435,7 +435,7 @@ class MainWindowController: PlayerWindowController {
   private var videoContainerConstraints: [NSLayoutConstraint.Attribute: NSLayoutConstraint] = [:]
 
   override var mouseActionDisabledViews: [NSView?] {
-    sidebars.mouseActionDisabledViews + [currentControlBar, titleBarView] + (isaControlBar?.center?.shownButtons ?? [])
+    sidebars.mouseActionDisabledViews + [isaControlBar?.mouseArea ?? currentControlBar, titleBarView] + (isaControlBar?.center?.shownButtons ?? [])
       + [isaControlBar?.assistantPanel]
   }
 
@@ -1328,7 +1328,7 @@ class MainWindowController: PlayerWindowController {
       showUI()
     }
     // check whether mouse is in osc
-    if event.inAnyOf([currentControlBar, titleBarView, isaControlBar?.assistantPanel] + (isaControlBar?.center?.shownButtons ?? [])) {
+    if event.inAnyOf([isaControlBar?.mouseArea ?? currentControlBar, titleBarView, isaControlBar?.assistantPanel] + (isaControlBar?.center?.shownButtons ?? [])) {
       destroyTimer()
     } else {
       updateTimer()
@@ -2141,6 +2141,7 @@ class MainWindowController: PlayerWindowController {
 
     animationState = .willHide
     isaControlBar?.hidePreview()
+    isaControlBar?.placeSubtitles()
     player.refreshSyncUITimer()
     fadeableViews.forEach { (v) in
       v.isHidden = false

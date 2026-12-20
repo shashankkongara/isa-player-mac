@@ -52,6 +52,12 @@ struct ISAFillState {
   var subtitleZoom = 1.0
   var userSubScale: Double?
   var userSubPos: Double?
+  /// The playback bar's top in points above the bottom of the video view, and how far (0…1) the
+  /// subtitles have moved to stay clear of it. 0 when the bar is hidden.
+  var barTop = 0.0
+  var lift = 0.0
+  var liftGoal = 0.0
+  var liftTimer: Timer?
   /// Until then, sub-scale / sub-pos changes are our own (no on-screen message for them).
   var subEchoUntil = 0.0
   var observing = false
@@ -180,7 +186,8 @@ extension PlayerCore {
     // The user's own size and position (what they set, without our correction).
     let userScale = state.fill.userSubScale ?? mpv.getDouble(MPVOption.Subtitles.subScale)
     let userPos = state.fill.userSubPos ?? mpv.getDouble(MPVOption.Subtitles.subPos)
-    if b == .normal && g == .normal {
+    let lift = state.fill.lift
+    if b == .normal && g == .normal && lift == 0 {
       if state.fill.userSubScale != nil { isaSetSubtitleOption(MPVOption.Subtitles.subScale, userScale) }
       if state.fill.userSubPos != nil { isaSetSubtitleOption(MPVOption.Subtitles.subPos, userPos) }
       state.fill.subtitleZoom = 1
@@ -207,7 +214,12 @@ extension PlayerCore {
     // grows and shrinks with the subtitle size (libass scales it with the font), measured: at
     // sub-scale 0.77 the line sat 15 px lower.
     let gapN = margin * userScale * hN / 720
-    let wantedY = (shownPart.bottom - gapN) - (shownPart.bottom - gapN - shownPart.top) * lineUp
+    var wantedY = (shownPart.bottom - gapN) - (shownPart.bottom - gapN - shownPart.top) * lineUp
+    // While the playback bar shows, a line that would touch it moves up above it.
+    if lift > 0, mainWindow.videoView.bounds.height > 0 {
+      let clear = v.h * (1 - state.fill.barTop / Double(mainWindow.videoView.bounds.height))
+      wantedY += (max(shownPart.top, min(wantedY, clear)) - wantedY) * lift
+    }
     // In mpv's own picture, before the layer transform.
     let drawnY = (wantedY - dy) / s
     let floor = drawn.bottom - margin * (userScale / factor) * hB / 720
@@ -222,6 +234,46 @@ extension PlayerCore {
     state.fill.subtitleZoom = factor
     PlayerCore.isaZoomLog(String(format: "subs drawn %.4f shown %.4f s %.4f pos %.3f scale %.4f", b.zoom, g.zoom, s, pos, userScale / factor))
   }
+
+  /// The playback bar came, went or changed its height: subtitles glide above it and back.
+  /// `barTop`: the lowest place for a line, in points above the bottom of the video view; nil: no bar.
+  func isaLiftSubtitles(above barTop: Double?) {
+    let state = info.isaBlackBars
+    let goal: Double = barTop != nil && isaSubtitlesShown && info.state.active ? 1 : 0
+    let moved = goal == 1 && abs(state.fill.barTop - barTop!) > 0.5
+    if moved { state.fill.barTop = barTop! }
+    if goal == state.fill.liftGoal {
+      if moved && state.fill.lift > 0 && state.fill.liftTimer == nil { isaPlaceLiftedSubtitles() }
+      return
+    }
+    state.fill.liftGoal = goal
+    state.fill.liftTimer?.invalidate()
+    let from = state.fill.lift, began = CACurrentMediaTime()
+    let duration = AccessibilityPreferences.adjustedDuration(0.22)
+    let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+      guard let self else { timer.invalidate(); return }
+      let t = duration > 0 ? min(1, (CACurrentMediaTime() - began) / duration) : 1
+      self.info.isaBlackBars.fill.lift = from + (goal - from) * (1 - pow(1 - t, 3))
+      if t >= 1 {
+        timer.invalidate()
+        self.info.isaBlackBars.fill.lift = goal
+        self.info.isaBlackBars.fill.liftTimer = nil
+      }
+      self.isaPlaceLiftedSubtitles()
+    }
+    state.fill.liftTimer = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  private func isaPlaceLiftedSubtitles() {
+    let fill = info.isaBlackBars.fill
+    // A running zoom places the subtitles with each of its own steps.
+    guard fill.timer == nil, info.state.active else { return }
+    isaPlaceSubtitles(drawn: fill.mpvGeometry, shown: fill.current)
+  }
+
+  /// The subtitle position the user chose (mpv's value without our corrections).
+  var isaUserSubPos: Double { info.isaBlackBars.fill.userSubPos ?? mpv.getDouble(MPVOption.Subtitles.subPos) }
 
   private func isaSetSubtitleOption(_ name: String, _ value: Double) {
     info.isaBlackBars.fill.subEchoUntil = CACurrentMediaTime() + 0.5

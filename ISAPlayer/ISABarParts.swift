@@ -48,23 +48,35 @@ enum ISABarGlyph: Hashable {
     }
   }
 
-  private struct Key: Hashable { let glyph: ISABarGlyph; let ink: String }
+  private struct Key: Hashable { let glyph: ISABarGlyph; let ink: String; let line: CGFloat }
   private static var cache: [Key: NSImage] = [:]
 
-  private func image(_ color: NSColor) -> NSImage? {
+  private func image(_ color: NSColor, line: CGFloat) -> NSImage? {
     let ink = "#" + ISABarPalette.hexString(color)
-    let key = Key(glyph: self, ink: ink)
+    let key = Key(glyph: self, ink: ink, line: line)
     if let i = Self.cache[key] { return i }
+    if Self.cache.count > 600 { Self.cache.removeAll() }   // colours tried out on the wheel
     // Drawn from a 240-point picture so that it stays sharp however it is rasterised.
-    let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 24 24" fill="none" stroke="INK" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">"# + body + "</svg>"
+    let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 24 24" fill="none" stroke="INK" stroke-width="WIDTH" stroke-linecap="round" stroke-linejoin="round">"#
+      .replacingOccurrences(of: "WIDTH", with: String(format: "%.2f", 1.8 * line)) + body + "</svg>"
     guard let image = NSImage(data: Data(svg.replacingOccurrences(of: "INK", with: ink).utf8)) else { return nil }
     Self.cache[key] = image
     return image
   }
 
-  func draw(center: NSPoint, size: CGFloat, color: NSColor, alpha: CGFloat) {
+  /// `line`: thickness of the lines, 1 = as designed. `turn`: degrees, counter-clockwise (the number stays upright).
+  func draw(center: NSPoint, size: CGFloat, color: NSColor, alpha: CGFloat, line: CGFloat = 1, turn: CGFloat = 0) {
     let r = NSRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)
-    image(color)?.draw(in: r, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
+    NSGraphicsContext.saveGraphicsState()
+    if turn != 0 {
+      let t = NSAffineTransform()
+      t.translateX(by: center.x, yBy: center.y)
+      t.rotate(byDegrees: turn)
+      t.translateX(by: -center.x, yBy: -center.y)
+      t.concat()
+    }
+    image(color, line: line)?.draw(in: r, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
+    NSGraphicsContext.restoreGraphicsState()
     // The number inside the skip arrows.
     let number: Int
     switch self {
@@ -88,7 +100,7 @@ final class ISABarButton: NSControl {
     case icon
     /// Icon with its name underneath.
     case labelled
-    /// Box with icon, name and value; `accented` has the soft accent tint (Ask Isa).
+    /// Box with icon, name and value; `accented`: Ask Isa, with the soft accent tint unless another look was chosen.
     case chip(accented: Bool)
     /// Part of a capsule: icon, name and value without a box of its own.
     case segment
@@ -108,11 +120,29 @@ final class ISABarButton: NSControl {
     var glowAlpha: CGFloat = 0
     /// Width of a box's edge.
     var line: CGFloat = 1
+    /// A background also behind buttons that have none by design.
+    var boxed = false
+    /// Background in the accent's colours with this strength, instead of `fill`.
+    var tint: CGFloat?
+    /// Colour of the icon (nil: like the text).
+    var icon: NSColor?
+    /// Colours of a button that is on, and of what is written on it; nil: a light shade.
+    var lit: [NSColor]?
+    var litInk: NSColor = .white
+    var fontDesign: NSFontDescriptor.SystemDesign = .default
+    var fontWeight: NSFont.Weight?
+    var iconLine: CGFloat = 1
   }
 
   var look: Look = .icon { didSet { if look != oldValue { needsDisplay = true } } }
   var skin = Skin() { didSet { if skin != oldValue { needsDisplay = true } } }
-  var glyph: ISABarGlyph { didSet { if glyph != oldValue { crossFade(); needsDisplay = true } } }
+  var glyph: ISABarGlyph {
+    didSet {
+      guard glyph != oldValue else { return }
+      if look == .play { startWave(from: oldValue) } else { startSwap(from: oldValue) }
+      needsDisplay = true
+    }
+  }
   /// Shown instead of the icon when set (e.g. "1.5×" on the speed button).
   var text: String? { didSet { if text != oldValue { crossFade(); needsDisplay = true } } }
   var label = "" { didSet { if label != oldValue { needsDisplay = true } } }
@@ -151,6 +181,7 @@ final class ISABarButton: NSControl {
     tipKey = key
     setAccessibilityLabel(tip)
     setAccessibilityRole(.button)
+    NotificationCenter.default.addObserver(self, selector: #selector(swapsReleased), name: .isaBarSwapsReleased, object: nil)
   }
 
   required init?(coder: NSCoder) { fatalError() }
@@ -167,6 +198,79 @@ final class ISABarButton: NSControl {
     fade.type = .fade
     fade.duration = 0.16
     layer.add(fade, forKey: "isa.symbol")
+  }
+
+  /// Effects on the buttons (the play button's wave of light, the skip arrows' turn).
+  static var effectsOn: Bool { ISABarSlider.animationsOn && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+  // Play and pause: a wave of light runs through the disc while one icon springs into the other.
+  private var wave: (from: ISABarGlyph, start: CFTimeInterval)?
+  private static let waveTime: CFTimeInterval = 0.65
+  // Back and forward: the arrow turns and swings back.
+  private var kick: (degrees: CGFloat, start: CFTimeInterval)?
+  private static let kickTime: CFTimeInterval = 0.5
+
+  private func startWave(from old: ISABarGlyph) {
+    guard ISABarButton.effectsOn, window != nil, !isHiddenOrHasHiddenAncestor else { crossFade(); return }
+    wave = (old, CACurrentMediaTime())
+    animate()
+  }
+
+  // Any other button that changes (Full screen and Exit): the old face shrinks away while the new one grows in.
+  private var swap: (glyph: ISABarGlyph, label: String, start: CFTimeInterval)?
+  private var swapWaits = false
+  private static let swapTime: CFTimeInterval = 0.42
+  /// While the window changes size the main thread is busy: changes of face wait until it is done.
+  static var holdSwaps = false { didSet { if !holdSwaps, oldValue { NotificationCenter.default.post(name: .isaBarSwapsReleased, object: nil) } } }
+
+  private func startSwap(from old: ISABarGlyph) {
+    guard ISABarButton.effectsOn, window != nil, !isHiddenOrHasHiddenAncestor else { crossFade(); return }
+    swap = (swapWaits ? swap?.glyph ?? old : old, label, CACurrentMediaTime())
+    swapWaits = ISABarButton.holdSwaps
+    animate()
+  }
+
+  @objc private func swapsReleased() {
+    guard swapWaits, let w = swap else { return }
+    swapWaits = false
+    swap = (w.glyph, w.label, CACurrentMediaTime())
+    animate()
+  }
+
+  /// Draws `face` (icon and name), or both faces while one turns into the other.
+  private func withSwap(_ face: () -> Void) {
+    guard let w = swap, let ctx = NSGraphicsContext.current?.cgContext else { face(); return }
+    let t = swapWaits ? 0 : min(1, CGFloat((CACurrentMediaTime() - w.start) / Self.swapTime))
+    func layer(_ alpha: CGFloat, _ scale: CGFloat, _ draw: () -> Void) {
+      guard alpha > 0.005 else { return }
+      ctx.saveGState()
+      ctx.setAlpha(alpha)
+      ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+      ctx.translateBy(x: core.midX, y: core.midY)
+      ctx.scaleBy(x: scale, y: scale)
+      ctx.translateBy(x: -core.midX, y: -core.midY)
+      draw()
+      ctx.endTransparencyLayer()
+      ctx.restoreGState()
+    }
+    func smooth(_ x: CGFloat) -> CGFloat { let x = min(1, max(0, x)); return x * x * (3 - 2 * x) }
+    let out = smooth(t / 0.55), into = smooth((t - 0.3) / 0.7)
+    layer(1 - out, 1 - 0.14 * out) { shown = (w.glyph, w.label); face(); shown = nil }
+    layer(into, 0.86 + 0.14 * into, face)
+  }
+  /// The old face while it is being drawn.
+  private var shown: (glyph: ISABarGlyph, label: String)?
+
+  func turn(_ degrees: CGFloat) {
+    guard ISABarButton.effectsOn, window != nil, !isHiddenOrHasHiddenAncestor else { return }
+    kick = (degrees, CACurrentMediaTime())
+    animate()
+  }
+
+  private var turned: CGFloat {
+    guard let kick else { return 0 }
+    let t = CGFloat((CACurrentMediaTime() - kick.start) / Self.kickTime)
+    return t >= 1 ? 0 : kick.degrees * sin(.pi * pow(t, 0.6)) * (1 - t * 0.4)
   }
 
   private func animate() {
@@ -194,6 +298,9 @@ final class ISABarButton: NSControl {
     ease(&hoverAmount, hovering && isEnabled ? 1 : 0, hovering ? 0.05 : 0.12)
     ease(&pressAmount, pressed ? 1 : 0, pressed ? 0.03 : 0.09)
     ease(&onAmount, isOn ? 1 : 0, 0.08)
+    if let w = wave { if now - w.start < Self.waveTime { moving = true } else { wave = nil } }
+    if let w = swap, !swapWaits { if now - w.start < Self.swapTime { moving = true } else { swap = nil } }
+    if let k = kick { if now - k.start < Self.kickTime { moving = true } else { kick = nil } }
     return moving
   }
 
@@ -249,78 +356,101 @@ final class ISABarButton: NSControl {
 
   private var grow: CGFloat { 1 + 0.06 * hoverAmount - 0.1 * pressAmount }
   private var alpha: CGFloat { (isEnabled ? 1 : 0.35) * (1 - 0.3 * pressAmount) }
-  private var highlight: NSColor { skin.ink.withAlphaComponent(max(hoverAmount * 0.12, onAmount * 0.17) + pressAmount * 0.04) }
+  private var highlight: NSColor { skin.ink.withAlphaComponent(max(hoverAmount * 0.12, skin.lit == nil ? onAmount * 0.17 : 0) + pressAmount * 0.04) }
+  /// A colour on the button, changed while the button is on so that it stays readable.
+  private func onLit(_ c: NSColor) -> NSColor { skin.lit == nil || onAmount < 0.01 ? c : ISABarPalette.mix(c, skin.litInk, onAmount) }
+  private var iconInk: NSColor { onLit(skin.icon ?? skin.ink) }
+
+  private func font(_ size: CGFloat, _ weight: NSFont.Weight, digits: Bool = false) -> NSFont {
+    let w = skin.fontWeight ?? weight
+    let f = digits ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: w) : NSFont.systemFont(ofSize: size, weight: w)
+    guard skin.fontDesign != .default, let d = f.fontDescriptor.withDesign(skin.fontDesign) else { return f }
+    return NSFont(descriptor: d, size: size) ?? f
+  }
 
   override func draw(_ dirtyRect: NSRect) {
     switch look {
-    case .icon: drawIcon()
-    case .labelled: drawLabelled()
-    case .chip(let accented): drawBox(accented: accented); drawRow(accented: accented)
-    case .segment: drawSegmentHighlight(); drawRow(accented: false)
+    case .icon: drawIconBackground(); withSwap { drawIcon() }
+    case .labelled: drawBackground(roundedCore, boxed: skin.boxed); withSwap { drawLabelled() }
+    case .chip(let accented): drawBackground(roundedCore, boxed: true); withSwap { drawRow(accented: accented) }
+    case .segment: drawSegmentBackground(); withSwap { drawRow(accented: false) }
     case .play: drawPlay()
     }
   }
 
-  private func drawIcon() {
-    let d = min(core.width, core.height)
+  private var roundedCore: NSBezierPath {
+    let r = min(cornerRadius, core.height / 2)
+    return NSBezierPath(roundedRect: core.insetBy(dx: 0.5, dy: 0.5), xRadius: r, yRadius: r)
+  }
+
+  /// Box (when there is one), the colours of a button that is on, and the shade under the mouse.
+  private func drawBackground(_ path: NSBezierPath, boxed: Bool) {
+    if boxed {
+      if let tint = skin.tint {
+        NSGradient(colors: [skin.palette.light.withAlphaComponent(tint), skin.palette.deep.withAlphaComponent(tint)])?.draw(in: path, angle: -45)
+        if ISABarPalette.luminance(skin.ink) < 0.5 { skin.fill.setFill(); path.fill() }
+      } else {
+        skin.fill.setFill()
+        path.fill()
+      }
+    }
+    if let lit = skin.lit, onAmount > 0.01 {
+      NSGradient(colors: lit.map { $0.withAlphaComponent(0.9 * onAmount) })?.draw(in: path, angle: -45)
+    }
     highlight.setFill()
-    NSBezierPath(ovalIn: NSRect(x: core.midX - d / 2, y: core.midY - d / 2, width: d, height: d)).fill()
+    path.fill()
+    if boxed, skin.edge.alphaComponent > 0 {
+      skin.edge.withAlphaComponent(min(1, skin.edge.alphaComponent + 0.16 * hoverAmount)).setStroke()
+      path.lineWidth = skin.line
+      path.stroke()
+    }
+  }
+
+  private func drawIconBackground() {
+    let d = min(core.width, core.height) - (skin.boxed ? 1 : 0)
+    drawBackground(NSBezierPath(ovalIn: NSRect(x: core.midX - d / 2, y: core.midY - d / 2, width: d, height: d)), boxed: skin.boxed)
+  }
+
+  private func drawIcon() {
     if let text { drawText(text, at: NSPoint(x: core.midX, y: core.midY), size: fontSize * grow, weight: .semibold) }
-    else { glyph.draw(center: NSPoint(x: core.midX, y: core.midY), size: iconSize * grow, color: skin.ink, alpha: alpha) }
+    else { drawGlyph(at: NSPoint(x: core.midX, y: core.midY), size: iconSize * grow) }
+  }
+
+  private func drawGlyph(at p: NSPoint, size: CGFloat) {
+    (shown?.glyph ?? glyph).draw(center: p, size: size, color: iconInk, alpha: alpha, line: skin.iconLine, turn: turned)
   }
 
   private func drawText(_ s: String, at c: NSPoint, size: CGFloat, weight: NSFont.Weight, color: NSColor? = nil) {
-    let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-    let t = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: (color ?? skin.ink).withAlphaComponent(alpha)])
+    let font = font(size, weight, digits: true)
+    let t = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: onLit(color ?? skin.ink).withAlphaComponent(alpha)])
     let w = t.size().width
     t.draw(at: NSPoint(x: c.x - w / 2, y: c.y - font.capHeight / 2 + font.descender))
   }
 
   private func drawLabelled() {
-    highlight.setFill()
-    let r = min(cornerRadius, core.height / 2)
-    NSBezierPath(roundedRect: core, xRadius: r, yRadius: r).fill()
     // Icon, 5 pt gap and the label, centred together (label 11.5 pt at an icon of 26).
-    let labelFont = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+    var labelFont = font(fontSize, .medium)
+    let wide = ((shown?.label ?? label) as NSString).size(withAttributes: [.font: labelFont]).width
+    if wide > core.width - 4 { labelFont = font(fontSize * max(0.7, (core.width - 4) / wide), .medium) }
     let line = ceil(labelFont.ascender - labelFont.descender)
     let gap = iconSize * 5 / 26
     let total = iconSize + gap + line
     let top = core.midY + total / 2
     let iconCentre = NSPoint(x: core.midX, y: top - iconSize / 2)
     if let text { drawText(text, at: iconCentre, size: iconSize * 0.66, weight: .semibold) }
-    else { glyph.draw(center: iconCentre, size: iconSize * grow, color: skin.ink, alpha: alpha) }
+    else { drawGlyph(at: iconCentre, size: iconSize * grow) }
     let style = NSMutableParagraphStyle()
     style.alignment = .center
     style.lineBreakMode = .byTruncatingTail
-    let t = NSAttributedString(string: label, attributes: [.font: labelFont, .paragraphStyle: style,
-                                                           .foregroundColor: skin.softInk.withAlphaComponent(alpha)])
+    let t = NSAttributedString(string: shown?.label ?? label, attributes: [.font: labelFont, .paragraphStyle: style,
+                                                           .foregroundColor: onLit(skin.softInk).withAlphaComponent(alpha)])
     t.draw(in: NSRect(x: core.minX, y: top - total, width: core.width, height: line))
   }
 
-  private func drawBox(accented: Bool) {
-    let r = min(cornerRadius, core.height / 2)
-    let path = NSBezierPath(roundedRect: core.insetBy(dx: 0.5, dy: 0.5), xRadius: r, yRadius: r)
-    if accented {
-      NSGradient(colors: [skin.palette.light.withAlphaComponent(0.16), skin.palette.deep.withAlphaComponent(0.16)])?
-        .draw(in: path, angle: -45)
-      if ISABarPalette.luminance(skin.ink) < 0.5 { skin.fill.setFill(); path.fill() }
-    } else {
-      skin.fill.setFill()
-      path.fill()
-    }
-    highlight.setFill()
-    path.fill()
-    let edge = accented ? ISABarPalette.mix(skin.palette.light, skin.palette.mid, 0.35).withAlphaComponent(0.45) : skin.edge
-    edge.withAlphaComponent(min(1, edge.alphaComponent + 0.16 * hoverAmount)).setStroke()
-    path.lineWidth = skin.line
-    path.stroke()
-  }
-
-  private func drawSegmentHighlight() {
-    guard hoverAmount + onAmount + pressAmount > 0.01 else { return }
-    highlight.setFill()
-    let r = core.insetBy(dx: 2, dy: 4 * core.height / 50)
-    NSBezierPath(roundedRect: r, xRadius: min(cornerRadius, r.height / 2), yRadius: min(cornerRadius, r.height / 2)).fill()
+  private func drawSegmentBackground() {
+    guard skin.boxed || hoverAmount + onAmount + pressAmount > 0.01 else { return }
+    let r = core.insetBy(dx: 2, dy: 4 * core.height / 50), c = min(cornerRadius, r.height / 2)
+    drawBackground(NSBezierPath(roundedRect: r, xRadius: c, yRadius: c), boxed: skin.boxed)
   }
 
   /// Icon, name and value in one centred row. When it is too long for the box, the row first
@@ -330,14 +460,14 @@ final class ISABarButton: NSControl {
     let pieces = { [self] in self.rowPieces($0, name: $1, accented: accented) }
     var k = rowScale
     var p = pieces(k, showsName)
-    if p.width > room { k = max(Self.smallestRow, k * room / p.width); p = pieces(k, showsName) }
+    if p.width > room { k = max(value == nil ? 0.66 : Self.smallestRow, k * room / p.width); p = pieces(k, showsName) }
     if p.width > room + 0.5 { k = 1; p = pieces(1, false) }
     let width = min(p.width, room)
     var x = core.midX - width / 2
     let icon = iconSize * k
-    glyph.draw(center: NSPoint(x: x + icon / 2, y: core.midY), size: icon * (1 - 0.06 * pressAmount), color: skin.ink, alpha: alpha)
+    drawGlyph(at: NSPoint(x: x + icon / 2, y: core.midY), size: icon * (1 - 0.06 * pressAmount))
     x += icon
-    let capHeight = NSFont.systemFont(ofSize: fontSize * k).capHeight
+    let capHeight = font(fontSize * k, .regular).capHeight
     for t in [p.key, p.value].compactMap({ $0 }) {
       x += p.gap
       let font = t.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
@@ -375,26 +505,29 @@ final class ISABarButton: NSControl {
 
   private func rowPieces(_ k: CGFloat, name: Bool, accented: Bool) -> (key: NSAttributedString?, value: NSAttributedString?, gap: CGFloat, width: CGFloat) {
     let gap = iconSize * 10 / 23 * k
-    let soft = value == nil ? skin.ink : skin.softInk
-    let key = name || value == nil ? NSAttributedString(string: label, attributes: [
-      .font: NSFont.systemFont(ofSize: fontSize * k, weight: accented || value == nil ? .semibold : .regular),
+    let soft = onLit(value == nil ? skin.ink : skin.softInk)
+    let key = name || value == nil ? NSAttributedString(string: shown?.label ?? label, attributes: [
+      .font: font(fontSize * k, accented || value == nil ? .semibold : .regular),
       .foregroundColor: soft.withAlphaComponent(alpha)]) : nil
     let v = value.map { NSAttributedString(string: $0, attributes: [
-      .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize * k, weight: .semibold),
-      .foregroundColor: skin.ink.withAlphaComponent(alpha)]) }
+      .font: font(fontSize * k, .semibold, digits: true),
+      .foregroundColor: onLit(skin.ink).withAlphaComponent(alpha)]) }
     let w = iconSize * k + (key.map { gap + $0.size().width } ?? 0) + (v.map { gap + $0.size().width } ?? 0)
     return (key, v, gap, w)
   }
 
   private func drawPlay() {
     let p = skin.palette
-    let d = core.width * (1 + 0.04 * hoverAmount - 0.05 * pressAmount)
+    // 0…1 while the wave runs.
+    let t = wave.map { min(1, CGFloat((CACurrentMediaTime() - $0.start) / Self.waveTime)) }
+    let swell = t.map { sin(.pi * min(1, $0 * 1.25)) } ?? 0
+    let d = core.width * (1 + 0.04 * hoverAmount - 0.05 * pressAmount + 0.05 * swell)
     let rect = NSRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)
     let disc = NSBezierPath(ovalIn: rect)
     if skin.glowRadius > 0.5, skin.glowAlpha > 0.01 {
       NSGraphicsContext.saveGraphicsState()
       let glow = NSShadow()
-      glow.shadowColor = p.mid.withAlphaComponent(min(1, skin.glowAlpha * (1 + 0.35 * hoverAmount)))
+      glow.shadowColor = p.mid.withAlphaComponent(min(1, skin.glowAlpha * (1 + 0.35 * hoverAmount + 0.9 * swell)))
       glow.shadowBlurRadius = skin.glowRadius
       glow.shadowOffset = .zero
       glow.set()
@@ -422,7 +555,39 @@ final class ISABarButton: NSControl {
     }
     NSGraphicsContext.restoreGraphicsState()
     if hoverAmount > 0.01 { NSColor(white: 1, alpha: 0.1 * hoverAmount).setFill(); disc.fill() }
-    glyph.draw(center: NSPoint(x: bounds.midX, y: bounds.midY), size: iconSize * grow, color: p.onAccent, alpha: 1)
+    let centre = NSPoint(x: bounds.midX, y: bounds.midY), size = iconSize * grow
+    guard let t, let old = wave?.from else {
+      glyph.draw(center: centre, size: size, color: p.onAccent, alpha: 1)
+      return
+    }
+    drawWave(t, in: disc, centre: centre, d: d)
+    // The old icon shrinks away, the new one springs in.
+    let out = min(1, t / 0.28)
+    if out < 1 { old.draw(center: centre, size: size * (1 - 0.6 * out), color: p.onAccent, alpha: 1 - out) }
+    let into = max(0, (t - 0.1) / 0.9)
+    if into > 0 {
+      let spring = 1 - exp(-7 * into) * cos(11 * into)
+      glyph.draw(center: centre, size: max(1, size * (0.35 + 0.65 * spring)), color: p.onAccent, alpha: min(1, into / 0.18))
+    }
+  }
+
+  /// A ring of light from the middle to the edge, a flash that fades, and a fine ring leaving the disc.
+  private func drawWave(_ t: CGFloat, in disc: NSBezierPath, centre: NSPoint, d: CGFloat) {
+    let fade = 1 - t, ease = 1 - fade * fade
+    NSGraphicsContext.saveGraphicsState()
+    disc.addClip()
+    let white = { (a: CGFloat) in NSColor(white: 1, alpha: max(0, a)) }
+    NSGradient(starting: white(0.45 * fade * fade), ending: white(0))?.draw(fromCenter: centre, radius: 0, toCenter: centre, radius: d * 0.5, options: [])
+    let r = d * 0.62 * ease, band = d * 0.17
+    var stops: [CGFloat] = [0, 0.5, 1]
+    NSGradient(colors: [white(0), white(0.7 * fade), white(0)], atLocations: &stops, colorSpace: .sRGB)?
+      .draw(fromCenter: centre, radius: max(0, r - band), toCenter: centre, radius: r + band, options: [])
+    NSGraphicsContext.restoreGraphicsState()
+    let reach = d / 2 + max(0, min(bleed - 2, d * 0.22)) * ease
+    let ring = NSBezierPath(ovalIn: NSRect(x: centre.x - reach, y: centre.y - reach, width: 2 * reach, height: 2 * reach))
+    ring.lineWidth = max(1, d * 0.03 * fade)
+    skin.palette.light.withAlphaComponent(0.8 * fade).setStroke()
+    ring.stroke()
   }
 }
 

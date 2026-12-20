@@ -116,7 +116,10 @@ final class ISAControlBar: NSView {
 
   private(set) var scale: CGFloat = 1
   private var hoverFraction: Double?
-  private var pendingSeek: (fraction: Double, at: CFTimeInterval)?
+  private var pendingSeek: PendingSeek?
+  /// A spot the player was sent to but hasn't reached: the knob waits there. It counts as reached within `near`
+  /// seconds, and after `limit` seconds the film's real position shows in any case.
+  private struct PendingSeek { let fraction: Double; let at: CFTimeInterval; var near = 8.0; var limit = 4.0 }
   private var showRemaining: Bool { UserDefaults.standard.object(forKey: "isaShowRemainingTime") as? Bool ?? true }
 
   /// Scale of the panels and of Isa for a window `width` points wide (the bar's own: ISABarFace).
@@ -134,7 +137,7 @@ final class ISAControlBar: NSView {
     face.autoresizingMask = [.width, .height]
     addSubview(face)
     addSubview(pointerAnchor)
-    face.tipsAllowed = { [weak self] in self?.isPanelOpen != true }
+    face.tipsAllowed = { [weak self] in self?.isPanelOpen != true && ISAControlBar.namesOnHover }
     for label in [face.elapsedLabel, face.remainingLabel] {
       label.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(toggleRemaining)))
     }
@@ -144,7 +147,7 @@ final class ISAControlBar: NSView {
     seekBar.onCommit = { [unowned self] f in
       guard player.info.state.active, let duration = player.info.videoDuration?.second, duration > 0 else { return }
       seekBar.value = f
-      pendingSeek = (f, CACurrentMediaTime())
+      pendingSeek = PendingSeek(fraction: f, at: CACurrentMediaTime())
       // Key frame seek: instant, also on a network drive. (Arrow keys still step exactly.)
       // Sent without waiting: on a network drive a seek can take a moment, and the bar (and the
       // whole window) must not stop moving meanwhile.
@@ -235,8 +238,30 @@ final class ISAControlBar: NSView {
   // MARK: Actions
 
   @objc private func playPause() { player.info.state == .paused ? player.resume() : player.pause() }
-  @objc private func skipBack() { player.seek(relativeSecond: -ISACenterControls.skipSeconds, option: .relative) }
-  @objc private func skipForward() { player.seek(relativeSecond: ISACenterControls.skipSeconds, option: .relative) }
+  @objc private func skipBack() { skip(-ISACenterControls.skipSeconds) }
+  @objc private func skipForward() { skip(ISACenterControls.skipSeconds) }
+  private func skip(_ seconds: Double) {
+    skipped(by: seconds)
+    player.seek(relativeSecond: seconds, option: .relative)
+  }
+
+  /// Show a skip (these buttons, the arrow keys) on the bar at once: the knob leaps there.
+  func skipped(by seconds: Double) {
+    guard player.info.state.active, let duration = player.info.videoDuration?.second, duration > 0, !seekBar.isDragging,
+          abs(seconds) >= 1 else { return }
+    let from = pendingSeek?.fraction ?? (player.info.videoPosition?.second ?? 0) / duration
+    let target = min(1, max(0, from + seconds / duration))
+    seekBar.leap(to: target, seconds: Int(seconds.rounded()))
+    (seconds < 0 ? face.backButton : face.forwardButton).turn(seconds < 0 ? 55 : -55)
+    pendingSeek = PendingSeek(fraction: target, at: CACurrentMediaTime(), near: min(8, abs(seconds) * 0.4), limit: 1.5)
+    refresh()
+  }
+
+  /// The name over a button the mouse rests on (off unless switched on in Settings).
+  static var namesOnHover: Bool {
+    get { UserDefaults.standard.bool(forKey: "isaBarNames") }
+    set { UserDefaults.standard.set(newValue, forKey: "isaBarNames") }
+  }
   @objc private func mute() { player.toggleMute() }
   @objc private func playNext() { player.navigateInPlaylist(nextMedia: true) }
   @objc private func togglePIP() {
@@ -286,6 +311,7 @@ final class ISAControlBar: NSView {
       self.panel = nil
       self.panelItem = nil
       b.isOn = false
+      self.face.panelCovers(nil)
       self.refresh()
     }
     panel = p
@@ -294,7 +320,12 @@ final class ISAControlBar: NSView {
     hidePreview()
     face.hideTip()
     if b.isHidden, pointerAnchor.frame.origin == .zero { pointerAnchor.setFrameOrigin(NSPoint(x: bounds.midX, y: 0)) }
-    p.show(in: host, above: b.isHidden ? pointerAnchor : b, floor: host.convert(NSPoint(x: 0, y: face.panelFloor), from: face).y)
+    p.show(in: host, above: b.isHidden ? pointerAnchor : b, floor: { [face] x in
+      let left = face.convert(NSPoint(x: x.lowerBound, y: 0), from: host).x
+      let covered = left...(left + x.upperBound - x.lowerBound)
+      face.panelCovers(covered)
+      return host.convert(NSPoint(x: 0, y: face.panelFloor(over: covered)), from: face).y
+    })
     pointerAnchor.setFrameOrigin(.zero)
   }
   /// The button the open panel belongs to.
@@ -516,7 +547,7 @@ final class ISAControlBar: NSView {
     let duration = info.videoDuration?.second ?? 0
     let position = info.videoPosition?.second ?? 0
     if let pending = pendingSeek, duration > 0,
-       abs(position / duration - pending.fraction) * duration < 8 || CACurrentMediaTime() - pending.at > 4 {
+       abs(position / duration - pending.fraction) * duration < pending.near || CACurrentMediaTime() - pending.at > pending.limit {
       pendingSeek = nil
     }
     let paused = info.state == .paused || !info.state.active
@@ -1006,6 +1037,10 @@ final class ISAControlBar: NSView {
     case "barwheel" where args.count > 3:
       // barwheel main|second <hue> <saturation>
       ISABarEditor.current?.mixer?.simulateDrag(main: args[1] == "main", hue: CGFloat(Double(args[2]) ?? 0), saturation: CGFloat(Double(args[3]) ?? 0))
+    case "barpick" where args.count > 2:
+      // barpick <title, _ for spaces> <place or value>: a list, slider or switch on the open Settings page, as a click does it
+      ISABarEditor.current?.simulatePick(args[1].replacingOccurrences(of: "_", with: " "), Double(args[2]) ?? 0)
+    case "barskip" where args.count > 1: mainWindow.showUI(); skip(Double(args[1]) ?? 15)
     case "barstyle" where args.count > 1:
       try? JSONEncoder().encode(ISABarDesign.current).write(to: URL(fileURLWithPath: args[1]))
     default: return false

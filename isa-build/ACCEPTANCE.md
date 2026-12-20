@@ -28,6 +28,23 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 20 Dec 2026 – button look, panels, animations, full screen (branch beta/playback-bar; test copy)
+
+| Check | Result | How |
+|---|---|---|
+| Look of all buttons and of one button, buttons that are on, reset | pass | `isa-ui barpick` works the Settings controls; saved values read back; screenshots in all four layouts |
+| Panels right above the seek bar, "Ends at" fades under them | pass | screenshots, info bar at 1440 wide |
+| Names on hover off by default, switch works | pass | screenshots |
+| Play / pause light, leaping dot for +15, -15 and the arrow keys | pass | window captures every 60 ms; 10 play/pause and 8 skips on 4K DV: 0 drops |
+| Defaults are the user's settings | pass | screenshots with no saved style, compared with the user's picture |
+| Full screen in and out, laptop | pass | fsrec.swift frame by frame: 4K DV 0 drops, 1080p 0 drops, paused, Fill screen; 4K60 loses 1 to 9 frames per switch |
+| Full screen in and out, LG | pass, 0 drops | fsrec.swift: RajaSaab DV, plain and with Fill screen |
+| barperf.py, RajaSaab 4K DV, all four layouts, in a window | pass, 0 drops | 4 s per step on the final build |
+| regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | the same three as before |
+| BKD-322 (4K60) drops about 70 frames in the first 2.5 s after opening, none later | open, not new | the build before this change: 71 to 75, this one: 70 to 73 |
+
+Not checked: ISA Mount films, the info bar's new defaults over a whole film.
+
 ### 20 Dec 2026 – playback bar settings: drag order, colour wheel, behaviour (branch beta/playback-bar; test copy)
 
 | Check | Result | How |

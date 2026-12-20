@@ -249,6 +249,8 @@ final class ISABarEditor: SettingsView {
   private var swatches: [ISABarSwatch] = []
   private var shownLayout: ISABarLayout?
   private var cardsTimer: Timer?
+  /// The button whose look is being changed; nil: all of them.
+  private var lookTarget: ISABarItem?
   private(set) var mixer: ISABarMixer?
   private(set) var arranger: ISABarArranger?
   /// Brings each control up to date with the saved style.
@@ -489,7 +491,7 @@ final class ISABarEditor: SettingsView {
     ])
 
     // Sizes
-    var sizes = [slider("Whole bar", ISABarStyle.sizeRange, \.size), slider("Buttons", ISABarStyle.buttonRange, \.buttonSize),
+    var sizes = [slider("Whole bar", ISABarStyle.sizeRange, \.size), slider("All buttons", ISABarStyle.buttonRange, \.buttonSize),
                  slider("Play button", ISABarStyle.playRange, \.playSize), slider("Seek bar thickness", ISABarStyle.seekRange, \.seekThickness)]
     if !own.hasTitleRow { sizes.append(slider("Bar width", ISABarStyle.widthRange, \.barWidth)) }
     sizes.append(slider("Volume slider length", ISABarStyle.volumeRange, \.volumeLength))
@@ -514,6 +516,8 @@ final class ISABarEditor: SettingsView {
     note.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
     box("Buttons", [buttons])
 
+    box("Look of the buttons", buttonLook())
+
     box("Size and shape", sizes)
 
     // What it shows
@@ -537,6 +541,113 @@ final class ISABarEditor: SettingsView {
   }
 
   @objc private func pickAccent(_ sender: ISABarSwatch) { ISABarDesign.edit { $0.accent = sender.id } }
+
+  func simulatePick(_ title: String, _ v: Double) {
+    func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+    guard let c = all(self).compactMap({ $0 as? NSControl }).first(where: { $0.accessibilityLabel() == title }) else { return }
+    switch c {
+    case let p as NSPopUpButton: p.selectItem(at: Int(v))
+    case let s as NSSwitch: s.state = v > 0 ? .on : .off
+    default: c.doubleValue = v
+    }
+    c.sendAction(c.action, to: c.target)
+  }
+
+  /// Background, colours, font and icons, for all buttons or for the one chosen at the top.
+  private func buttonLook() -> [NSView] {
+    let own = design
+    let targets: [ISABarItem?] = [nil] + ISABarItem.allCases
+    func now(_ s: ISABarStyle) -> ISABarButtonLook { s.look(for: lookTarget) }
+    func change(_ c: @escaping (inout ISABarButtonLook) -> Void) { ISABarDesign.edit(own) { [weak self] in $0.editLook(of: self?.lookTarget, c) } }
+
+    let which = ISABarActionPopUp()
+    which.setAccessibilityLabel("Buttons to change")
+    which.addItems(withTitles: ["All buttons"] + ISABarItem.allCases.map(\.name))
+    which.changed = { [weak self] i in self?.lookTarget = targets[i]; self?.update() }
+    let back = ISABarActionButton(title: "", target: nil, action: nil)
+    back.bezelStyle = .rounded
+    back.controlSize = .small
+    back.changed = { [weak self] in
+      let t = self?.lookTarget
+      ISABarDesign.edit(own) { s in if let t { s.ownLooks[t.rawValue] = nil } else { s.buttonLook = ISABarButtonLook() } }
+    }
+    updaters.append { [weak self] s in
+      let t = self?.lookTarget
+      which.selectItem(at: targets.firstIndex(of: t) ?? 0)
+      for (i, item) in ISABarItem.allCases.enumerated() { which.item(at: i + 1)?.title = item.name + (s.ownLooks[item.rawValue] == nil ? "" : " (own look)") }
+      back.title = t == nil ? "Original look" : "Same as all buttons"
+      back.isEnabled = t.map { s.ownLooks[$0.rawValue] != nil } ?? (s.buttonLook != ISABarButtonLook())
+    }
+
+    /// A list of ready choices and "Own colour" with a colour well.
+    func colour(_ title: String, detail: String? = nil, _ choices: [(String, String)], get: @escaping (ISABarStyle) -> String,
+                set: @escaping (String) -> Void) -> NSView {
+      let p = ISABarActionPopUp(), well = ISABarActionWell()
+      p.addItems(withTitles: choices.map(\.1) + ["Own colour"])
+      p.setAccessibilityLabel(title)
+      well.setAccessibilityLabel("\(title), own colour")
+      p.changed = { i in set(i < choices.count ? choices[i].0 : ISABarPalette.hexString(well.color)) }
+      well.changed = { set(ISABarPalette.hexString($0)) }
+      updaters.append { s in
+        let v = get(s), i = choices.firstIndex { $0.0 == v }
+        p.selectItem(at: i ?? choices.count)
+        well.isHidden = i != nil
+        if i == nil, let c = ISABarPalette.hex(v), ISABarPalette.hexString(well.color) != v { well.color = c }
+      }
+      return row(title, detail: detail, [well, p])
+    }
+
+    func popUp(_ title: String, _ choices: [(String, String)], _ path: WritableKeyPath<ISABarButtonLook, String>) -> NSView {
+      let p = ISABarActionPopUp()
+      p.addItems(withTitles: choices.map(\.1))
+      p.setAccessibilityLabel(title)
+      p.changed = { i in change { $0[keyPath: path] = choices[i].0 } }
+      updaters.append { s in p.selectItem(at: choices.firstIndex { $0.0 == now(s)[keyPath: path] } ?? 0) }
+      return row(title, [p])
+    }
+
+    /// `get` nil: as designed, shown as "Auto".
+    func amount(_ title: String, _ range: ClosedRange<Double>, get: @escaping (ISABarButtonLook) -> Double?, set: @escaping (inout ISABarButtonLook, Double) -> Void,
+                usable: @escaping (ISABarButtonLook) -> Bool = { _ in true }) -> NSView {
+      let s = ISABarActionSlider(value: range.lowerBound, minValue: range.lowerBound, maxValue: range.upperBound, target: nil, action: nil)
+      s.isContinuous = true
+      s.controlSize = .small
+      s.setAccessibilityLabel(title)
+      s.widthAnchor.constraint(equalToConstant: 170).isActive = true
+      let value = NSTextField(labelWithString: "")
+      value.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+      value.textColor = .secondaryLabelColor
+      value.alignment = .right
+      value.widthAnchor.constraint(equalToConstant: 44).isActive = true
+      s.changed = { v in change { set(&$0, min(range.upperBound, max(range.lowerBound, (v * 20).rounded() / 20))) } }
+      updaters.append { style in
+        let l = now(style), v = get(l)
+        if abs(s.doubleValue - (v ?? 0.15)) > 0.026 { s.doubleValue = v ?? 0.15 }
+        value.stringValue = v.map { "\(Int(($0 * 100).rounded()))%" } ?? "Auto"
+        s.isEnabled = usable(l)
+      }
+      return row(title, [s, value])
+    }
+
+    let inks = [("auto", "As designed"), ("accent", "The bar's colour")]
+    return [
+      row("Change", detail: "All buttons together, or one on its own such as Ask Isa", [back, which]),
+      colour("Background", [("auto", "As designed"), ("clear", "Clear box"), ("accent", "The bar's colour"), ("none", "None")],
+             get: { now($0).fill }, set: { v in change { $0.fill = v } }),
+      amount("Background strength", 0...1, get: \.opacity, set: { $0.opacity = $1 }, usable: { $0.fill != "none" }),
+      amount("Outline", 0...1, get: \.outline, set: { $0.outline = $1 }),
+      colour("Icon colour", inks, get: { now($0).icon }, set: { v in change { $0.icon = v } }),
+      colour("Text colour", inks, get: { now($0).text }, set: { v in change { $0.text = v } }),
+      popUp("Font", [("default", "Standard"), ("rounded", "Rounded"), ("serif", "Serif"), ("monospaced", "Typewriter")], \.font),
+      popUp("Font thickness", [("auto", "As designed"), ("light", "Light"), ("regular", "Regular"), ("medium", "Medium"),
+                               ("semibold", "Semibold"), ("bold", "Bold")], \.weight),
+      amount("Icon thickness", ISABarButtonLook.lineRange, get: { $0.iconLine }, set: { $0.iconLine = $1 }),
+      amount("Icon size", ISABarButtonLook.scaleRange, get: { $0.iconSize }, set: { $0.iconSize = $1 }),
+      amount("Text size", ISABarButtonLook.scaleRange, get: { $0.textSize }, set: { $0.textSize = $1 }),
+      colour("Buttons that are on", detail: "Fill screen, or the button of an open panel; for all buttons", [("accent", "The bar's colour"), ("white", "White shade")],
+             get: \.litColor, set: { v in ISABarDesign.edit(own) { $0.litColor = v } }),
+    ]
+  }
 
   /// How the bar works. Except for the subtitles these count for every layout.
   private func behaviour() -> [NSView] {
@@ -584,7 +695,19 @@ final class ISABarEditor: SettingsView {
       size.selectItem(at: C.sizeChoices.firstIndex { $0.value == C.sizeFactor } ?? 1)
       size.isEnabled = style.centreButtons
     }
+    func global(_ title: String, _ detail: String, _ get: @escaping () -> Bool, _ set: @escaping (Bool) -> Void) -> NSView {
+      let sw = ISABarActionSwitch()
+      sw.controlSize = .small
+      sw.setAccessibilityLabel(title)
+      sw.changed = set
+      updaters.append { _ in sw.state = get() ? .on : .off }
+      return row(title, detail: detail, [sw])
+    }
     return [
+      global("Names when pointing at a button", "With the button's key, in every layout",
+             { ISAControlBar.namesOnHover }, { ISAControlBar.namesOnHover = $0 }),
+      global("Animations", "Light in the play button, the dot leaping when you skip, in every layout",
+             { ISABarSlider.animationsOn }, { d.set($0, forKey: "isaBarAnimations") }),
       row("Hide the bar after", detail: "Once the mouse stops moving, in every layout", [hide]),
       row("Skip length", detail: "Back and forward buttons, in every layout", [skip]),
       row("Time on the right", detail: "A click on the time switches it too", [time]),
@@ -617,4 +740,20 @@ final class ISABarActionPopUp: NSPopUpButton {
 final class ISABarActionButton: NSButton {
   var changed: (() -> Void)? { didSet { target = self; action = #selector(act) } }
   @objc private func act() { changed?() }
+}
+
+final class ISABarActionWell: NSColorWell {
+  var changed: ((NSColor) -> Void)?
+  init() {
+    super.init(frame: .zero)
+    if #available(macOS 13.0, *) { colorWellStyle = .minimal }
+    color = ISABarPalette.hex(0x38A8FF)
+    target = self
+    action = #selector(act)
+    translatesAutoresizingMaskIntoConstraints = false
+    widthAnchor.constraint(equalToConstant: 44).isActive = true
+    heightAnchor.constraint(equalToConstant: 22).isActive = true
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  @objc private func act() { changed?(color) }
 }

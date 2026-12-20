@@ -186,16 +186,17 @@ final class ISAMenuPanel: NSView {
   // MARK: Placement
 
   /// Show above `button`, inside `host` (the window's content view), staying clear of `floor`
-  /// (the top of the control bar, in `host` coordinates).
-  func show(in host: NSView, above button: NSView, floor: CGFloat) {
+  /// (the top of the control bar between two x positions, in `host` coordinates).
+  func show(in host: NSView, above button: NSView, floor floorOver: (ClosedRange<CGFloat>) -> CGFloat) {
     anchor = button
-    let headingHeight = round(44 * scale)
-    let maxHeight = max(round(140 * scale), host.bounds.height - floor - round(56 * scale))
-    let height = min(maxHeight, headingHeight + contentHeight + pad)
     let width = naturalWidth
     let buttonRect = button.convert(button.bounds, to: host)
     let margin = round(12 * scale)
     let x = min(max(margin, buttonRect.midX - width / 2), host.bounds.width - width - margin)
+    let floor = floorOver(x...(x + width))
+    let headingHeight = round(44 * scale)
+    let maxHeight = max(round(140 * scale), host.bounds.height - floor - round(56 * scale))
+    let height = min(maxHeight, headingHeight + contentHeight + pad)
     frame = NSRect(x: x, y: floor + round(6 * scale), width: width, height: height)
     effect.frame = bounds
     heading.frame = NSRect(x: round(18 * scale), y: height - headingHeight + round(12 * scale),

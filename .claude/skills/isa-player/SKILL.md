@@ -439,7 +439,7 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   `isaPreviews`, `isaPreviewBackgroundOnNetwork`, `isaPreviewCacheMB`, `isaPreviewLog` (→ /tmp/isa-preview.log),
   `isaPreviewHwdec`.
 - **Playback bar, four layouts (branch `beta/playback-bar`, 19 Dec; in the Beta app until he says merge)**:
-  `pill` (slim pill, default), `info` (title, badges, play in the exact centre, labelled boxes), `panel` (one
+  `pill` (slim pill), `info` (default: title, badges, play in the exact centre, labelled boxes), `panel` (one
   labelled panel), `capsules` (title, grouped capsules). He approved pictures of these four: keep the
   labelled boxes the same width with equal gaps, only a small glow, no live blur over the video.
   - `ISABarDesign.swift`: layouts, buttons, palettes, themes and `ISABarStyle`, saved per layout as JSON
@@ -464,8 +464,27 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
     so it adds up with Fill screen). Read the user's position with `isaUserSubPos`, never sub-pos itself.
   - Hiding all buttons and showing them again in `layout()` ends the hover of the one under the mouse; hide
     only those without a place.
-  - Tests: `isa-ui barlayout|barset|barreset|barframes|bartip|baredit|barstyle|bardrag|barwheel`; `barperf.py` counts drops with the bar up.
+  - Look of the buttons: `ISABarButtonLook` (`buttonLook` for all, `ownLooks[id]` for one that differs, "auto"/nil = as designed)
+    is turned into a `Skin` by `ISABarFace.dressed`. Buttons that are on use `litColor` ("accent" by default; the user disliked grey-white).
+  - Panels open right above the seek bar: `panelFloor(over:)` only goes higher when the film's name, badges or small buttons are
+    under the panel; "Ends at" fades out instead (`panelCovers`).
+  - Names on hover (`isaBarNames`) are off by default; the user doesn't want them.
+  - Effects (`ISABarButton.effectsOn`: `isaBarAnimations` on and no Reduce Motion): play/pause wave drawn by the button's own timer;
+    `ISABarSlider.leap(to:seconds:)` for skips. 15 s of a long film is a few points only, so the dot leaps further and springs back.
+    `ISAControlBar.skipped(by:)` shows a skip from the bar, the arrow keys or the menu; it only shows, the caller seeks.
+  - Defaults (`ISABarStyle.init(for:)`) are the user's own settings of 20 Dec 2026: info bar first, 1A40FB to 00E0DC, glow 1.2.
+  - A button whose icon changes (Full screen and Exit) swaps faces (`startSwap`, 0.42 s); during the full screen move it waits (`holdSwaps`).
+  - Tests: `isa-ui barlayout|barset|barreset|barframes|bartip|baredit|barstyle|bardrag|barwheel|barpick <title> <value>|barskip <s>`; `barperf.py` counts drops with the bar up.
   - A file opened from Finder replaces the one playing (`alwaysOpenInNewWindow` default false).
+- **Full screen (`glideFullScreen` in MainWindowController)**: the window takes the screen's size at once and its content layer
+  glides (bounds, position, scale); on the way back the window shrinks at the end. Resizing the window step by step, as upstream
+  does, lays the bar out again for every step and stalled the film. Lessons:
+  - The film's GL thread commits its own pictures. Window size, picture and animations must reach the screen in one step with that
+    thread held (`ViewLayer.isaInOneStep`), or a far too big or small picture shows for up to 50 ms (seen with 4K, not with 1080p).
+  - Below the notch the full screen window ends at `visibleFrame.maxY`, not at the safe area (5 pt off).
+  - macOS itself holds the film picture about 0.14 s as it ends the switch; upstream's way has that too.
+  - Check with `isa-build/tools/fsrec.swift` (every frame of the display). A low idle time is not enough to know the user is away:
+    look at what is on that display first (a film in a browser on the LG was covered for a few seconds on 20 Dec).
 - **Seek bar (`ISABarSlider`)**: all CALayers with CABasicAnimation glides, so it keeps moving when
   the main thread is busy (a timer-drawn knob froze on ISA Mount while a seek waited on the network).
   Bar seeks are async (`seek <t> absolute+keyframes`); the knob sets off on mouse down and the bar

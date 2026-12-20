@@ -488,6 +488,22 @@ class ViewLayer: CAOpenGLLayer {
     }
   }
 
+  /// Change the window's size, layers and animations in one step that reaches the screen whole. The film's
+  /// own thread waits until then: its picture for the new size would show in the old window, or the other
+  /// way round, for a few frames (a far too big or too small picture, 50 ms in 4K).
+  /// `change` gets a closure that draws the current picture at the new size.
+  func isaInOneStep(_ change: (_ draw: () -> Void) -> Void) {
+    mainThreadPriorityLock.beforeLocking()
+    displayLock.lock()
+    mainThreadPriorityLock.afterLocked()
+    defer { displayLock.unlock() }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    change { forceDraw = true; super.display() }
+    CATransaction.commit()
+    CATransaction.flush()
+  }
+
   func update(force: Bool = false) {
     mpvGLQueue.async { [self] in
       // ISA black bar zoom hand-over: draw this frame inside one transaction with the new

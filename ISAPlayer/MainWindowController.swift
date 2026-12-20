@@ -1490,11 +1490,73 @@ class MainWindowController: PlayerWindowController {
     return [window]
   }
 
+  /// The window jumps to the size of the screen at once, and its content, drawn at that size, glides from
+  /// the old place to the new one (or back). Only layers move, so it runs at the screen's refresh rate
+  /// while the film plays on; resizing the window step by step laid everything out again for every step.
+  private func glideFullScreen(entering: Bool, window: NSWindow, small: NSRect, full: NSRect, duration: TimeInterval) {
+    guard !Preference.bool(for: .disableAnimations), let layer = window.contentView?.layer else {
+      window.setFrame(entering ? full : small, display: true)
+      return
+    }
+    ISABarButton.holdSwaps = true
+    let (opaque, background, shadow) = (window.isOpaque, window.backgroundColor, window.hasShadow)
+    let bar = isaControlBar?.layer
+    videoView.videoLayer.isaInOneStep { draw in
+      window.isOpaque = false
+      window.backgroundColor = .clear
+      window.hasShadow = false
+      if entering {
+        window.setFrame(full, display: true)
+        window.layoutIfNeeded()
+        draw()
+      }
+      layer.masksToBounds = true
+      // The part of the full size content with the old window's shape, at the old window's size.
+      let s = max(small.width / full.width, small.height / full.height)
+      let size = NSSize(width: min(full.width, small.width / s), height: min(full.height, small.height / s))
+      let b = layer.bounds, a = layer.anchorPoint
+      let crop = CGRect(x: (b.width - size.width) / 2, y: (b.height - size.height) / 2, width: size.width, height: size.height)
+      let place = CGPoint(x: small.minX - full.minX + a.x * size.width * s, y: small.minY - full.minY + a.y * size.height * s)
+      func move(_ key: String, _ old: Any, _ new: Any) -> CABasicAnimation {
+        let m = CABasicAnimation(keyPath: key)
+        (m.fromValue, m.toValue) = entering ? (old, new) : (new, old)
+        return m
+      }
+      func run(_ moves: [CABasicAnimation], on l: CALayer) {
+        let g = CAAnimationGroup()
+        g.animations = moves
+        g.duration = duration
+        g.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.0, 0.14, 1)
+        g.isRemovedOnCompletion = false
+        g.fillMode = .both
+        l.add(g, forKey: "isa.fullScreen")
+      }
+      run([move("bounds", crop, b), move("position", place, layer.position), move("transform.scale", s, 1)], on: layer)
+      // The bar keeps its distance from the visible bottom edge.
+      if let bar { run([move("transform.translation.y", crop.minY, 0)], on: bar) }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [self] in
+      videoView.videoLayer.isaInOneStep { draw in
+        layer.removeAnimation(forKey: "isa.fullScreen")
+        bar?.removeAnimation(forKey: "isa.fullScreen")
+        layer.masksToBounds = false
+        if !entering {
+          window.setFrame(small, display: true)
+          window.layoutIfNeeded()
+          draw()
+        }
+        window.isOpaque = opaque
+        window.backgroundColor = background
+        window.hasShadow = shadow
+      }
+      ISABarButton.holdSwaps = false
+    }
+  }
+
   func window(_ window: NSWindow, startCustomAnimationToEnterFullScreenOn screen: NSScreen, withDuration duration: TimeInterval) {
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = duration
-      window.animator().setFrame(screen.frame, display: true, animate: !Preference.bool(for: PK.disableAnimations))
-    }, completionHandler: nil)
+    var full = screen.frame
+    if screen.cameraHousingHeight != nil { full.size.height = screen.visibleFrame.maxY - full.minY }   // under the notch
+    glideFullScreen(entering: true, window: window, small: window.frame, full: full, duration: duration)
   }
 
   func window(_ window: NSWindow, startCustomAnimationToExitFullScreenWithDuration duration: TimeInterval) {
@@ -1502,12 +1564,7 @@ class MainWindowController: PlayerWindowController {
       NSMenu.setMenuBarVisible(false)
     }
     let priorWindowedFrame = fsState.priorWindowedFrame!
-
-    NSAnimationContext.runAnimationGroup({ context in
-      context.duration = duration
-      window.animator().setFrame(priorWindowedFrame, display: true, animate: !Preference.bool(for: PK.disableAnimations))
-    }, completionHandler: nil)
-
+    glideFullScreen(entering: false, window: window, small: priorWindowedFrame, full: window.frame, duration: duration)
     NSMenu.setMenuBarVisible(true)
   }
 

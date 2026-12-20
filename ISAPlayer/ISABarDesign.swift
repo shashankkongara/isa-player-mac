@@ -13,6 +13,8 @@ import Cocoa
 
 extension Notification.Name {
   /// The layout or one of its settings changed.
+  /// The window has its new size: buttons that waited may change their face now.
+  static let isaBarSwapsReleased = Notification.Name("com.isaplayer.app.barSwapsReleased")
   static let isaBarDesignChanged = Notification.Name("com.isaplayer.app.barDesignChanged")
 }
 
@@ -53,15 +55,20 @@ enum ISABarLayout: String, CaseIterable {
 
   var defaultZones: [[ISABarItem]] {
     switch self {
-    case .pill: [[.audio, .subtitles], [.speed, .isa, .fill, .fullScreen, .pip, .next, .settings]]
-    case .info: [[.fill, .fullScreen, .pip, .settings], [.next, .isa], [.speed, .audio, .subtitles]]
+    case .pill: [[.audio, .subtitles], [.speed, .isa, .fill, .settings, .fullScreen, .pip, .next]]
+    case .info: [[], [.next, .speed, .isa, .settings], [.audio, .pip, .subtitles, .fill, .fullScreen]]
     case .panel: [[.subtitles, .audio, .speed], [.isa, .fill, .pip, .fullScreen, .next, .settings]]
     case .capsules: [[.next], [.audio, .subtitles, .speed], [.isa, .fill, .fullScreen, .pip, .settings]]
     }
   }
 
   var defaultHidden: Set<ISABarItem> {
-    self == .panel ? [.next, .settings] : self == .pill ? [.pip, .next, .settings] : [.pip, .settings]
+    switch self {
+    case .pill: [.pip, .next]
+    case .info: [.pip]
+    case .panel: [.next, .settings]
+    case .capsules: [.pip, .settings]
+    }
   }
 }
 
@@ -211,6 +218,57 @@ enum ISABarTheme: String, CaseIterable {
   }
 }
 
+// MARK: - Look of the buttons
+
+/// Look of the bar's buttons, for all of them or for one. A colour is "auto" (as designed), "accent"
+/// (the bar's colour) or a code like "FF8800"; the background can also be "clear" (a see-through box) or "none".
+struct ISABarButtonLook: Codable, Equatable {
+  var fill = "auto"
+  /// Strength of the background and of the outline, 0…1; nil = as designed.
+  var opacity: Double?
+  var outline: Double?
+  var icon = "auto"
+  var text = "auto"
+  /// "default", "rounded", "serif" or "monospaced".
+  var font = "default"
+  /// "auto", "light", "regular", "medium", "semibold" or "bold".
+  var weight = "auto"
+  /// Line thickness of the icons, size of icons and text; 1 = as designed.
+  var iconLine = 1.0
+  var iconSize = 1.0
+  var textSize = 1.0
+
+  static let lineRange = 0.5...1.6
+  static let scaleRange = 0.7...1.3
+
+  init() {}
+
+  /// Values another version didn't know get the default.
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    func text(_ k: CodingKeys, _ d: String) -> String { (try? c.decodeIfPresent(String.self, forKey: k)).flatMap { $0 } ?? d }
+    func number(_ k: CodingKeys) -> Double? { (try? c.decodeIfPresent(Double.self, forKey: k)).flatMap { $0 } }
+    func within(_ k: CodingKeys, _ r: ClosedRange<Double>) -> Double { number(k).map { min(r.upperBound, max(r.lowerBound, $0)) } ?? 1 }
+    fill = text(.fill, "auto")
+    opacity = number(.opacity).map { min(1, max(0, $0)) }
+    outline = number(.outline).map { min(1, max(0, $0)) }
+    icon = text(.icon, "auto")
+    self.text = text(.text, "auto")
+    font = text(.font, "default")
+    weight = text(.weight, "auto")
+    iconLine = within(.iconLine, Self.lineRange)
+    iconSize = within(.iconSize, Self.scaleRange)
+    textSize = within(.textSize, Self.scaleRange)
+  }
+
+  var fontDesign: NSFontDescriptor.SystemDesign {
+    ["rounded": .rounded, "serif": .serif, "monospaced": .monospaced][font] ?? .default
+  }
+  var fontWeight: NSFont.Weight? {
+    ["light": .light, "regular": .regular, "medium": .medium, "semibold": .semibold, "bold": .bold][weight]
+  }
+}
+
 // MARK: - One layout's settings
 
 struct ISABarStyle: Codable, Equatable {
@@ -250,11 +308,22 @@ struct ISABarStyle: Codable, Equatable {
   /// Subtitles move above the bar while it shows.
   var liftSubtitles = true
 
+  /// Look of all buttons, and of single ones that differ (by the button's id).
+  var buttonLook = ISABarButtonLook()
+  var ownLooks: [String: ISABarButtonLook] = [:]
+  /// Buttons that are on (Fill screen, an open panel): "accent", "white" or a colour code.
+  var litColor = "accent"
+
   var zones: [[ISABarItem]] = []
   var hidden: Set<ISABarItem> = []
 
   init(for layout: ISABarLayout) {
+    // The user's own choices of 20 Dec 2026: blue to teal, a little more glow, the info bar smaller with bigger buttons.
+    (accent, customStart, customEnd, customRule) = ("custom", "1A40FB", "00E0DC", "free")
+    glow = 1.2
     movingLight = !layout.hasTitleRow
+    if layout == .info { (size, buttonSize, playSize, seekThickness) = (0.75, 1.1, 1.2, 1.55) }
+    if layout == .panel { (size, barWidth, bottomGap) = (0.7, 1.15, 1.35) }
     zones = layout.defaultZones
     hidden = layout.defaultHidden
   }
@@ -317,6 +386,15 @@ struct ISABarStyle: Codable, Equatable {
 
   var themeValue: ISABarTheme { ISABarTheme(rawValue: theme) ?? .original }
 
+  func look(for item: ISABarItem?) -> ISABarButtonLook { item.flatMap { ownLooks[$0.rawValue] } ?? buttonLook }
+
+  /// Change the look of one button, or of all that have none of their own (nil).
+  mutating func editLook(of item: ISABarItem?, _ change: (inout ISABarButtonLook) -> Void) {
+    var l = look(for: item)
+    change(&l)
+    if let item { ownLooks[item.rawValue] = l == buttonLook ? nil : l } else { buttonLook = l }
+  }
+
   /// Put a button into a group, before its `index`-th shown button; nil hides it (it keeps its place for later).
   mutating func place(_ item: ISABarItem, in zone: Int?, at index: Int) {
     guard let zone, zones.indices.contains(zone) else { hidden.insert(item); return }
@@ -335,6 +413,7 @@ struct ISABarStyle: Codable, Equatable {
   mutating func takeColours(from o: ISABarStyle) {
     (accent, customStart, customEnd, customRule) = (o.accent, o.customStart, o.customEnd, o.customRule)
     (theme, background, glow) = (o.theme, o.background, o.glow)
+    (buttonLook, ownLooks, litColor) = (o.buttonLook, o.ownLooks, o.litColor)
   }
 }
 
@@ -345,7 +424,7 @@ enum ISABarDesign {
   private static var styles: [ISABarLayout: ISABarStyle] = [:]
 
   static var layout: ISABarLayout {
-    get { ISABarLayout(rawValue: d.string(forKey: "isaBarLayout") ?? "") ?? .pill }
+    get { ISABarLayout(rawValue: d.string(forKey: "isaBarLayout") ?? "") ?? .info }
     set {
       guard newValue != layout else { return }
       d.set(newValue.rawValue, forKey: "isaBarLayout")

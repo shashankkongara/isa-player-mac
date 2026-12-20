@@ -438,13 +438,15 @@ final class ISABarSlider: NSView {
   }
 
   /// A ring that spreads out from the spot just chosen.
-  func pulse() {
+  func pulse() { pulse(at: value, after: 0) }
+
+  private func pulse(at fraction: Double, after delay: CFTimeInterval) {
     guard ISABarSlider.animationsOn, growsOnHover else { return }
     let d = max(knobDiameter, trackHeight * 4)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     ring.path = CGPath(ellipseIn: CGRect(x: -d / 2, y: -d / 2, width: d, height: d), transform: nil)
-    ring.position = CGPoint(x: x(for: value), y: bounds.midY)
+    ring.position = CGPoint(x: x(for: fraction), y: bounds.midY)
     ring.lineWidth = max(1, trackHeight * 0.5)
     CATransaction.commit()
     let grow = CABasicAnimation(keyPath: "transform.scale")
@@ -457,7 +459,109 @@ final class ISABarSlider: NSView {
     group.animations = [grow, fade]
     group.duration = 0.55
     group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    group.beginTime = delay > 0 ? ring.convertTime(CACurrentMediaTime(), from: nil) + delay : 0
     ring.add(group, forKey: "pulse")
+  }
+
+  // MARK: Skips
+
+  private let ghosts = CAReplicatorLayer()
+  private let ghost = CALayer()
+  private let jumpText = CATextLayer()
+  private var lastJump: (seconds: Int, at: CFTimeInterval) = (0, 0)
+
+  /// A skip: the knob leaps from where it was to its new place with a trail behind it, lands with a
+  /// small bounce and a ring, and the seconds float beside it. Set `value` right after this call.
+  func leap(to target: Double, seconds: Int) {
+    guard ISABarButton.effectsOn, window != nil, !isHiddenOrHasHiddenAncestor, seconds != 0 else { return }
+    let now = CACurrentMediaTime(), d = knobDiameter, height = d * 1.15, time = 0.42
+    // Quick skips one after the other count up: +15, +30, +45.
+    let total = now - lastJump.at < 0.9 && (lastJump.seconds > 0) == (seconds > 0) ? lastJump.seconds + seconds : seconds
+    lastJump = (total, now)
+    let x0 = (knob.presentation() ?? knob).position.x, x1 = x(for: target), y = bounds.midY
+
+    let hop = CAKeyframeAnimation(keyPath: "transform.translation.y")
+    hop.values = [0, height, 0, height * 0.24, 0]
+    hop.keyTimes = [0, 0.32, 0.66, 0.83, 1]
+    hop.timingFunctions = [.easeOut, .easeIn, .easeOut, .easeIn].map { CAMediaTimingFunction(name: $0) }
+    hop.duration = time / 0.66
+    // On a long film the seconds are only a few points: leap further in that direction and spring back.
+    let extra = max(0, d * 1.5 - abs(x1 - x0)) * (seconds > 0 ? 1 : -1)
+    let reach = CAKeyframeAnimation(keyPath: "transform.translation.x")
+    reach.values = [0, extra * 0.6, extra, extra * 0.35, 0]
+    reach.keyTimes = hop.keyTimes
+    reach.timingFunctions = [.linear, .linear, .easeInEaseOut, .easeOut].map { CAMediaTimingFunction(name: $0) }
+    let leap = CAAnimationGroup()
+    leap.animations = [hop, reach]
+    leap.duration = hop.duration
+    knob.add(leap, forKey: "leap")
+    knobGlow.add(leap, forKey: "leap")
+
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    if ghosts.superlayer == nil {
+      ghosts.addSublayer(ghost)
+      ghosts.instanceCount = 6
+      ghosts.instanceDelay = 0.028
+      ghosts.instanceAlphaOffset = -0.15
+      layer?.insertSublayer(ghosts, below: knobGlow)
+      jumpText.alignmentMode = .center
+      jumpText.opacity = 0
+      jumpText.actions = ["contents": NSNull(), "string": NSNull()]
+      jumpText.shadowColor = NSColor.black.cgColor
+      jumpText.shadowOpacity = 0.7
+      jumpText.shadowRadius = 2
+      jumpText.shadowOffset = .zero
+      layer?.addSublayer(jumpText)
+    }
+    ghosts.frame = bounds
+    let g = d * 0.8
+    ghost.bounds = CGRect(x: 0, y: 0, width: g, height: g)
+    ghost.cornerRadius = g / 2
+    ghost.backgroundColor = skin.palette.light.cgColor
+    ghost.opacity = 0
+    ghost.position = CGPoint(x: x1, y: y)
+    let font = NSFont.monospacedDigitSystemFont(ofSize: max(8, d * 0.86), weight: .bold)
+    let text = NSAttributedString(string: "\(total > 0 ? "+" : "−")\(abs(total)) s", attributes: [.font: font, .foregroundColor: skin.ink])
+    let size = text.size()
+    jumpText.contentsScale = window?.backingScaleFactor ?? 2
+    jumpText.string = text
+    jumpText.bounds = CGRect(x: 0, y: 0, width: ceil(size.width) + 4, height: ceil(size.height))
+    // On the side the knob goes to, inside the bar.
+    let side = (d * 1.9 + size.width / 2) * (total > 0 ? 1 : -1)
+    let wanted = x1 + side, edge = size.width / 2 + inset
+    let tx = wanted < edge || wanted > bounds.width - edge ? x1 - side : wanted
+    jumpText.position = CGPoint(x: tx, y: y + d * 1.05)
+    CATransaction.commit()
+
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: x0, y: y))
+    path.addQuadCurve(to: CGPoint(x: x1 + extra, y: y), control: CGPoint(x: (x0 + x1 + extra) / 2, y: y + 2 * height))
+    let fly = CAKeyframeAnimation(keyPath: "position")
+    fly.path = path
+    fly.calculationMode = .paced
+    let seen = CAKeyframeAnimation(keyPath: "opacity")
+    seen.values = [0.75, 0.6, 0]
+    let shrink = CABasicAnimation(keyPath: "transform.scale")
+    shrink.fromValue = 1
+    shrink.toValue = 0.35
+    let trail = CAAnimationGroup()
+    trail.animations = [fly, seen, shrink]
+    trail.duration = time
+    ghost.add(trail, forKey: "trail")
+
+    let show = CAKeyframeAnimation(keyPath: "opacity")
+    show.values = [0, 1, 1, 0]
+    show.keyTimes = [0, 0.14, 0.65, 1]
+    let rise = CABasicAnimation(keyPath: "transform.translation.y")
+    rise.fromValue = -d * 0.3
+    rise.toValue = d * 0.1
+    rise.timingFunction = CAMediaTimingFunction(name: .easeOut)
+    let word = CAAnimationGroup()
+    word.animations = [show, rise]
+    word.duration = 0.95
+    jumpText.add(word, forKey: "word")
+    pulse(at: target, after: hop.duration * 0.83)
   }
 
   /// For tests without a mouse (`isa-ui hover` / `press` / `release`).

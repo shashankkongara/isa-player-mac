@@ -307,6 +307,30 @@ final class ISABarFace: NSView {
   /// Menu panels open above this: the film's name stays readable.
   var panelFloor: CGFloat { layoutSubtreeIfNeeded(); return titleRow.isHidden ? max(seekTop, panel.isHidden ? 0 : panel.frame.maxY) : bounds.height }
 
+  /// The same for a panel between these x positions: right above the seek bar, unless it would cover
+  /// something in the film's title line there (name, badges, small buttons). "Ends at" makes way instead.
+  func panelFloor(over x: ClosedRange<CGFloat>) -> CGFloat {
+    layoutSubtreeIfNeeded()
+    let low = max(seekTop, panel.isHidden ? 0 : panel.frame.maxY)
+    guard !titleRow.isHidden else { return low }
+    var taken: [NSRect] = titleLabel.isHidden ? [] : [titleLabel.frame]
+    if !subtitleLabel.isHidden {
+      var r = subtitleLabel.frame   // the label runs across the bar, its text doesn't
+      r.size.width = min(r.width, width(of: subtitleLabel))
+      taken.append(r)
+    }
+    taken += badgeViews.filter { !$0.0.isHidden }.map(\.0.frame)
+    taken += items.values.filter { !$0.isHidden && $0.frame.minY > seekTop - 4 * s }.map(\.coreFrame)
+    let gap = 12 * s
+    return taken.filter { $0.maxX + gap > x.lowerBound && $0.minX - gap < x.upperBound }.map(\.maxY).reduce(low, max)
+  }
+
+  /// Where an open panel covers the bar, nil without one: "Ends at" fades out under it.
+  func panelCovers(_ x: ClosedRange<CGFloat>?) {
+    let under = x.map { endsLabel.frame.maxX + 12 * s > $0.lowerBound && endsLabel.frame.minX - 12 * s < $0.upperBound } ?? false
+    NSAnimationContext.runAnimationGroup { $0.duration = 0.14; endsLabel.animator().alphaValue = under ? 0 : 1 }
+  }
+
   // MARK: Layout
 
   private func snap(_ v: CGFloat) -> CGFloat {
@@ -360,6 +384,12 @@ final class ISABarFace: NSView {
     case .info: layoutInfo(r)
     case .capsules: layoutCapsules(r)
     }
+    for (item, b) in items {
+      let l = style.look(for: item)
+      b.iconSize *= CGFloat(l.iconSize)
+      b.fontSize *= CGFloat(l.textSize)
+    }
+    for b in [backButton, forwardButton, muteButton] { b.iconSize *= CGFloat(style.buttonLook.iconSize) }
     for b in allButtons { b.isHidden = !placed.contains(ObjectIdentifier(b)) }
     for d in dividers.dropFirst(usedDividers) { d.isHidden = true }
     let top = seekBar.bandFrame.maxY + 6 * s
@@ -401,15 +431,21 @@ final class ISABarFace: NSView {
     var onSurface = plain
     onSurface.ink = theme.ink
     onSurface.softInk = theme.softInk(panel: !overFilm)
+    let lit = litColours(p)
     for (item, b) in items {
       b.look = look(of: item)
       let surface = !overFilm || b.look == .segment || (design == .capsules && zone(of: item) == 2)
         || { if case .chip(let accented) = b.look { return !accented || theme == .light }; return false }()
-      b.skin = surface ? onSurface : plain
+      var skin = surface ? onSurface : plain
+      (skin.lit, skin.litInk) = lit
+      b.skin = dressed(skin, style.look(for: item), b.look, p)
     }
-    for b in [backButton, forwardButton] { b.look = .icon; b.skin = overFilm ? plain : onSurface }
+    // Skips and mute follow the icons of all buttons, without a background.
+    var icons = style.buttonLook
+    (icons.fill, icons.opacity, icons.outline) = ("auto", nil, nil)
+    for b in [backButton, forwardButton] { b.look = .icon; b.skin = dressed(overFilm ? plain : onSurface, icons, .icon, p) }
     muteButton.look = .icon
-    muteButton.skin = overFilm && design != .capsules ? plain : onSurface
+    muteButton.skin = dressed(overFilm && design != .capsules ? plain : onSurface, icons, .icon, p)
     var play = plain
     let (radius, alpha): (CGFloat, CGFloat) = switch design {
     case .pill: (12, 0.45)
@@ -451,6 +487,45 @@ final class ISABarFace: NSView {
     vol.glowRadius = overFilm ? 0 : seek.glowRadius * 0.8
     volumeSlider.trackHeight = max(2, (design == .pill ? 6 : design == .panel ? 5 : 4) * s)
     volumeSlider.skin = vol
+  }
+
+  /// Buttons that are on: the colours of the play button, or the chosen one.
+  private func litColours(_ p: ISABarPalette) -> ([NSColor]?, NSColor) {
+    if style.litColor == "white" { return (nil, .white) }
+    guard let c = ISABarPalette.hex(style.litColor) else { return ([p.light, p.mid, p.deep], p.onAccent) }
+    return ([c, c], ISABarPalette.luminance(c) > 0.68 ? ISABarPalette.hex(0x10131A) : .white)
+  }
+
+  /// `base` with the look chosen in Settings.
+  private func dressed(_ base: ISABarButton.Skin, _ l: ISABarButtonLook, _ kind: ISABarButton.Look, _ p: ISABarPalette) -> ISABarButton.Skin {
+    var k = base
+    let accentEdge = ISABarPalette.mix(p.light, p.mid, 0.35).withAlphaComponent(0.45)
+    let isChip: Bool, accented: Bool
+    if case .chip(let a) = kind { isChip = true; accented = a } else { isChip = false; accented = false }
+    k.boxed = isChip || l.fill != "auto" || l.opacity != nil || l.outline != nil
+    switch l.fill {
+    case "auto":
+      if accented { k.tint = 0.16; k.edge = accentEdge }
+      else if !isChip, l.opacity == nil { k.fill = .clear }
+    case "clear": break
+    case "accent": k.tint = 0.4; k.edge = accentEdge
+    case "none": k.fill = .clear; k.edge = .clear
+    default: if let c = ISABarPalette.hex(l.fill) { k.fill = c.withAlphaComponent(0.4) }
+    }
+    if let o = l.opacity, l.fill != "none" {
+      if k.tint != nil { k.tint = CGFloat(o) } else { k.fill = k.fill.withAlphaComponent(CGFloat(o)) }
+    }
+    if let o = l.outline {
+      let c = k.tint != nil ? accentEdge : l.fill == "none" ? base.edge : k.edge
+      k.edge = c.withAlphaComponent(CGFloat(o))
+    }
+    func colour(_ s: String) -> NSColor? { s == "accent" ? ISABarPalette.mix(p.light, p.mid, 0.35) : ISABarPalette.hex(s) }
+    k.icon = colour(l.icon) ?? k.ink
+    if let c = colour(l.text) { k.ink = c; k.softInk = c.withAlphaComponent(0.8) }
+    k.fontDesign = l.fontDesign
+    k.fontWeight = l.fontWeight
+    k.iconLine = CGFloat(l.iconLine)
+    return k
   }
 
   private func layoutSeek(x0: CGFloat, x1: CGFloat, y: CGFloat) {

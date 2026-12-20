@@ -324,6 +324,11 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
 
       default:
         returnValue = player.mpv.command(rawString: keyBinding.rawAction)
+        // Skips with the arrow keys leap on the playback bar too.
+        if returnValue == 0, keyBinding.action.first == MPVCommand.seek.rawValue, keyBinding.action.count > 1,
+           let seconds = Double(keyBinding.action[1]), !keyBinding.action.dropFirst(2).contains(where: { $0.hasPrefix("absolute") || $0.contains("percent") }) {
+          player.mainWindow?.isaControlBar?.skipped(by: seconds)
+        }
       }
 
       if returnValue == 0 {

@@ -16,7 +16,7 @@ explains how the player works internally and every lesson learned.
 
 ## Build (macOS only – needs Xcode; cannot build on Linux)
 
-- First time in a checkout: `zsh isa-build/setup.sh` (prebuilt libraries + engine from source, ~5 min,
+- First time in a checkout: `zsh isa-build/setup.sh` (all libraries + engine from source, ~4 min,
   cached in `~/Library/Caches/com.isaplayer.build/`).
 - Build: `zsh isa-build/build.sh` (log in `build.log`) → `build.noindex/Build/Products/Release/`
   (`.noindex` keeps it out of Spotlight). `--install` copies to /Applications without quitting an open

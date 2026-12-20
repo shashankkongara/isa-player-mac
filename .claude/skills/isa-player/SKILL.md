@@ -17,8 +17,8 @@ in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before ever
 | Mac working copy | `~/Documents/Projects/ISAPlayer`, a git checkout tracking `origin/main`. |
 | Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. The only installed copy: there is no Beta app. |
 | Base | Upstream (github.com/iina/iina, GPLv3) tag `v1.5.1` + commit `171334e`. Licence and copyright headers of upstream code stay. |
-| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` + `mpv-subtitle-crop-fix.patch` + `mpv-subtitle-upload-fix.patch`; libplacebo `v7.387.0` + `libplacebo-rect-texture-fix.patch`. Everything else: upstream prebuilt dylibs (FFmpeg 9.0.1, libass 0.17.5, …) pinned by `isa-build/libs.sha256`. |
-| Machine | MacBook Pro M5 Pro (built-in 3024×1964 XDR, 120 Hz) + LG ULTRAGEAR+ 6016×3384 monitor. macOS 27.2, Xcode 27.2. |
+| Engine | libmpv from mpv master `isa-build/MPV_COMMIT` + `mpv-subtitle-crop-fix.patch` + `mpv-subtitle-upload-fix.patch`; libplacebo `v7.387.0` + `libplacebo-rect-texture-fix.patch`. Everything else (FFmpeg 9.0.1, libass 0.17.5, …) is built from source too, by `isa-build/build-libs.sh`, at the versions upstream shipped in Nov 2026. |
+| Machine | MacBook Pro M5 Pro (built-in 3024×1964 XDR, 120 Hz) + LG ULTRAGEAR+ 6016×3384 monitor. macOS 27.3, Xcode 27.3. |
 | Media | ISA Mount streams his Google Drive into `~/ISA Mount` (a network volume). Test films there: Hridayapoorvam (4K HEVC, built-in bars), Doctor (4K HEVC), Sense and Sensibility 2026 2160p DV (Dolby Vision P5), Suits S04E06/E09/E10. Short clips in `/Users/Shared/ISA Player test/`. |
 
 ## Rules (learned the hard way – follow them)
@@ -139,36 +139,46 @@ menu inserts an FFmpeg `crop` filter, which needs software decoding – avoid it
   Harmless warning on some files: `hevc: Multiple Dolby Vision RPUs found in one AU`.
 - libplacebo is built with `-Dlibdovi=disabled`; FFmpeg's RPU parsing is enough for P5 reshaping.
 
-## The engine build (`isa-build/build-engine.sh`)
+## The library and engine build (`isa-build/setup.sh`)
 
 ```mermaid
 flowchart LR
-    S["pinned sources<br/>(sha256 checked)"] --> H["staging prefix<br/>headers + .pc files<br/>+ links to deps/lib"]
-    H --> LP["libplacebo 7.387<br/>+ rect patch"]
-    LP --> MP["libmpv (mpv master)"]
-    MP --> I["install_name → @rpath<br/>codesign -s -<br/>copy into deps/lib"]
+    S["pinned sources<br/>(sha256 / commit checked)"] --> L["build-libs.sh<br/>28 projects → depbuild/prefix<br/>@rpath names"]
+    L --> E["build-engine.sh<br/>libplacebo + rect patch<br/>libmpv + subtitle patches"]
+    E --> D["deps/lib<br/>the 44 dylibs Xcode copies"]
+    D --> X["download-extras.sh<br/>yt-dlp, plugins"]
 ```
 
-It builds only libplacebo and libmpv, against the upstream prebuilt dylibs in `deps/lib`, using headers
-from matching sources. Gotchas, each one hit for real:
+Until 19 Dec 2026 everything but libplacebo and libmpv came prebuilt from upstream's server, which only
+serves its newest set; when that moved on (FFmpeg 9.1, OpenSSL, new dylib numbers), a fresh checkout
+could not be set up. Now nothing prebuilt is downloaded. Versions and options in `build-libs.sh` are the
+ones of that old set (recipe: github.com/iina/deps-buildscripts, commit `a09c5ca`, with libarchive
+3.8.11 and libjxl 0.13.0), so playback did not change.
 
-| Problem | Fix (all automated in the script) |
+- **Build tools**: pinned meson, ninja, cmake, pkgconf in `depbuild/tools` (a Python venv). No Homebrew;
+  `PATH` is cut down to them and the system's so nothing else on the Mac leaks in.
+- **Logs**: `depbuild/log/<library>.log`; a failed library prints the end of its log and stops setup.
+- **Caches** in `~/Library/Caches/com.isaplayer.build/`: `sources/` (downloads) and `set-<hash>/` (the 44
+  finished dylibs; the hash covers every script, patch and `MPV_COMMIT`). Delete either freely.
+- `build-engine.sh` takes the list of dylibs from the Xcode project and refuses a library that loads
+  anything outside macOS and the set.
+- **Comparing an engine change with the old one**: render the same frames with both library folders through
+  the render API (`DYLD_LIBRARY_PATH`) and compare the pixels. Same versions = 0 differing samples.
+  Print `time-pos` as well: a file that can't be read further silently shows one early frame again.
+
+Gotchas, each one hit for real:
+
+| Problem | Fix (all automated in the scripts) |
 |---|---|
-| mpv exits at launch with no window, no crash report, exit code 0: `libavcodec: build version 63.1.102 incompatible with runtime version 63.1.101` (found with `lldb` breakpoint on `exit` – `check_library_versions`) | Built against FFmpeg 9.0.2 headers but the dylibs are 9.0.1. The script rewrites every `*_VERSION_MICRO` in the staged headers to `101`. |
-| `libavutil/ffversion.h` missing (generated file) | Script writes it (`FFMPEG_VERSION "9.0.1"`). |
-| `libbluray/log_control.h` missing | Copy `util/log_control.h` and `file/filesystem.h` from libbluray sources. |
-| the upstream dylib set has no libjpeg-dev headers handy | `-Djpeg=disabled` (screenshots use other formats). |
-| `pkg-config` must only see the staging prefix | `PKG_CONFIG_LIBDIR=$PFX/lib/pkgconfig`, pkgconf from `pip --user`. |
-| Install names point at the build folder | `install_name_tool -id/-change` to `@rpath/libplacebo.387.dylib`, ad-hoc sign. |
-| Xcode project referenced `libplacebo.360` and `libjxl.0.11` | `project.pbxproj` updated to `libplacebo.387.dylib`, `libjxl*.0.13.dylib`. |
-| The upstream download script insisted on the old folder name | Now `isa-build/download-libs.sh`; finds the root as the parent of `isa-build/`. |
-| the upstream download URL always serves its *latest* libraries | `setup.sh` checks them against `libs.sha256` and stops with an explanation if upstream changed them. |
+| mpv exits at launch with no window, no crash report, exit code 0: `libavcodec: build version … incompatible with runtime version …` (found with `lldb` breakpoint on `exit` – `check_library_versions`) | libmpv must be built against the headers of exactly the FFmpeg it loads; both now come from `depbuild/prefix`. |
+| FFmpeg silently drops the `yadif_videotoolbox` filter: Xcode 27 no longer includes the Metal compiler (`xcodebuild -downloadComponent MetalToolchain`) | `ffmpeg-metal-source.patch`: the shader is embedded as source and macOS compiles it when used. |
+| libbs2b's configure script is too old and zimg has none (both would need autotools) | Compiled directly with clang in `build-libs.sh` (zimg with `-DNDEBUG`, or it carries its debug checks). |
+| fontconfig reads its settings from the build folder when that exists on this Mac | The build removes `depbuild/prefix/etc`. |
+| libvorbis passes a PowerPC linker flag; rubberband's header lacks `<cstddef>` | Edited out / added during the build. |
+| `set -e` does nothing inside `if ! ( … )`, so a failed step went on | Recipes run as background jobs, checked with `wait`. |
+| Xcode project names exact dylibs (`libplacebo.387`, `libjxl.0.13`, …) | `project.pbxproj` is the list; change it together with a major version. |
 | Subtitles laid out against the whole frame instead of what is visible | `mpv-subtitle-crop-fix.patch` (see Subtitles). |
 | Subtitles flickered on every line change (one frame of mixed letters) | `mpv-subtitle-upload-fix.patch` (see Subtitles → The flicker bug). |
-
-Engine builds are cached in `~/Library/Caches/com.isaplayer.build/engine-<hash of MPV_COMMIT +
-all isa-build/*.patch + build-engine.sh>/`. A fresh clone → `setup.sh` → `build.sh` was verified end to end
-(about 1 minute for the engine on the M5 Pro).
 
 ### The libplacebo patch (rectangle textures)
 
@@ -363,8 +373,8 @@ Captures: `isa-build/tools/stylecap.py <window-id> <sec> <out> "Netflix" "Prime"
 - Deliberately kept (saved data or outside interfaces, not shown as a name): preference keys
   (`iinaLastPlayedFilePath`…), history coder keys, `.strings` keys, the `#@iina` input.conf prefix, the
   plugin JS API (`iina.*`, `io.iina.*`), document type ids, Keychain item names, the OpenSubtitles user
-  agent, licence/copyright lines (About → License/Contributors, Finder copyright). The prebuilt
-  libraries and bundled plugins still download from upstream's servers.
+  agent, licence/copyright lines (About → License/Contributors, Finder copyright). The bundled
+  plugins are upstream's GitHub releases.
 - Dock shows an old icon: remove from Dock and add again.
 
 ## Default video player
@@ -566,6 +576,7 @@ Fill screen where the real picture is.
 
 - HDR → SDR tone-mapping presets for the built-in display vs the monitor.
 - Black bar detection for streams (from mpv's own frames instead of FFmpeg).
-- Track upstream releases: rebase onto a new tag, re-pin `libs.sha256`, rebuild the engine.
+- Track upstream releases: rebase onto a new tag; new library versions go into `build-libs.sh` (and the
+  Xcode project when a dylib's number changes).
 - Whisper engines for Generate English Subtitles.
 - 3–17 dropped frames *while entering full screen* on 4K DV (pre-existing; 0 in steady playback).

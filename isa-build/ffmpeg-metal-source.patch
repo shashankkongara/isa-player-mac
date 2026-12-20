@@ -1,0 +1,25 @@
+--- a/libavfilter/vf_yadif_videotoolbox.m
++++ b/libavfilter/vf_yadif_videotoolbox.m
+@@ -215,15 +215,13 @@
+ 
+     av_log(ctx, AV_LOG_INFO, "Using Metal device: %s\n", s->mtlDevice.name.UTF8String);
+ 
+-    dispatch_data_t libData = dispatch_data_create(
+-        ff_vf_yadif_videotoolbox_metallib_data,
+-        ff_vf_yadif_videotoolbox_metallib_len,
+-        nil,
+-        nil);
+-    s->mtlLibrary = [s->mtlDevice newLibraryWithData:libData error:&err];
+-    dispatch_release(libData);
+-    libData = nil;
+-    if (err) {
++    // ISA Player: the embedded data is the shader's source, see isa-build/build-libs.sh.
++    NSString *source = [[NSString alloc] initWithBytes:ff_vf_yadif_videotoolbox_metallib_data
++                                                length:ff_vf_yadif_videotoolbox_metallib_len
++                                              encoding:NSUTF8StringEncoding];
++    s->mtlLibrary = [s->mtlDevice newLibraryWithSource:source options:nil error:&err];
++    [source release];
++    if (!s->mtlLibrary) {
+         av_log(ctx, AV_LOG_ERROR, "Failed to load Metal library: %s\n", err.description.UTF8String);
+         goto fail;
+     }

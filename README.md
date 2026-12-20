@@ -67,8 +67,8 @@
 
 ISA Player is a Swift/AppKit app that drives **libmpv**, mpv's embeddable
 engine. libmpv uses **FFmpeg** to read and decode files and **libplacebo** to turn decoded frames into
-the final picture on the GPU. ISA Player builds its own libmpv and libplacebo (see
-[Building](#building)); everything else comes from a prebuilt library set that `setup.sh` downloads.
+the final picture on the GPU. ISA Player builds its own libmpv and libplacebo, and every library under
+them, from source (see [Building](#building)). No prebuilt library is downloaded.
 
 ```mermaid
 flowchart TB
@@ -167,9 +167,9 @@ flowchart LR
   reshaping. ISA Player builds libmpv from mpv master (commit in
   [`isa-build/MPV_COMMIT`](isa-build/MPV_COMMIT)) plus libplacebo 7.387, so it uses gpu-next
   automatically.
-- The two libraries are built against the prebuilt FFmpeg 9.0.1. mpv refuses to start if the
-  FFmpeg version it was built against is newer than the one it loads, so the build pins header
-  versions to match ([`isa-build/build-engine.sh`](isa-build/build-engine.sh)).
+- FFmpeg 9.0.1 and the other libraries are built from source first
+  ([`isa-build/build-libs.sh`](isa-build/build-libs.sh)), and libmpv and libplacebo are built on top of
+  them ([`isa-build/build-engine.sh`](isa-build/build-engine.sh)), so all the versions always match.
 
 Hardware decoding stays on: VideoToolbox decodes the frame, and libplacebo does the reshaping on the GPU.
 
@@ -444,11 +444,14 @@ isa-player-mac
 ├── deps/include/mpv/                  ★ libmpv headers from mpv master
 ├── deps/lib/                          Libraries (not in git; created by isa-build/setup.sh)
 ├── isa-build/
-│   ├── setup.sh                       ★ One-time setup: prebuilt libraries + engine
-│   ├── build-engine.sh                ★ Builds libmpv + libplacebo from source
+│   ├── setup.sh                       ★ One-time setup: runs the next three, or reuses a finished set
+│   ├── build-libs.sh                  ★ Builds FFmpeg, libass, dav1d … from source (28 projects)
+│   ├── build-engine.sh                ★ Builds libmpv + libplacebo on top, fills deps/lib
+│   ├── download-extras.sh             ★ yt-dlp and the bundled plugins
+│   ├── common.sh                      ★ Shared by the build scripts: tools, downloads, compiler flags
 │   ├── build.sh                       ★ Builds (and optionally installs) the app
-│   ├── libs.sha256             ★ Fingerprints of the tested library set
 │   ├── MPV_COMMIT                     ★ mpv commit the engine is built from
+│   ├── ffmpeg-metal-source.patch      ★ Builds without Xcode's separate Metal compiler
 │   ├── libplacebo-rect-texture-fix.patch
 │   ├── mpv-subtitle-crop-fix.patch    ★ Subtitles laid out in the visible picture
 │   ├── mpv-subtitle-upload-fix.patch  ★ No subtitle flicker when the line changes
@@ -467,7 +470,8 @@ isa-player-mac
 
 ## Building
 
-Requirements: Apple Silicon Mac and a recent Xcode (built and tested with Xcode 27.2).
+Requirements: Apple Silicon Mac, a recent Xcode (built and tested with Xcode 27.3) and `python3`. No
+Homebrew. The first setup takes about 4 minutes on an M5 Pro.
 
 ```bash
 git clone https://github.com/shashankkongara/isa-player-mac.git
@@ -494,18 +498,17 @@ swift isa-build/tools/setdefault.swift
 
 ```mermaid
 flowchart LR
-    S["setup.sh"] --> D["download script<br/>FFmpeg, libass … (42 dylibs)<br/>+ yt-dlp, plugins"]
-    D --> V{"Matches<br/>libs.sha256?"}
-    V -- "no" --> X["Stop and explain"]
-    V -- "yes" --> K{"Engine cached?"}
-    K -- "yes" --> L["Copy from<br/>~/Library/Caches"]
-    K -- "no" --> E["build-engine.sh<br/>libplacebo + libmpv<br/>from source (~5 min)"]
-    L --> B
-    E --> B["build.sh<br/>xcodebuild → ISA Player.app"]
+    S["setup.sh"] --> K{"This version<br/>in ~/Library/Caches?"}
+    K -- "yes" --> L["Copy the 44 libraries"]
+    K -- "no" --> D["build-libs.sh<br/>FFmpeg, libass, dav1d …<br/>from source (~3 min)"]
+    D --> E["build-engine.sh<br/>libplacebo + libmpv<br/>from source (~1 min)"]
+    L --> P["download-extras.sh<br/>yt-dlp, plugins"]
+    E --> P
+    P --> B["build.sh<br/>xcodebuild → ISA Player.app"]
 ```
 
-- The repository holds only source and text; no compiled files. `setup.sh` downloads the prebuilt
-  libraries (from the upstream project's server), verifies them, and builds the engine from source with pinned, checksummed sources.
+- The repository holds only source and text; no compiled files. Every library is built from a fixed
+  release of its source code, checked against a checksum, so nothing changes when a server does.
 - Build output goes to `build.noindex/`; the `.noindex` name keeps Spotlight from listing the build
   copy next to the installed app. `--install` doesn't quit an open ISA Player; the new version starts
   the next time it's opened.

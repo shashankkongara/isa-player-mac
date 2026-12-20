@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		06B5138742F736C4D60A214B /* ISAStreamBoost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227C1A0C0B0B5EF929107CC0 /* ISAStreamBoost.swift */; };
+		0EB76E5ED14841511D6B25A9 /* SettingsBarColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8DF3F36F59861B0B40124C7 /* SettingsBarColor.swift */; };
 		1326717E20852D0D000FA7E2 /* SubChooseViewController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 1326718020852D0D000FA7E2 /* SubChooseViewController.xib */; };
 		1A283164440FF027186DB0D5 /* ISAPreviewRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CC18078439EEBC184D44334 /* ISAPreviewRenderer.swift */; };
 		297431757974322B76AF499B /* ISASubtitleCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0C4D130A0CA5BF0214B528A /* ISASubtitleCache.swift */; };
@@ -274,6 +275,7 @@
 		B4E446E825CB53920069F06E /* PromiseKit in Frameworks */ = {isa = PBXBuildFile; productRef = B4E446E725CB53920069F06E /* PromiseKit */; };
 		B4E446F725CB54EF0069F06E /* Mustache in Frameworks */ = {isa = PBXBuildFile; productRef = B4E446F625CB54EF0069F06E /* Mustache */; };
 		B4E4470125CE3F930069F06E /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B4E4470025CE3F930069F06E /* Sparkle */; };
+		C0564FC5012FF5F1A1BF18D2 /* SettingsBarButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05530F553A66FF671F9F1234 /* SettingsBarButtons.swift */; };
 		C789872F1E34EF170005769F /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C78987311E34EF170005769F /* InfoPlist.strings */; };
 		C9B68AB4ACA219B7B26BBCC7 /* ISABarFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF007AA4A8E57DCD3D1E9CC /* ISABarFace.swift */; };
 		CAE9FEEF3318E03A8880BD45 /* ISAMenuPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0934F8FDDC35AA0DB2D2E97 /* ISAMenuPanel.swift */; };
@@ -517,6 +519,7 @@
 		0507C27B2B5617680043AD05 /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/SubChooseViewController.strings; sourceTree = "<group>"; };
 		0507C27D2B5624AE0043AD05 /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/Localizable.strings; sourceTree = "<group>"; };
 		0507C27E2B563C1D0043AD05 /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/FilterPresets.strings; sourceTree = "<group>"; };
+		05530F553A66FF671F9F1234 /* SettingsBarButtons.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsBarButtons.swift; sourceTree = "<group>"; };
 		059BBC7A4516B44552DB8E78 /* ISAAutoSubtitles.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAAutoSubtitles.swift; sourceTree = "<group>"; };
 		05B91AB22BFEE5E70012631C /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/KeyBinding.strings; sourceTree = "<group>"; };
 		0ECAD941916C8D7BA14C7389 /* ISAAssistantContext.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAAssistantContext.swift; sourceTree = "<group>"; };
@@ -1523,6 +1526,7 @@
 		C7DBA5EB1F07C5FD00C2B416 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InitialWindowController.strings; sourceTree = "<group>"; };
 		C7E90B522087EC5700A58B6B /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/SubChooseViewController.strings; sourceTree = "<group>"; };
 		C7F89F690001877EC6FF71D6 /* ISAFillScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAFillScreen.swift; sourceTree = "<group>"; };
+		C8DF3F36F59861B0B40124C7 /* SettingsBarColor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsBarColor.swift; sourceTree = "<group>"; };
 		CABFAE262E3AF8806AF2EFA9 /* ISAAssistant.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAAssistant.swift; sourceTree = "<group>"; };
 		CEC72663EF6594A324F97297 /* ISASubtitleCat.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISASubtitleCat.swift; sourceTree = "<group>"; };
 		D17504A72918F13E005C3DD0 /* OSCToolbarButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OSCToolbarButton.swift; sourceTree = "<group>"; };
@@ -2189,6 +2193,8 @@
 				C6A72D05D82151653B80465A /* ISABarSlider.swift */,
 				D3A851C48EB6E90E0D8A703A /* ISABarInfo.swift */,
 				5EB4C271EEBDF4681BE472CD /* SettingsPageBar.swift */,
+				05530F553A66FF671F9F1234 /* SettingsBarButtons.swift */,
+				C8DF3F36F59861B0B40124C7 /* SettingsBarColor.swift */,
 			);
 			name = Controllers;
 			sourceTree = "<group>";
@@ -3033,6 +3039,8 @@
 				81BA5EBA461D760DA515F0DC /* ISABarSlider.swift in Sources */,
 				82A849C6DE031AF4EDD7C71D /* ISABarInfo.swift in Sources */,
 				7388623DF7358FA61054095F /* SettingsPageBar.swift in Sources */,
+				C0564FC5012FF5F1A1BF18D2 /* SettingsBarButtons.swift in Sources */,
+				0EB76E5ED14841511D6B25A9 /* SettingsBarColor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

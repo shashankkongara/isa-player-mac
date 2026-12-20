@@ -451,12 +451,18 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
     (seek and volume), `ISABarInfo.swift` (title, season line, badges, "Ends at"; a few mpv reads per file or track change).
   - `ISAControlBar.swift` connects the face to the player: state in `refresh()`, panels, previews, tests. Upstream's OSC is hidden
     (`isaModernControls` = NO brings it back). Only `mouseArea` takes clicks, the film gets the rest.
+  - `SettingsBarButtons.swift` (`ISABarArranger`): one tray per group plus Hidden; the drop place is the spot nearest the
+    held chip, so wide chips reach every place. `ISABarStyle.place(_:in:at:)` does the move.
+  - `SettingsBarColor.swift` (`ISABarMixer`): wheel with a main and a second handle; `customRule` (close, same, contrast,
+    opposite, free) sets how the second follows. Kept mixes: `isaBarMyColours`. Behaviour keys for every layout:
+    `isaSkipSeconds`, `isaShowRemainingTime`, `isaPreviewSize`; per layout: `liftSubtitles`.
+  - Width caps on the Settings page must stay under priority 500, or they squeeze the whole Settings window.
   - `SettingsPageBar.swift`: Settings > Playback Bar. Right-click on the bar opens the quick settings.
   - Subtitles: `isaLiftSubtitles` moves them above the bar while it shows (`lift` 0…1 inside `isaPlaceSubtitles`,
     so it adds up with Fill screen). Read the user's position with `isaUserSubPos`, never sub-pos itself.
   - Hiding all buttons and showing them again in `layout()` ends the hover of the one under the mouse; hide
     only those without a place.
-  - Tests: `isa-ui barlayout|barset|barreset|barframes|bartip|baredit`; `barperf.py` counts drops with the bar up.
+  - Tests: `isa-ui barlayout|barset|barreset|barframes|bartip|baredit|barstyle|bardrag|barwheel`; `barperf.py` counts drops with the bar up.
   - A file opened from Finder replaces the one playing (`alwaysOpenInNewWindow` default false).
 - **Seek bar (`ISABarSlider`)**: all CALayers with CABasicAnimation glides, so it keeps moving when
   the main thread is busy (a timer-drawn knob froze on ISA Mount while a seek waited on the network).

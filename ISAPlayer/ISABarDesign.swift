@@ -83,6 +83,20 @@ enum ISABarItem: String, CaseIterable, Codable {
     }
   }
 
+  var glyph: ISABarGlyph {
+    switch self {
+    case .audio: .audio
+    case .subtitles: .subtitles
+    case .speed: .speed
+    case .isa: .isa
+    case .fill: .fillArrows(on: false)
+    case .fullScreen: .fullScreen
+    case .pip: .pip
+    case .next: .next
+    case .settings: .settings
+    }
+  }
+
   /// The first to go when the window is too narrow for all of them.
   static let dropOrder: [ISABarItem] = [.settings, .pip, .next, .speed, .fill, .isa, .audio, .subtitles, .fullScreen]
 }
@@ -204,6 +218,8 @@ struct ISABarStyle: Codable, Equatable {
   var accent = "blue"
   var customStart = "7FE0FF"
   var customEnd = "2F6BFF"
+  /// How the second colour followed the first when the mix was made (ISABarHarmony).
+  var customRule = "close"
   var theme = ISABarTheme.original.rawValue
   /// Strength of the panel / boxes / dark fade behind the controls, 1 = as designed.
   var background = 1.0
@@ -231,6 +247,8 @@ struct ISABarStyle: Codable, Equatable {
   var volumeSlider = true
   /// The three big buttons in the middle of the picture.
   var centreButtons = false
+  /// Subtitles move above the bar while it shows.
+  var liftSubtitles = true
 
   var zones: [[ISABarItem]] = []
   var hidden: Set<ISABarItem> = []
@@ -257,6 +275,8 @@ struct ISABarStyle: Codable, Equatable {
     let known = { (names: [String]) in names.compactMap { ISABarItem(rawValue: $0) } }
     if let h = saved["hidden"] as? [String] { hidden = Set(known(h)) }
     if let z = saved["zones"] as? [[String]] { zones = z.map(known) }
+    // Colours picked before the second one could follow the first were both chosen by hand.
+    if accent == "custom", saved["customRule"] == nil { customRule = "free" }
     tidy(for: layout)
   }
 
@@ -297,15 +317,24 @@ struct ISABarStyle: Codable, Equatable {
 
   var themeValue: ISABarTheme { ISABarTheme(rawValue: theme) ?? .original }
 
-  /// One step up (-1) or down (+1) in the list of buttons, moving on into the next group at the end of one.
-  mutating func move(_ item: ISABarItem, by step: Int) {
-    guard let z = zones.firstIndex(where: { $0.contains(item) }), let i = zones[z].firstIndex(of: item) else { return }
-    if zones[z].indices.contains(i + step) {
-      zones[z].swapAt(i, i + step)
-    } else if zones.indices.contains(z + step) {
-      zones[z].remove(at: i)
-      if step > 0 { zones[z + 1].insert(item, at: 0) } else { zones[z - 1].append(item) }
+  /// Put a button into a group, before its `index`-th shown button; nil hides it (it keeps its place for later).
+  mutating func place(_ item: ISABarItem, in zone: Int?, at index: Int) {
+    guard let zone, zones.indices.contains(zone) else { hidden.insert(item); return }
+    hidden.remove(item)
+    for z in zones.indices { zones[z].removeAll { $0 == item } }
+    let shown = visible(zone)
+    if shown.indices.contains(index), let i = zones[zone].firstIndex(of: shown[index]) {
+      zones[zone].insert(item, at: i)
+    } else {
+      let end = shown.last.flatMap { zones[zone].firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+      zones[zone].insert(item, at: end)
     }
+  }
+
+  /// Take over another layout's colour and theme, keeping sizes and buttons.
+  mutating func takeColours(from o: ISABarStyle) {
+    (accent, customStart, customEnd, customRule) = (o.accent, o.customStart, o.customEnd, o.customRule)
+    (theme, background, glow) = (o.theme, o.background, o.glow)
   }
 }
 

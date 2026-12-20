@@ -148,7 +148,6 @@ private final class ISABarCard: NSControl {
   let design: ISABarLayout
   private let picture: ISABarPicture
   private let name = NSTextField(labelWithString: "")
-  private let summary = NSTextField(wrappingLabelWithString: "")
   private let check = NSImageView()
   private let frameLayer = CALayer()
   var isChosen = false { didSet { restyle() } }
@@ -160,18 +159,15 @@ private final class ISABarCard: NSControl {
     wantsLayer = true
     translatesAutoresizingMaskIntoConstraints = false
     name.stringValue = design.name
-    name.font = .systemFont(ofSize: 13, weight: .semibold)
-    summary.stringValue = design.summary
-    summary.font = .systemFont(ofSize: 11)
-    summary.textColor = .secondaryLabelColor
-    summary.isSelectable = false
-    check.image = .sf("checkmark.circle.fill", withConfiguration: .init(pointSize: 14, weight: .semibold))
-    for v in [picture, name, summary, check] as [NSView] { addSubview(v) }
+    name.font = .systemFont(ofSize: 12, weight: .medium)
+    toolTip = design.summary
+    check.image = .sf("checkmark.circle.fill", withConfiguration: .init(pointSize: 12, weight: .semibold))
+    for v in [picture, name, check] as [NSView] { addSubview(v) }
     layer?.addSublayer(frameLayer)
     frameLayer.cornerRadius = 10
     setAccessibilityRole(.radioButton)
     setAccessibilityLabel("\(design.name) layout")
-    heightAnchor.constraint(equalTo: widthAnchor, multiplier: 0.36, constant: 56).isActive = true
+    heightAnchor.constraint(equalTo: widthAnchor, multiplier: 0.42, constant: 24).isActive = true
     restyle()
   }
 
@@ -181,7 +177,7 @@ private final class ISABarCard: NSControl {
 
   private func restyle() {
     let accent = NSColor.controlAccentColor
-    frameLayer.borderWidth = isChosen ? 3 : 0
+    frameLayer.borderWidth = isChosen ? 2.5 : 0
     frameLayer.borderColor = accent.cgColor
     check.contentTintColor = accent
     check.isHidden = !isChosen
@@ -190,13 +186,12 @@ private final class ISABarCard: NSControl {
 
   override func layout() {
     super.layout()
-    let ph = bounds.height - 56
+    let ph = bounds.height - 24
     picture.frame = NSRect(x: 3, y: bounds.height - ph + 3, width: bounds.width - 6, height: ph - 6)
     frameLayer.frame = NSRect(x: 0, y: bounds.height - ph, width: bounds.width, height: ph)
     name.sizeToFit()
-    name.setFrameOrigin(NSPoint(x: 4, y: bounds.height - ph - 24))
-    check.frame = NSRect(x: bounds.width - 22, y: bounds.height - ph - 25, width: 18, height: 18)
-    summary.frame = NSRect(x: 4, y: 0, width: bounds.width - 8, height: bounds.height - ph - 26)
+    name.setFrameOrigin(NSPoint(x: 4, y: 3))
+    check.frame = NSRect(x: bounds.width - 20, y: 3, width: 16, height: 16)
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
@@ -208,12 +203,12 @@ private final class ISABarCard: NSControl {
 }
 
 /// A round colour to choose.
-private final class ISABarSwatch: NSButton {
+final class ISABarSwatch: NSButton {
   let id: String
   private let colors: ISABarPalette
   var isChosen = false { didSet { needsDisplay = true } }
 
-  init(id: String, name: String, palette: ISABarPalette) {
+  init(id: String, name: String, palette: ISABarPalette, size: CGFloat = 30) {
     self.id = id
     colors = palette
     super.init(frame: .zero)
@@ -222,14 +217,14 @@ private final class ISABarSwatch: NSButton {
     toolTip = name
     setAccessibilityLabel(name)
     translatesAutoresizingMaskIntoConstraints = false
-    widthAnchor.constraint(equalToConstant: 30).isActive = true
-    heightAnchor.constraint(equalToConstant: 30).isActive = true
+    widthAnchor.constraint(equalToConstant: size).isActive = true
+    heightAnchor.constraint(equalToConstant: size).isActive = true
   }
 
   required init?(coder: NSCoder) { fatalError() }
 
   override func draw(_ dirtyRect: NSRect) {
-    let r = bounds.insetBy(dx: 5, dy: 5)
+    let r = bounds.insetBy(dx: bounds.width / 6, dy: bounds.width / 6)
     let disc = NSBezierPath(ovalIn: r)
     NSGradient(colors: [colors.light, colors.mid, colors.deep])?.draw(in: disc, angle: -45)
     NSColor.labelColor.withAlphaComponent(0.18).setStroke()
@@ -245,7 +240,7 @@ private final class ISABarSwatch: NSButton {
 
 // MARK: - The editor
 
-private final class ISABarEditor: SettingsView {
+final class ISABarEditor: SettingsView {
   private let stack = NSStackView()
   private var cards: [ISABarCard] = []
   private let preview = ISABarPicture(layout: ISABarDesign.layout, moving: true)
@@ -253,11 +248,16 @@ private final class ISABarEditor: SettingsView {
   private let optionsStack = NSStackView()
   private var swatches: [ISABarSwatch] = []
   private var shownLayout: ISABarLayout?
+  private var cardsTimer: Timer?
+  private(set) var mixer: ISABarMixer?
+  private(set) var arranger: ISABarArranger?
   /// Brings each control up to date with the saved style.
   private var updaters: [(ISABarStyle) -> Void] = []
   private var observer: NSObjectProtocol?
 
   private var design: ISABarLayout { ISABarDesign.layout }
+  /// The editor on screen (tests).
+  static weak var current: ISABarEditor?
 
   override init(tag: Int) {
     super.init(tag: tag)
@@ -269,9 +269,13 @@ private final class ISABarEditor: SettingsView {
       s.translatesAutoresizingMaskIntoConstraints = false
     }
     addSubview(stack)
+    let fill = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
+    fill.priority = .init(480)   // weaker than the window's own size, so the window can be any width
     NSLayoutConstraint.activate([
       stack.topAnchor.constraint(equalTo: topAnchor, constant: 4), stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12), stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+      // On a wide window the page keeps a comfortable width instead of stretching everything.
+      stack.centerXAnchor.constraint(equalTo: centerXAnchor), stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720),
+      stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 12), fill,
     ])
 
     add(heading("Layout"))
@@ -281,19 +285,27 @@ private final class ISABarEditor: SettingsView {
       c.action = #selector(choose(_:))
       return c
     }
-    for pair in [[cards[0], cards[1]], [cards[2], cards[3]]] {
-      let row = NSStackView(views: pair)
-      row.distribution = .fillEqually
-      row.spacing = 14
-      add(row)
-    }
+    let row = NSStackView(views: cards)
+    row.distribution = .fillEqually
+    row.spacing = 10
+    add(row)
     optionsTitle.font = .systemFont(ofSize: 14, weight: .bold)
     optionsTitle.textColor = .secondaryLabelColor
     add(optionsTitle)
     preview.translatesAutoresizingMaskIntoConstraints = false
-    preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 0.26).isActive = true
-    add(preview)
+    let holder = NSView()
+    holder.translatesAutoresizingMaskIntoConstraints = false
+    holder.addSubview(preview)
+    let wide = preview.widthAnchor.constraint(equalTo: holder.widthAnchor)
+    wide.priority = .init(470)
+    NSLayoutConstraint.activate([
+      preview.topAnchor.constraint(equalTo: holder.topAnchor), preview.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+      preview.centerXAnchor.constraint(equalTo: holder.centerXAnchor), preview.widthAnchor.constraint(lessThanOrEqualToConstant: 560), wide,
+      preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 0.21),
+    ])
+    add(holder)
     add(optionsStack)
+    ISABarEditor.current = self
     update()
     observer = NotificationCenter.default.addObserver(forName: .isaBarDesignChanged, object: nil, queue: .main) { [weak self] _ in self?.update() }
   }
@@ -316,7 +328,10 @@ private final class ISABarEditor: SettingsView {
   @objc private func choose(_ sender: ISABarCard) { ISABarDesign.layout = sender.design }
 
   private func update() {
-    cards.forEach { $0.isChosen = $0.design == design; $0.refresh() }
+    cards.forEach { $0.isChosen = $0.design == design }
+    // The small pictures catch up a moment later, so dragging a colour stays smooth.
+    cardsTimer?.invalidate()
+    cardsTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: false) { [weak self] _ in self?.cards.forEach { $0.refresh() } }
     if shownLayout != design {
       shownLayout = design
       optionsTitle.stringValue = "Customise the \(design.name.lowercased())"
@@ -444,39 +459,39 @@ private final class ISABarEditor: SettingsView {
     swatchRow.spacing = 2
     updaters.append { [weak self] style in self?.swatches.forEach { $0.isChosen = $0.id == style.accent } }
 
-    let start = ISABarColorWell(), end = ISABarColorWell()
-    for (well, name) in [(start, "Left colour"), (end, "Right colour")] {
-      well.toolTip = name
-      well.setAccessibilityLabel(name)
-      well.widthAnchor.constraint(equalToConstant: 40).isActive = true
-      well.heightAnchor.constraint(equalToConstant: 24).isActive = true
-      well.changed = { _ in
-        ISABarDesign.edit(own) {
-          $0.accent = "custom"
-          $0.customStart = ISABarPalette.hexString(start.color)
-          $0.customEnd = ISABarPalette.hexString(end.color)
-        }
-      }
-    }
-    updaters.append { style in
-      // Starts from the colours in use, so a custom mix can be made from any preset.
-      let p = style.palette(for: own)
-      if !start.isActive { start.color = p.light }
-      if !end.isActive { end.color = p.deep }
-    }
+    let mixer = ISABarMixer(design: own)
+    self.mixer = mixer
+    updaters.append { [weak mixer] in mixer?.show($0) }
 
     let theme = ISABarActionPopUp()
     theme.addItems(withTitles: ISABarTheme.allCases.map(\.name))
     theme.changed = { i in ISABarDesign.edit(own) { $0.theme = ISABarTheme.allCases[i].rawValue } }
     updaters.append { theme.selectItem(at: ISABarTheme.allCases.firstIndex(of: $0.themeValue) ?? 0) }
 
+    let everywhere = ISABarActionButton(title: "Use in all layouts", target: nil, action: nil)
+    everywhere.bezelStyle = .rounded
+    everywhere.controlSize = .small
+    everywhere.changed = {
+      let from = ISABarDesign.style(own)
+      for l in ISABarLayout.allCases where l != own { ISABarDesign.edit(l) { $0.takeColours(from: from) } }
+    }
+    updaters.append { style in
+      everywhere.isEnabled = ISABarLayout.allCases.contains { l in
+        var s = ISABarDesign.style(l)
+        let before = s
+        s.takeColours(from: style)
+        return s != before
+      }
+    }
+
     box("Colour and theme", [
       row("Colour", [swatchRow]),
-      row("Your own colours", detail: "Left and right end of the seek bar", [start, end]),
+      mixer,
       row("Theme", [theme]),
       slider(own.hasTitleRow ? "Dark fade and box strength" : "Panel strength", ISABarStyle.backgroundRange, \.background),
       slider("Glow", ISABarStyle.glowRange, \.glow, off: true),
       toggle("Moving light", detail: own.hasTitleRow ? "Light running along the seek bar" : "Light running along the seek bar and the panel's edge", \.movingLight),
+      row("Same look everywhere", detail: "Use this colour and theme in all four layouts", [everywhere]),
     ])
 
     // Sizes
@@ -486,6 +501,25 @@ private final class ISABarEditor: SettingsView {
     sizes.append(slider("Volume slider length", ISABarStyle.volumeRange, \.volumeLength))
     sizes.append(slider("Distance from the bottom", ISABarStyle.gapRange, \.bottomGap))
     sizes.append(slider("Rounded corners", 0...1, \.roundness, off: true))
+    // Buttons
+    let arranger = ISABarArranger(design: own, style: ISABarDesign.current)
+    self.arranger = arranger
+    arranger.edit = { change in ISABarDesign.edit(own, change) }
+    updaters.append { [weak arranger] in arranger?.show($0) }
+    let note = NSTextField(wrappingLabelWithString: "Drag the buttons into the order you like, also from one side to the other. Play, the skips and the volume are always there. In a narrow window the bar leaves out buttons that don't fit. A right click on the bar opens the quick settings.")
+    note.font = .systemFont(ofSize: 11)
+    note.textColor = .secondaryLabelColor
+    note.isSelectable = false
+    let buttons = NSStackView(views: [arranger, note])
+    buttons.orientation = .vertical
+    buttons.alignment = .leading
+    buttons.spacing = 4
+    buttons.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 10, right: 0)
+    buttons.translatesAutoresizingMaskIntoConstraints = false
+    arranger.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
+    note.widthAnchor.constraint(equalTo: buttons.widthAnchor).isActive = true
+    box("Buttons", [buttons])
+
     box("Size and shape", sizes)
 
     // What it shows
@@ -499,20 +533,7 @@ private final class ISABarEditor: SettingsView {
               toggle("Big buttons in the middle of the picture", detail: "Back, play and forward", \.centreButtons)]
     box("Show", shows)
 
-    // Buttons
-    let list = NSStackView()
-    list.orientation = .vertical
-    list.alignment = .leading
-    list.spacing = 2
-    list.translatesAutoresizingMaskIntoConstraints = false
-    list.edgeInsets = NSEdgeInsets(top: 6, left: 0, bottom: 6, right: 0)
-    var listed: ([[ISABarItem]], Set<ISABarItem>)?
-    updaters.append { [weak self] style in
-      if let l = listed, l.0 == style.zones, l.1 == style.hidden { return }
-      listed = (style.zones, style.hidden)
-      self?.fillButtons(list, style, own)
-    }
-    box("Buttons", [list])
+    box("Behaviour", behaviour())
 
     let reset = ISABarActionButton(title: "Reset the \(own.name.lowercased())", target: nil, action: nil)
     reset.bezelStyle = .rounded
@@ -523,77 +544,83 @@ private final class ISABarEditor: SettingsView {
 
   @objc private func pickAccent(_ sender: ISABarSwatch) { ISABarDesign.edit { $0.accent = sender.id } }
 
-  /// The buttons in their groups, each with a tick (shown or not) and arrows to move it.
-  private func fillButtons(_ list: NSStackView, _ style: ISABarStyle, _ own: ISABarLayout) {
-    list.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    let all = style.zones.flatMap { $0 }
-    for (z, items) in style.zones.enumerated() {
-      let t = NSTextField(labelWithString: own.zoneNames[z])
-      t.font = .systemFont(ofSize: 11, weight: .semibold)
-      t.textColor = .secondaryLabelColor
-      list.addArrangedSubview(t)
-      for item in items {
-        let tick = ISABarActionButton(checkboxWithTitle: item.name, target: nil, action: nil)
-        tick.state = style.hidden.contains(item) ? .off : .on
-        tick.changed = { [weak tick] in
-          let on = tick?.state == .on
-          ISABarDesign.edit(own) { if on { $0.hidden.remove(item) } else { $0.hidden.insert(item) } }
-        }
-        func arrow(_ symbol: String, _ step: Int, _ name: String) -> NSButton {
-          let b = ISABarActionButton(title: "", target: nil, action: nil)
-          b.image = .sf(symbol, withConfiguration: .init(pointSize: 11, weight: .semibold))
-          b.isBordered = false
-          b.setAccessibilityLabel("\(name) \(item.name)")
-          b.toolTip = name
-          b.widthAnchor.constraint(equalToConstant: 24).isActive = true
-          b.heightAnchor.constraint(equalToConstant: 22).isActive = true
-          b.changed = { ISABarDesign.edit(own) { $0.move(item, by: step) } }
-          b.isEnabled = step < 0 ? !(z == 0 && item == items.first) : !(z == style.zones.count - 1 && item == all.last)
-          return b
-        }
-        let line = row("", [arrow("chevron.up", -1, "Move left"), arrow("chevron.down", 1, "Move right")], height: 26)
-        tick.translatesAutoresizingMaskIntoConstraints = false
-        line.addSubview(tick)
-        tick.leadingAnchor.constraint(equalTo: line.leadingAnchor, constant: 8).isActive = true
-        tick.centerYAnchor.constraint(equalTo: line.centerYAnchor).isActive = true
-        list.addArrangedSubview(line)
-        line.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
-      }
+  /// How the bar works. Except for the subtitles these count for every layout.
+  private func behaviour() -> [NSView] {
+    typealias C = ISACenterControls
+    let d = UserDefaults.standard
+    func bars(_ act: (ISAControlBar) -> Void) { PlayerCore.playerCores.compactMap { $0.mainWindow?.isaControlBar }.forEach(act) }
+
+    func popUp(_ name: String, _ changed: @escaping (Int) -> Void) -> ISABarActionPopUp {
+      let p = ISABarActionPopUp()
+      p.setAccessibilityLabel(name)
+      p.changed = changed
+      return p
     }
-    let note = NSTextField(wrappingLabelWithString: "Play, the skips and the volume are always there. In a narrow window the bar leaves out buttons that don't fit. A right click on the bar opens the quick settings.")
-    note.font = .systemFont(ofSize: 11)
-    note.textColor = .secondaryLabelColor
-    note.isSelectable = false
-    list.addArrangedSubview(note)
-    note.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true
+
+    // Seconds the bar stays after the mouse stops; a time set elsewhere is listed too.
+    var delays: [Float] = [1, 2, 3, 5, 10]
+    let delayNow = Preference.float(for: .controlBarAutoHideTimeout)
+    if !delays.contains(delayNow) { delays = (delays + [delayNow]).sorted() }
+    let hide = popUp("Hide the bar after") { i in
+      Preference.set(i < delays.count, for: .enableControlBarAutoHide)
+      if i < delays.count { Preference.set(delays[i], for: .controlBarAutoHideTimeout) }
+    }
+    hide.addItems(withTitles: delays.map { String(format: "%g second%@", $0, $0 == 1 ? "" : "s") } + ["Never"])
+
+    let skip = popUp("Skip length") { i in C.skipSeconds = C.skipChoices[i]; bars { $0.skipSettingsChanged() } }
+    skip.addItems(withTitles: C.skipChoices.map { "\(Int($0)) seconds" })
+
+    let time = popUp("Time on the right") { i in
+      d.set(i == 0, forKey: "isaShowRemainingTime")
+      bars { $0.refresh() }
+    }
+    time.addItems(withTitles: ["Time left", "Length of the film"])
+
+    let size = popUp("Size of the middle buttons") { i in C.sizeFactor = C.sizeChoices[i].value; bars { $0.skipSettingsChanged() } }
+    size.addItems(withTitles: C.sizeChoices.map(\.name))
+
+    let preview = popUp("Preview over the seek bar") { i in d.set(ISAControlBar.previewSizes[i].value, forKey: "isaPreviewSize") }
+    preview.addItems(withTitles: ISAControlBar.previewSizes.map(\.name))
+
+    updaters.append { style in
+      preview.selectItem(at: ISAControlBar.previewSizes.firstIndex { $0.value == ISAControlBar.previewSize } ?? 1)
+      hide.selectItem(at: Preference.bool(for: .enableControlBarAutoHide) ? delays.firstIndex(of: Preference.float(for: .controlBarAutoHideTimeout)) ?? 0 : delays.count)
+      skip.selectItem(at: C.skipChoices.firstIndex(of: C.skipSeconds) ?? 2)
+      time.selectItem(at: d.object(forKey: "isaShowRemainingTime") as? Bool ?? true ? 0 : 1)
+      size.selectItem(at: C.sizeChoices.firstIndex { $0.value == C.sizeFactor } ?? 1)
+      size.isEnabled = style.centreButtons
+    }
+    return [
+      row("Hide the bar after", detail: "Once the mouse stops moving, in every layout", [hide]),
+      row("Skip length", detail: "Back and forward buttons, in every layout", [skip]),
+      row("Time on the right", detail: "A click on the time switches it too", [time]),
+      row("Preview over the seek bar", detail: "Size of the picture, in every layout", [preview]),
+      toggle("Subtitles above the bar", detail: "They move up while the bar shows", \.liftSubtitles),
+      row("Size of the middle buttons", detail: "When the big buttons are on", [size]),
+    ]
   }
 }
 
 // MARK: - Controls that call a closure
 
-private final class ISABarActionSlider: NSSlider {
+final class ISABarActionSlider: NSSlider {
   var changed: ((Double) -> Void)? { didSet { target = self; action = #selector(act) } }
   @objc private func act() { changed?(doubleValue) }
   // The page scrolls; the wheel must not change a slider on the way.
   override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
-private final class ISABarActionSwitch: NSSwitch {
+final class ISABarActionSwitch: NSSwitch {
   var changed: ((Bool) -> Void)? { didSet { target = self; action = #selector(act) } }
   @objc private func act() { changed?(state == .on) }
 }
 
-private final class ISABarActionPopUp: NSPopUpButton {
+final class ISABarActionPopUp: NSPopUpButton {
   var changed: ((Int) -> Void)? { didSet { target = self; action = #selector(act) } }
   @objc private func act() { changed?(indexOfSelectedItem) }
 }
 
-private final class ISABarActionButton: NSButton {
+final class ISABarActionButton: NSButton {
   var changed: (() -> Void)? { didSet { target = self; action = #selector(act) } }
   @objc private func act() { changed?() }
-}
-
-private final class ISABarColorWell: NSColorWell {
-  var changed: ((NSColor) -> Void)? { didSet { target = self; action = #selector(act) } }
-  @objc private func act() { changed?(color) }
 }

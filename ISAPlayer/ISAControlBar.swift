@@ -117,7 +117,7 @@ final class ISAControlBar: NSView {
   private(set) var scale: CGFloat = 1
   private var hoverFraction: Double?
   private var pendingSeek: (fraction: Double, at: CFTimeInterval)?
-  private var showRemaining = UserDefaults.standard.object(forKey: "isaShowRemainingTime") as? Bool ?? true
+  private var showRemaining: Bool { UserDefaults.standard.object(forKey: "isaShowRemainingTime") as? Bool ?? true }
 
   /// Scale of the panels and of Isa for a window `width` points wide (the bar's own: ISABarFace).
   static func scale(forWidth width: CGFloat) -> CGFloat { min(2.0, max(0.8, width / 1150)) }
@@ -262,8 +262,7 @@ final class ISAControlBar: NSView {
   }
 
   @objc private func toggleRemaining() {
-    showRemaining.toggle()
-    UserDefaults.standard.set(showRemaining, forKey: "isaShowRemainingTime")
+    UserDefaults.standard.set(!showRemaining, forKey: "isaShowRemainingTime")
     updateTimes()
   }
 
@@ -562,7 +561,7 @@ final class ISAControlBar: NSView {
   /// Keep the subtitles clear of the bar while it shows.
   func placeSubtitles() {
     let shows = mainWindow.animationState == .shown || mainWindow.animationState == .willShow
-    guard shows, !isHiddenOrHasHiddenAncestor, window != nil, mainWindow.loaded else {
+    guard shows, ISABarDesign.current.liftSubtitles, !isHiddenOrHasHiddenAncestor, window != nil, mainWindow.loaded else {
       player.isaLiftSubtitles(above: nil)
       return
     }
@@ -1001,6 +1000,14 @@ final class ISAControlBar: NSView {
       let n = args.dropFirst().prefix(3).map { CGFloat(Double($0) ?? 0) }
       SettingsPageBar.open(test: (NSSize(width: n[0], height: n[1]), n[2]))
       try? "\(SettingsWindow.default.windowNumber)".write(toFile: args[4], atomically: true, encoding: .utf8)
+    case "bardrag" where args.count > 3:
+      // bardrag <button> <tray> <place>: in the open Settings page, through the mouse path
+      if let item = ISABarItem(rawValue: args[1]) { ISABarEditor.current?.arranger?.simulateDrag(item, zone: Int(args[2]) ?? 0, index: Int(args[3]) ?? 0) }
+    case "barwheel" where args.count > 3:
+      // barwheel main|second <hue> <saturation>
+      ISABarEditor.current?.mixer?.simulateDrag(main: args[1] == "main", hue: CGFloat(Double(args[2]) ?? 0), saturation: CGFloat(Double(args[3]) ?? 0))
+    case "barstyle" where args.count > 1:
+      try? JSONEncoder().encode(ISABarDesign.current).write(to: URL(fileURLWithPath: args[1]))
     default: return false
     }
     return true
@@ -1011,6 +1018,13 @@ final class ISAControlBar: NSView {
     previewView.isHidden = true
     face.fadeTitleRow(false)
     face.hideTip()
+  }
+
+  /// Size of the picture over the seek bar, relative to the standard.
+  static let previewSizes: [(name: String, value: Double)] = [("Small", 0.65), ("Medium", 1), ("Large", 1.35)]
+  static var previewSize: Double {
+    let v = UserDefaults.standard.double(forKey: "isaPreviewSize")
+    return previewSizes.first { abs($0.value - v) < 0.01 }?.value ?? 1
   }
 
   private func updatePreview() {
@@ -1032,7 +1046,7 @@ final class ISAControlBar: NSView {
 
     // About a quarter of the window, so it is easy to read on a big screen.
     let s = scale
-    let width = round(min(760, max(230, host.bounds.width * 0.25)))
+    let width = round(min(760, max(230, host.bounds.width * 0.25)) * CGFloat(Self.previewSize))
     var aspect = 16.0 / 9.0
     if let image { aspect = Double(image.width) / Double(max(1, image.height)) }
     else {
@@ -1289,7 +1303,7 @@ final class ISACenterControls: NSView {
     set { ISABarDesign.edit { $0.centreButtons = newValue } }
   }
   /// How far back / forward a skip goes (centre buttons and the bar's skip buttons).
-  static let skipChoices: [Double] = [5, 10, 15, 30]
+  static let skipChoices: [Double] = [5, 10, 15, 30, 60]
   static var skipSeconds: Double {
     get { let v = d.double(forKey: "isaSkipSeconds"); return skipChoices.contains(v) ? v : 15 }
     set { d.set(newValue, forKey: "isaSkipSeconds") }

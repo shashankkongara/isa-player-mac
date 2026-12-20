@@ -36,12 +36,15 @@ The table below is filled in by the latest full pass (date at the top of each se
 | Small and large windows, long names | pass | 420, 560, 900 and 1440 wide: nothing overlaps or is cut |
 | 4K Dolby Vision P5 (RajaSaab), all four layouts | pass, 0 drops | barperf.py 8 s per step with the moving light on, in a window and in real full screen on the laptop |
 | 4K60 H.264 (BKD-322), pill and panel | pass, 0 drops | barperf.py in a window |
-| Subtitles clear of the bar | pass | Suits S04E06: 40 pt above the bar in each layout, back at position 100 when it hides |
+| Subtitles clear of the bar | pass | Suits S04E06: 40 pt (times the bar's scale) above the bar in each layout, back at position 100 when it hides |
 | regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | the same three as before this change: nothing to fill on 16:9 films, BKD-322 dropped 11 frames just after opening (13 before) |
 | titletest, brand check, round6, agenttest | pass | 0 failures; no upstream name in new text; 19/0; 45/0 |
+| Real full screen on the LG (3008×1692 at 2x) | pass, 0 drops | barperf.py: RajaSaab DV P5 in all four layouts; Suits S04E04 with subtitles moving, panel and info |
+| Subtitles on the LG | pass (fixed) | the line touched the labelled panel: the gap now grows with the bar and counts from the panel's top |
 
-Not checked yet: full screen on the LG (a video was playing there), ISA Mount films (files can't be read: Google Drive's
-download limit).
+Not checked: ISA Mount films (Google Drive's download limit, downloadQuotaExceeded on every 4K film tried).
+Known, not from the bar: in Suits-S04E06-head.mkv (a copy cut off after the start) an exact seek to 60 s can show an old, black or
+broken picture; main b0c41c1d does it too. The complete clips (S04E04, MEYD-532) seek fine.
 
 ### 19 Dec 2026 – all libraries built from source (test copy; nothing installed)
 

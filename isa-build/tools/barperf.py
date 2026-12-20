@@ -38,6 +38,9 @@ if full: cmd("set_property", "fullscreen", True)
 time.sleep(5)
 base = drops(); time.sleep(secs); print(f"{'bar hidden':24} {drops() - base} dropped in {secs:.0f} s", flush=True)
 failed = 0
+film = cmd("get_property", "path")
+if not cmd("get_property", "time-pos") or not cmd("get_property", "width"):
+    sys.exit(f"nothing is playing ({film}): no result")
 has_subs = any(t["type"] == "sub" for t in cmd("get_property", "track-list") or [])
 for layout in layouts:
     ui("barlayout", layout); ui("barreset"); ui("barset", "movingLight", "true"); ui("show"); time.sleep(1.5)
@@ -52,6 +55,8 @@ for layout in layouts:
     ui("barreset")
     print(f"{layout:24} bar shown {shown}, bar coming and going {moving} dropped", flush=True)
     failed += shown + moving
+if cmd("get_property", "path") != film or not cmd("get_property", "time-pos"):
+    sys.exit("the film stopped or changed during the test: no result")
 ui("barlayout", "pill")
 if full: cmd("set_property", "fullscreen", False)
 sys.exit(1 if failed else 0)

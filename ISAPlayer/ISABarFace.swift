@@ -303,9 +303,9 @@ final class ISABarFace: NSView {
   /// Top of the seek bar's row: panels and the preview picture open above it.
   var seekTop: CGFloat { seekBar.bandFrame.maxY }
   /// Subtitles stay above this while the bar shows: its top (or the film's name) plus a clear gap.
-  var subtitleFloor: CGFloat { panelFloor + 40 }
+  var subtitleFloor: CGFloat { panelFloor + 40 * s }
   /// Menu panels open above this: the film's name stays readable.
-  var panelFloor: CGFloat { layoutSubtreeIfNeeded(); return titleRow.isHidden ? seekTop : bounds.height }
+  var panelFloor: CGFloat { layoutSubtreeIfNeeded(); return titleRow.isHidden ? max(seekTop, panel.isHidden ? 0 : panel.frame.maxY) : bounds.height }
 
   // MARK: Layout
 

@@ -35,6 +35,7 @@ The table below is filled in by the latest full pass (date at the top of each se
 | Button order, all four layouts | pass | `isa-ui bardrag` (mouse events sent through the window), saved order read back with `barstyle`; all nine hidden and brought back |
 | Colour wheel | pass | `isa-ui barwheel`: main handle moves the second one by the rule, the second handle alone sets "I choose both" |
 | Settings page at 760 and 1900 wide | pass (fixed) | screenshots; the page's width limit first squeezed the window, its priority is now under 500 |
+| Layout pictures readable on the monitor | pass (fixed) | one row of four in a 720-point page was far too small at 3008 wide; now two per row, page up to 1200; screenshots at 3000, 1400 and 771 wide |
 | Subtitles above the bar on/off, skip 60 s, film length, preview size | pass | sub-pos 76 / 100; screenshots |
 | 4K Dolby Vision P5 (RajaSaab), all four layouts, in a window | pass, 0 drops | barperf.py 5 s per step |
 | regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | the same three as before |

@@ -456,6 +456,8 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   - `SettingsBarColor.swift` (`ISABarMixer`): wheel with a main and a second handle; `customRule` (close, same, contrast,
     opposite, free) sets how the second follows. Kept mixes: `isaBarMyColours`. Behaviour keys for every layout:
     `isaSkipSeconds`, `isaShowRemainingTime`, `isaPreviewSize`; per layout: `liftSubtitles`.
+  - The user keeps Settings full width on the LG (about 3000 points): uncapped was too big, 720 far too small; 1200 with two
+    layout pictures per row. Check sizes there with `baredit 3000 1570`.
   - Width caps on the Settings page must stay under priority 500, or they squeeze the whole Settings window.
   - `SettingsPageBar.swift`: Settings > Playback Bar. Right-click on the bar opens the quick settings.
   - Subtitles: `isaLiftSubtitles` moves them above the bar while it shows (`lift` 0…1 inside `isaPlaceSubtitles`,

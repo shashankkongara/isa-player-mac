@@ -159,15 +159,15 @@ private final class ISABarCard: NSControl {
     wantsLayer = true
     translatesAutoresizingMaskIntoConstraints = false
     name.stringValue = design.name
-    name.font = .systemFont(ofSize: 12, weight: .medium)
+    name.font = .systemFont(ofSize: 14, weight: .semibold)
     toolTip = design.summary
-    check.image = .sf("checkmark.circle.fill", withConfiguration: .init(pointSize: 12, weight: .semibold))
+    check.image = .sf("checkmark.circle.fill", withConfiguration: .init(pointSize: 15, weight: .semibold))
     for v in [picture, name, check] as [NSView] { addSubview(v) }
     layer?.addSublayer(frameLayer)
     frameLayer.cornerRadius = 10
     setAccessibilityRole(.radioButton)
     setAccessibilityLabel("\(design.name) layout")
-    heightAnchor.constraint(equalTo: widthAnchor, multiplier: 0.42, constant: 24).isActive = true
+    heightAnchor.constraint(equalTo: widthAnchor, multiplier: 0.27, constant: 30).isActive = true
     restyle()
   }
 
@@ -186,12 +186,12 @@ private final class ISABarCard: NSControl {
 
   override func layout() {
     super.layout()
-    let ph = bounds.height - 24
+    let ph = bounds.height - 30
     picture.frame = NSRect(x: 3, y: bounds.height - ph + 3, width: bounds.width - 6, height: ph - 6)
     frameLayer.frame = NSRect(x: 0, y: bounds.height - ph, width: bounds.width, height: ph)
     name.sizeToFit()
-    name.setFrameOrigin(NSPoint(x: 4, y: 3))
-    check.frame = NSRect(x: bounds.width - 20, y: 3, width: 16, height: 16)
+    name.setFrameOrigin(NSPoint(x: 4, y: 5))
+    check.frame = NSRect(x: bounds.width - 24, y: 4, width: 20, height: 20)
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
@@ -274,7 +274,7 @@ final class ISABarEditor: SettingsView {
     NSLayoutConstraint.activate([
       stack.topAnchor.constraint(equalTo: topAnchor, constant: 4), stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
       // On a wide window the page keeps a comfortable width instead of stretching everything.
-      stack.centerXAnchor.constraint(equalTo: centerXAnchor), stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720),
+      stack.centerXAnchor.constraint(equalTo: centerXAnchor), stack.widthAnchor.constraint(lessThanOrEqualToConstant: 1200),
       stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 12), fill,
     ])
 
@@ -285,25 +285,19 @@ final class ISABarEditor: SettingsView {
       c.action = #selector(choose(_:))
       return c
     }
-    let row = NSStackView(views: cards)
-    row.distribution = .fillEqually
-    row.spacing = 10
-    add(row)
+    // Two in a row, so every layout can be read at a glance.
+    for pair in [cards[0...1], cards[2...3]] {
+      let row = NSStackView(views: Array(pair))
+      row.distribution = .fillEqually
+      row.spacing = 16
+      add(row)
+    }
     optionsTitle.font = .systemFont(ofSize: 14, weight: .bold)
     optionsTitle.textColor = .secondaryLabelColor
     add(optionsTitle)
     preview.translatesAutoresizingMaskIntoConstraints = false
-    let holder = NSView()
-    holder.translatesAutoresizingMaskIntoConstraints = false
-    holder.addSubview(preview)
-    let wide = preview.widthAnchor.constraint(equalTo: holder.widthAnchor)
-    wide.priority = .init(470)
-    NSLayoutConstraint.activate([
-      preview.topAnchor.constraint(equalTo: holder.topAnchor), preview.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
-      preview.centerXAnchor.constraint(equalTo: holder.centerXAnchor), preview.widthAnchor.constraint(lessThanOrEqualToConstant: 560), wide,
-      preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 0.21),
-    ])
-    add(holder)
+    preview.heightAnchor.constraint(equalTo: preview.widthAnchor, multiplier: 0.2).isActive = true
+    add(preview)
     add(optionsStack)
     ISABarEditor.current = self
     update()

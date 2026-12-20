@@ -38,10 +38,10 @@ Only the libraries changed, at the same versions, so this compares the old set w
 | Same picture | pass, 0 differing samples | frames rendered with both sets: Dolby Vision P5 (RajaSaab, SDR and HDR output, hardware and software), 4K HEVC and H.264 with subtitles, AV1 hardware and software, a synthetic PQ clip, zscale, yadif_videotoolbox |
 | Window playback, 2 runs of 15 s per set and file | pass | 0 drops after the start on RajaSaab DV P5, Suits, Garividi 4K HEVC |
 | 4K 60 fps H.264 in a window (BKD-322) | same as before | mostly 0 drops a second; short bursts of up to about 20 a second with the old and the new set while other programs were busy |
+| Real full screen, laptop and LG (3008×1692 at 2x), old and new set | pass | RajaSaab DV P5, Garividi 4K HEVC, BKD-322 4K60: 0 drops in 12 s on each screen with each set; 0–10 while entering full screen, about 40 for BKD-322 on the laptop with both sets |
 | regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | Fill screen on 16:9 films in a 16:9 window has nothing to fill (fails the same with the old set); BKD-322 dropped 13 frames, see above |
 
-Not checked yet, needed before installing a build with these libraries: full screen on the laptop and the LG,
-a real HDR10 film and ISA Mount films (Google Drive's download limit blocked them), the rest of the list above.
+Not checked yet, needed before installing a build with these libraries: a real HDR10 film and ISA Mount films (Google Drive's download limit blocked them), the rest of the list above.
 
 ### 14 Dec 2026 – subtitles at any zoom and variable zoom (test copy; installed the same day)
 

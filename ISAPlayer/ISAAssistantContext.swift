@@ -159,26 +159,12 @@ enum ISAAssistantKeychain {
      kSecAttrAccount as String: a.rawValue]
   }
 
-  /// Keys saved while Isa was a separate Beta app. The first time one is needed it moves to this
-  /// app's own item (macOS may ask once to allow it) and the Beta's item is removed.
-  private static var legacyService: String? {
-    service == "com.isaplayer.app.assistant" ? "com.isaplayer.beta.assistant" : nil
-  }
-
   private static func hasItem(_ a: Account, service: String) -> Bool {
     var q = query(a, service: service)
     q[kSecReturnAttributes as String] = true
     q[kSecMatchLimit as String] = kSecMatchLimitOne
     var out: AnyObject?
     return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess
-  }
-
-  private static func migrateLegacy(_ a: Account) -> String? {
-    guard let old = legacyService, hasItem(a, service: old), let value = read(a, service: old) else { return nil }
-    if write(value, for: a) == nil, read(a) == value {
-      SecItemDelete(query(a, service: old) as CFDictionary)
-    }
-    return value
   }
 
   static func read(_ a: Account, service: String = service) -> String? {
@@ -201,7 +187,7 @@ enum ISAAssistantKeychain {
 
   /// The key to use for a request. Reads the Keychain: call off the main thread. With a test server
   /// set up for this account the Keychain is not touched at all.
-  static func key(_ a: Account) -> String? { testKey(a) ?? read(a) ?? migrateLegacy(a) }
+  static func key(_ a: Account) -> String? { testKey(a) ?? read(a) }
 
   /// Whether a request can be made (a key is saved, or a test server is set up).
   static func usable(_ a: Account) -> Bool { has(a) || testKey(a) != nil }
@@ -209,7 +195,7 @@ enum ISAAssistantKeychain {
   /// Whether a key is saved, without reading it (an attributes-only query never shows a
   /// Keychain prompt, so this is safe on the main thread).
   static func has(_ a: Account) -> Bool {
-    hasItem(a, service: service) || legacyService.map { hasItem(a, service: $0) } == true
+    hasItem(a, service: service)
   }
 
   /// Saves (or with an empty string, removes) a key. Returns an error text on failure.
@@ -217,11 +203,7 @@ enum ISAAssistantKeychain {
   static func write(_ value: String, for a: Account) -> String? {
     let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
     SecItemDelete(query(a) as CFDictionary)
-    guard !v.isEmpty else {
-      // Removing a key also removes the Beta's old copy, so it can't come back.
-      if let old = legacyService { SecItemDelete(query(a, service: old) as CFDictionary) }
-      return nil
-    }
+    guard !v.isEmpty else { return nil }
     var q = query(a)
     q[kSecValueData as String] = Data(v.utf8)
     q[kSecAttrLabel as String] = "ISA Player assistant – \(a.rawValue)"

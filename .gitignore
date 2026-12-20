@@ -124,4 +124,3 @@ deps/plugins
 /build.noindex/
 /build-test.noindex/
 __pycache__/
-/build-beta.noindex/

@@ -9,13 +9,13 @@ Read this fully before changing anything. It describes the app as it is now, wit
 still apply. The README (`README.md`) has the same architecture with rendered diagrams and the drawings
 in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before every install.
 
-## Current state (14 Dec 2026)
+## Current state (20 Dec 2026)
 
 | | |
 |---|---|
 | Repo | `https://github.com/shashankkongara/isa-player-mac`, branch `main` (public), upstream history + ISA commits. |
 | Mac working copy | `~/Documents/Projects/ISAPlayer`, a git checkout tracking `origin/main`. |
-| Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. Since 19 Dec also `/Applications/ISA Player Beta.app` (`com.isaplayer.beta`, `build.sh --beta --install`) for the new playback bar. |
+| Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. The new playback bar (four layouts) is part of it since 20 Dec; the Beta it was tried in is gone. |
 | Base | Upstream (github.com/iina/iina, GPLv3) tag `v1.5.1` + commit `171334e`. Licence and copyright headers of upstream code stay. |
 | Engine | libmpv from mpv master `isa-build/MPV_COMMIT` + `mpv-subtitle-crop-fix.patch` + `mpv-subtitle-upload-fix.patch`; libplacebo `v7.387.0` + `libplacebo-rect-texture-fix.patch`. Everything else (FFmpeg 9.0.1, libass 0.17.5, …) is built from source too, by `isa-build/build-libs.sh`, at the versions upstream shipped in Nov 2026. |
 | Machine | MacBook Pro M5 Pro (built-in 3024×1964 XDR, 120 Hz) + LG ULTRAGEAR+ 6016×3384 monitor. macOS 27.3, Xcode 27.3. |
@@ -50,6 +50,8 @@ in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before ever
    trace (app, its prefs/caches, build folder, build option, LaunchServices entries). To re-create the
    option: in `build.sh` set `NAME="ISA Player Beta"`, `BUNDLE_ID=com.isaplayer.beta`,
    `DERIVED=build-beta.noindex`, and copy his settings over with `defaults export|import`.
+   Before removing a Beta, compare its settings with the defaults and look in its Application Support
+   folder: films watched there have their resume positions there. Carry those over, move the rest to the Trash.
 8. **Build output lives in `*.noindex/`** (Spotlight skips it), and `isa-build/tools/unregister.sh` runs
    after every build so only /Applications' copy is in Finder's Open With.
    Never delete `~/Library/Application Support/com.isaplayer.app/watch_later` (his resume positions).
@@ -438,7 +440,7 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   streaming; 0 dropped frames on 4K60 with or without. Engine is freed after 2 idle minutes. Settings:
   `isaPreviews`, `isaPreviewBackgroundOnNetwork`, `isaPreviewCacheMB`, `isaPreviewLog` (→ /tmp/isa-preview.log),
   `isaPreviewHwdec`.
-- **Playback bar, four layouts (branch `beta/playback-bar`, 19 Dec; in the Beta app until he says merge)**:
+- **Playback bar, four layouts (since 20 Dec)**:
   `pill` (slim pill), `info` (default: title, badges, play in the exact centre, labelled boxes), `panel` (one
   labelled panel), `capsules` (title, grouped capsules). He approved pictures of these four: keep the
   labelled boxes the same width with equal gaps, only a small glow, no live blur over the video.

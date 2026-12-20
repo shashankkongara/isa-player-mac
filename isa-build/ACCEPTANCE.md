@@ -28,7 +28,24 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
-### 20 Dec 2026 – button look, panels, animations, full screen (branch beta/playback-bar; test copy)
+### 20 Dec 2026 – the new playback bar becomes the main app (test copy of the same source, then installed)
+
+| Check | Result | How |
+|---|---|---|
+| RajaSaab 4K DV, real full screen on the laptop, 40 s | pass, 0 drops | frame-drop-count, hardware decoding |
+| Sense and Sensibility 4K DV profile 5 from ISA Mount, full screen on the laptop, 24 s | pass, 0 drops | right colours in the screenshot |
+| barperf.py, all four layouts | pass, 0 drops | in a window |
+| regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | the same three as before: B on films without bars (2), BKD-322's first seconds |
+| BKD-322 (4K60) opening | open, not new | main before the merge drops 68 to 74 frames in the first 2.5 s too |
+| titletest.py (two Suits episodes) | pass | 0 failures; it needs two files with an episode number |
+| agenttest.py, round6test.py | pass | 45/0, 19/0 |
+| subcheck.py | 9 passed, 1 failed | Clear Saved Subtitles left one file: a job cancelled a moment before wrote it again. Cleared everything when run on its own |
+| brandscan.sh | pass | same lines as the version installed before |
+
+Not run again for this build: the LG (a film was playing there; the full screen move passed on it earlier the same day),
+round5test.py, zoomsuite.sh, subtest.sh.
+
+### 20 Dec 2026 – button look, panels, animations, full screen (test copy)
 
 | Check | Result | How |
 |---|---|---|
@@ -43,9 +60,9 @@ The table below is filled in by the latest full pass (date at the top of each se
 | regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | the same three as before |
 | BKD-322 (4K60) drops about 70 frames in the first 2.5 s after opening, none later | open, not new | the build before this change: 71 to 75, this one: 70 to 73 |
 
-Not checked: ISA Mount films, the info bar's new defaults over a whole film.
+Not checked: the info bar's new defaults over a whole film.
 
-### 20 Dec 2026 – playback bar settings: drag order, colour wheel, behaviour (branch beta/playback-bar; test copy)
+### 20 Dec 2026 – playback bar settings: drag order, colour wheel, behaviour (test copy)
 
 | Check | Result | How |
 |---|---|---|
@@ -60,7 +77,7 @@ Not checked: ISA Mount films, the info bar's new defaults over a whole film.
 Not checked again: real full screen and the LG (the user was at the Mac); the bar's drawing code did not change.
 Hide delay, kept mixes and the screen colour picker were not exercised by a test.
 
-### 19 Dec 2026 – new playback bar, four layouts (branch beta/playback-bar; test copy, then the Beta app)
+### 19 Dec 2026 – new playback bar, four layouts (test copy)
 
 | Check | Result | How |
 |---|---|---|

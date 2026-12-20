@@ -19,6 +19,7 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 | `subtest.sh`, `subflicker.py` | subtitles with bars removed, subtitle flicker |
 | `titletest.py` | titles follow the file, one window per file |
 | `round5test.py`, `round6test.py`, `agenttest.py`, `isa-assistant selftest` | Isa: chats, history, voice, tools, providers (stub servers) |
+| `barperf.py [full] [s] [layout…]` | dropped frames with the playback bar up, and coming and going over subtitles, per layout |
 | `brandscan.sh` | no upstream name in any text a user can read |
 | `zoommoves.py <r.txt>` | separate moves of the picture edges in a zoomrec recording (a second zoom shows as a second move) |
 | `unregister.sh <app>\|--all` | keeps build/test copies out of Finder's Open With; build.sh, uitest.sh --quit, perftest.sh and subtest.sh call it |
@@ -26,6 +27,21 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 ## Results
 
 The table below is filled in by the latest full pass (date at the top of each section).
+
+### 19 Dec 2026 – new playback bar, four layouts (branch beta/playback-bar; test copy, then the Beta app)
+
+| Check | Result | How |
+|---|---|---|
+| Layouts match the approved pictures | pass | side by side at 1440×810; frames read from the app: info boxes all 176×50, 10 apart, play centred; panel buttons 96 wide, 14.5 apart; capsule segments 187.5 each |
+| Small and large windows, long names | pass | 420, 560, 900 and 1440 wide: nothing overlaps or is cut |
+| 4K Dolby Vision P5 (RajaSaab), all four layouts | pass, 0 drops | barperf.py 8 s per step with the moving light on, in a window and in real full screen on the laptop |
+| 4K60 H.264 (BKD-322), pill and panel | pass, 0 drops | barperf.py in a window |
+| Subtitles clear of the bar | pass | Suits S04E06: 40 pt above the bar in each layout, back at position 100 when it hides |
+| regress.py on RajaSaab, Suits, BKD-322 | 61 passed, 3 failed | the same three as before this change: nothing to fill on 16:9 films, BKD-322 dropped 11 frames just after opening (13 before) |
+| titletest, brand check, round6, agenttest | pass | 0 failures; no upstream name in new text; 19/0; 45/0 |
+
+Not checked yet: full screen on the LG (a video was playing there), ISA Mount films (files can't be read: Google Drive's
+download limit).
 
 ### 19 Dec 2026 – all libraries built from source (test copy; nothing installed)
 

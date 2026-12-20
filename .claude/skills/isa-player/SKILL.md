@@ -15,7 +15,7 @@ in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before ever
 |---|---|
 | Repo | `https://github.com/shashankkongara/isa-player-mac`, branch `main` (public), upstream history + ISA commits. |
 | Mac working copy | `~/Documents/Projects/ISAPlayer`, a git checkout tracking `origin/main`. |
-| Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. The only installed copy: there is no Beta app. |
+| Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. Since 19 Dec also `/Applications/ISA Player Beta.app` (`com.isaplayer.beta`, `build.sh --beta --install`) for the new playback bar. |
 | Base | Upstream (github.com/iina/iina, GPLv3) tag `v1.5.1` + commit `171334e`. Licence and copyright headers of upstream code stay. |
 | Engine | libmpv from mpv master `isa-build/MPV_COMMIT` + `mpv-subtitle-crop-fix.patch` + `mpv-subtitle-upload-fix.patch`; libplacebo `v7.387.0` + `libplacebo-rect-texture-fix.patch`. Everything else (FFmpeg 9.0.1, libass 0.17.5, …) is built from source too, by `isa-build/build-libs.sh`, at the versions upstream shipped in Nov 2026. |
 | Machine | MacBook Pro M5 Pro (built-in 3024×1964 XDR, 120 Hz) + LG ULTRAGEAR+ 6016×3384 monitor. macOS 27.3, Xcode 27.3. |
@@ -438,11 +438,26 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   streaming; 0 dropped frames on 4K60 with or without. Engine is freed after 2 idle minutes. Settings:
   `isaPreviews`, `isaPreviewBackgroundOnNetwork`, `isaPreviewCacheMB`, `isaPreviewLog` (→ /tmp/isa-preview.log),
   `isaPreviewHwdec`.
-- **Control bar (`ISAControlBar.swift`)**: one bar over the bottom of the picture: seek bar with times;
-  play, skip back/forward, volume; title; audio, subtitles, Fill screen, speed, settings, full screen.
-  Sizes = `scale = clamp(window width / 1150, 0.8, 2.0)`. Registered in `fadeableViews`; upstream's OSC
-  is hidden (`isaModernControls` = NO brings it back). A file opened from Finder replaces the one
-  playing (`alwaysOpenInNewWindow` default false), and the title refreshes in `updateTitle`.
+- **Playback bar, four layouts (branch `beta/playback-bar`, 19 Dec; in the Beta app until he says merge)**:
+  `pill` (slim pill, default), `info` (title, badges, play in the exact centre, labelled boxes), `panel` (one
+  labelled panel), `capsules` (title, grouped capsules). He approved pictures of these four: keep the
+  labelled boxes the same width with equal gaps, only a small glow, no live blur over the video.
+  - `ISABarDesign.swift`: layouts, buttons, palettes, themes and `ISABarStyle`, saved per layout as JSON
+    (`isaBarLayout`, `isaBarStyle.<layout>`); every change posts `isaBarDesignChanged`.
+  - `ISABarFace.swift` draws any layout from a plain `State` and knows nothing of the player, so the
+    Settings page shows the same view as its pictures. Narrow windows drop buttons in a fixed order, and
+    `rowFit` gives a group of boxes one text size (or no names at all).
+  - `ISABarParts.swift` (icons, button, surface, glow as a shadow, name tag), `ISABarSlider.swift`
+    (seek and volume), `ISABarInfo.swift` (title, season line, badges, "Ends at"; a few mpv reads per file or track change).
+  - `ISAControlBar.swift` connects the face to the player: state in `refresh()`, panels, previews, tests. Upstream's OSC is hidden
+    (`isaModernControls` = NO brings it back). Only `mouseArea` takes clicks, the film gets the rest.
+  - `SettingsPageBar.swift`: Settings > Playback Bar. Right-click on the bar opens the quick settings.
+  - Subtitles: `isaLiftSubtitles` moves them above the bar while it shows (`lift` 0…1 inside `isaPlaceSubtitles`,
+    so it adds up with Fill screen). Read the user's position with `isaUserSubPos`, never sub-pos itself.
+  - Hiding all buttons and showing them again in `layout()` ends the hover of the one under the mouse; hide
+    only those without a place.
+  - Tests: `isa-ui barlayout|barset|barreset|barframes|bartip|baredit`; `barperf.py` counts drops with the bar up.
+  - A file opened from Finder replaces the one playing (`alwaysOpenInNewWindow` default false).
 - **Seek bar (`ISABarSlider`)**: all CALayers with CABasicAnimation glides, so it keeps moving when
   the main thread is busy (a timer-drawn knob froze on ISA Mount while a seek waited on the network).
   Bar seeks are async (`seek <t> absolute+keyframes`); the knob sets off on mouse down and the bar
@@ -455,7 +470,7 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   (`recordKey`); `rebuild` refreshes in place. The Settings panel holds Picture (Fill screen, Zoom slider,
   zoom keys), subtitle size/timing, audio timing, centre buttons, keep on top, PiP, screenshot,
   "All settings…".
-- **Centre buttons** (`ISACenterControls` at the end of `ISAControlBar.swift`): back, play/pause, forward
+- **Centre buttons** (`ISACenterControls` at the end of `ISAControlBar.swift`; on or off per bar layout, off by default): back, play/pause, forward
   in the middle of the picture, fading with the bar; `hitTest` returns only the discs. Settings:
   `isaCenterControls`, `isaSkipSeconds` 5/10/15/30 (default 15, also the bar's skip buttons),
   `isaCenterSize` 0.75/1/1.25, `isaCenterBackdrop` 0–60 % (default 22 %). No blur on purpose (it would

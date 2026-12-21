@@ -511,7 +511,7 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   frame 0.6–1.1 s after a seek.
 - Hardware decoding must stay on: his prefs once had `hardwareDecoder = 0` (set back to 1 with his OK).
 
-## Character themes (branch `beta/character-themes`, app "ISA Player Beta")
+## Character themes (GitHub branch `claude/project-thread-trtq2s`, app "ISA Player Beta")
 
 Ghost Rider and Doom for the playback bar, and one look for every window. **Not in main**: only the Beta has it
 (`zsh isa-build/build.sh --beta`, bundle id `com.isaplayer.beta`, own settings) until he says to merge.
@@ -520,7 +520,9 @@ Ghost Rider and Doom for the playback bar, and one look for every window. **Not 
   `ISAThemeEngine.swift` (time, presses, heat), `ISAThemeCanvas.swift` (Metal), `ISAThemeView.swift` (sits behind the bar's own
   icons and text). `ISAThemeShader.swift` and `ISAThemeTables.swift` are **generated** from the approved web design; don't edit them
   by hand. Shaders compile from source at run time (no Metal toolchain here).
-  Everything is in design units; the effect picture is at most 2 px per unit, 60 fps while something moves, 30 at rest,
+  Everything is in design units; drawn at the screen's full resolution. Above 2.1 px per unit (the LG) it takes
+  two passes: smoke and glow at 1.5 px per unit, then `sharpAreas()` (controls, flames, timeline) at full resolution. Everything at
+  full resolution also dropped no film frames, but the effects fell from 60 to about 45-55 pictures a second (pill: about 30-50). 60 fps while something moves, 30 at rest,
   nothing when quiet. Never blur the live film, cover it, or cover a button's text; no faces, skulls or copied pictures.
 - **Settings > Character Themes**: `SettingsPageTheme.swift`, `ISAThemeStudio.swift`. A dial that does nothing for the chosen
   effect is not shown.
@@ -540,6 +542,7 @@ Ghost Rider and Doom for the playback bar, and one look for every window. **Not 
 - `isa-build/tools/themeperf.py` counts drops while effects fire; results in ACCEPTANCE.md (21 Dec).
 - Test starts: `-someKey YES` on the command line makes macOS open a file called "YES" (error alert, app stuck behind it): set the
   key with `defaults write com.isaplayer.beta` instead. After a command line start the first `open -a … <file>` is ignored.
+- Test themes with the test copy (`com.isaplayer.app.test`): the Beta's build copy shares its settings with the installed Beta.
 - `open -g` keeps focus where it is, but the player window still lands **in front of** other windows on that screen.
 
 ## Isa, the AI assistant

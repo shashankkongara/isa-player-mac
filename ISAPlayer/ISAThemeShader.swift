@@ -3,7 +3,7 @@
 //  ISA Player
 //
 //  The GPU half of the character themes (Ghost Rider and Doom): the controls' material, fire, smoke and
-//  every effect that is not drawn by ISAThemeEngine's canvas. One pass over the bar's own area, in design
+//  every effect that is not drawn by ISAThemeEngine's canvas. Drawn over the bar's own area, in design
 //  points (y down), giving premultiplied colour over nothing: the film is never read, copied or blurred.
 //  Compiled when first used, like Isa's orb.
 //
@@ -34,8 +34,8 @@ struct ThemeU{
 struct ThemeFX{
  constant float4* bR;constant float4* bA;constant float4* bB;constant float4* bC;constant float4* bD;constant float4* bE;constant float4* bF;constant float4* bG;constant float4* bH;constant float4* bI;constant float4* cR;constant float4* cP;
  float4 sk;float4 kn;float4 tr;float4 ptr;float4 o1;float4 o2;float4 o3;float4 o4;float4 o5;float4 o6;float4 pe;float4 pw;float4 LC;float4 sq;float4 sq2;
- float3x3 GM;float2 res;float tm,gm,rm;
- ThemeFX(constant ThemeU& u):bR(u.bR),bA(u.bA),bB(u.bB),bC(u.bC),bD(u.bD),bE(u.bE),bF(u.bF),bG(u.bG),bH(u.bH),bI(u.bI),cR(u.cR),cP(u.cP),sk(u.sk),kn(u.kn),tr(u.tr),ptr(u.ptr),o1(u.o1),o2(u.o2),o3(u.o3),o4(u.o4),o5(u.o5),o6(u.o6),pe(u.pe),pw(u.pw),LC(u.LC),sq(u.sq),sq2(u.sq2),GM(u.GM),res(u.res),tm(u.tm),gm(u.gm),rm(u.rm){}
+ float3x3 GM;float2 res;float tm,gm,rm;float ka;
+ ThemeFX(constant ThemeU& u):bR(u.bR),bA(u.bA),bB(u.bB),bC(u.bC),bD(u.bD),bE(u.bE),bF(u.bF),bG(u.bG),bH(u.bH),bI(u.bI),cR(u.cR),cP(u.cP),sk(u.sk),kn(u.kn),tr(u.tr),ptr(u.ptr),o1(u.o1),o2(u.o2),o3(u.o3),o4(u.o4),o5(u.o5),o6(u.o6),pe(u.pe),pw(u.pw),LC(u.LC),sq(u.sq),sq2(u.sq2),GM(u.GM),res(u.res),tm(u.tm),gm(u.gm),rm(u.rm),ka(max(1.,u.k*.5)){}
 float h21(float2 p){float3 p3=fract(float3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float2 h22(float2 p){float3 p3=fract(float3(p.xyx)*float3(.1031,.1030,.0973));p3+=dot(p3,p3.yzx+33.33);return fract((p3.xx+p3.yz)*p3.zy);}
 float n2(float2 p){float2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+float2(1,0)),f.x),mix(h21(i+float2(0,1)),h21(i+float2(1,1)),f.x),f.y);}
@@ -126,7 +126,7 @@ float4 paint(float2 px,float4 fr){
   for(int j=0;j<4;j++){float4 Q=cR[j];if(Q.z<=0.)continue;float2 hs=Q.zw*.5,c=Q.xy+hs;float2 ad=abs(px-c)-hs;if(ad.x>30.||ad.y>40.)continue;float d=sdRR(px,c,hs,cP[j].x);
   light+=(G?.05:.03)*cP[j].z*exp(-max(d,0.)/30.);
   if(smk){float above=max(Q.y-px.y,0.);float cl=exp(-above/Hs)*glstep(c.y,Q.y,px.y)*glstep(-6.,10.,hs.x-abs(px.x-c.x))*.55*cP[j].w;srcS=max(srcS,cl);srcH=max(srcH,cl*exp(-above/7.));}
-  if(d<1.){float cov=clamp(.5-d,0.,1.);float inner=-d;float3 back=back0;float3 col;float3 em=float3(0.);
+  if(d<1.){float cov=clamp(.5-d*ka,0.,1.);float inner=-d;float3 back=back0;float3 col;float3 em=float3(0.);
    float topn=glstep(c.y+hs.y,c.y-hs.y,px.y);
    if(G){
         float grain=n2(px*.7)*.5+n2(px*2.1+3.)*.35+n2(px*.18)*.15;
@@ -189,7 +189,7 @@ float4 paint(float2 px,float4 fr){
     float since=at-u*.17;float ht=since>0.&&u>0.&&u<1.?glstep(0.,.015,since)*exp(-since/.09):0.;float lx=glmod(px.x,6.5)-3.25;
     addE+=(bbF(.5)*exp(-glpow((px.y-yw)/2.4,2.))*.55+bbF(.4)*exp(-d/6.)*.3)*ht*step(0.,d)*(1.-glstep(6.,12.,d));light+=ht*.25*exp(-max(d,0.)/20.);}
       if(!G){float lv=max(max(A.w*.9,D.x*.45),hf*.3);float under=exp(-max(px.y-(R.y+R.w),0.)/5.)*step(R.y+R.w-1.,px.y)*glstep(hs.x+4.,hs.x-10.,abs(px.x-c.x));addE+=(GM*float3(.05,.5,.22))*under*lv*.55*step(0.,d);}
-   if(d<1.){float cov=clamp(.5-d,0.,1.);float inner=-d;float3 back=back0;float3 col;float3 em=float3(0.);float topn=glstep(c.y+hs.y,c.y-hs.y,px.y);float press=C.x;
+   if(d<1.){float cov=clamp(.5-d*ka,0.,1.);float inner=-d;float3 back=back0;float3 col;float3 em=float3(0.);float topn=glstep(c.y+hs.y,c.y-hs.y,px.y);float press=C.x;
     float labZ=1.-.5*(1.-glstep(7.,12.,abs(px.y-c.y)));
     if(G){
      float grain=n2(px*.7)*.5+n2(px*2.1+3.)*.35+n2(px*.18)*.15;
@@ -278,7 +278,7 @@ float4 paint(float2 px,float4 fr){
    light+=ff*.35*exp(-abs(rr-17.)/14.);
    float dw=D.w!=0.?D.w:1.;
    float bd=max(14.5-rr,rr-19.5);
-   if(bd<1.){float cov=clamp(.5-bd,0.,1.);float3 back=back0;float3 col;float3 em=float3(0.);
+   if(bd<1.){float cov=clamp(.5-bd*ka,0.,1.);float3 back=back0;float3 col;float3 em=float3(0.);
     float t=clamp((rr-17.)/2.5,-1.,1.);float bev=sqrt(max(0.,1.-t*t));
     float eo=1.-glstep(0.,1.,19.5-rr),ei=1.-glstep(0.,1.,rr-14.5);
     if(G){
@@ -313,7 +313,7 @@ float4 paint(float2 px,float4 fr){
    float f=fuelCirc(px,c,Rr,5.,30.,6.,ang0);float cv=arcCov(ang0,D.y,D.z,D.w)*(.45+.75*fbm3(float2(ang0*2.6,tm*.22)));float a=G?ff*cv*.42:0.;
    if(a>.003){f=fuelCirc(px,c,Rr,4.,min(G?(4.+20.*a)*H4.x:5.+24.*a,9.*scl),5.,ang0)*clipY*min(1.,a*1.8)*(1.-glstep(5.*scl,8.*scl,d));if(f>fuel){fuel=f;fI=I4;fS=.8;}float a2;haze=max(haze,max(a,A.w*.5)*fuelCirc(px,c,Rr,10.,14.+40.*ff,6.,a2)*clipY);}
    light+=max(ff*cv,A.w*.7)*exp(-max(d,0.)/30.)*.7;
-   if(d<1.){float cov=clamp(.5-d,0.,1.);float3 back=back0;float3 col;float3 em=float3(0.);float ny=q.y/max(r,1.);float ang=glatan(q.y,q.x);
+   if(d<1.){float cov=clamp(.5-d*ka,0.,1.);float3 back=back0;float3 col;float3 em=float3(0.);float ny=q.y/max(r,1.);float ang=glatan(q.y,q.x);
     if(G){
      float sa=ang-C.y;float holes=0.;
      for(int j=0;j<3;j++){float rr=25.+float(j)*4.6;float seg=TAU/12.;float aa=sa+float(j)*.19;float am=glmod(aa+seg*.5,seg)-seg*.5;float2 hp=float2(am*rr,r-rr);holes=max(holes,1.-glstep(1.15,1.85,length(hp)));}
@@ -421,13 +421,13 @@ float4 paint(float2 px,float4 fr){
      float lit=step(tx,kx+.5)*(abs(act-44.)<.5?St*(.3+.7*exp(-max(at-abs(tx-L0)/((L1-L0)*2.5),0.)/.5))*step(abs(tx-L0)/((L1-L0)*2.5),at):.25);addE+=bbF(.45+.3*lit)*tk*lit*1.2*Gl+(GM*float3(.02,.12,.06))*tk*.5+bbF(.4)*exp(-abs(PX.x-tx)/2.2)*exp(-glpow((abs(dy)-5.5)/2.6,2.))*step(tx,kx+.5)*step(L0-.5,tx)*step(tx,L1+.5)*lit*(.45*lit+.35)*Gl;}
     addE+=(GM*float3(.05,.5,.25))*exp(-max(d,0.)/4.)*step(0.,d)*.25*max(Ev*.4,env)*Gl;
    }
-   float kr=G?4.6:5.2;float kd=length(PX-float2(kx,c.y));float kc=clamp(kr+.5-kd,0.,1.);
+   float kr=G?4.6:5.2;float kd=length(PX-float2(kx,c.y));float kc=clamp((kr-kd)*ka+.5,0.,1.);
    if(G){float2 vr=vor((PX-float2(kx,c.y))/2.2+7.);float ck=1.-glstep(.02,.13,vr.y-vr.x);float Tc=.42+.12*hf+.18*dr+.28*env*St;
     float3 kc2=float3(.05,.035,.03)*(1.-.4*(PX.y-c.y)/kr);float3 ke=bbF(Tc)*ck*(.6+.4*(1.-kd/kr))+bbF(Tc*.85)*glpow(1.-clamp(kd/kr,0.,1.),2.)*.5;col=mix(col,kc2,kc);em=mix(em,ke,kc);
     addE+=bbF(.5)*exp(-max(kd-kr,0.)/4.)*(1.-kc)*(.12+.3*dr+.4*env)*Gl;}
    else{float ny=(PX.y-c.y)/kr;float3 kc2=float3(.15,.165,.16)*(.55+.6*(-ny));float well=1.-glstep(1.8,2.6,kd);col=mix(col,mix(kc2,float3(.006),well),kc);
     em=mix(em,bbF(.45+.12*hf+.2*dr+.3*env*St)*well,kc);addE+=(GM*float3(.05,.55,.27))*exp(-max(kd-kr,0.)/4.)*(1.-kc)*(.1+.3*dr+.5*env)*Gl;}
-   float cv=max(clamp(.5-d,0.,1.),kc);em=fxCol(em,I4);
+   float cv=max(clamp(.5-d*ka,0.,1.),kc);em=fxCol(em,I4);
    if(mCov<.01){mCol=col;mEm=em;mCov=cv;mIn=-min(d,kd-kr);}else{mCol=mix(mCol,col,cv);mEm=mix(mEm,em,cv);mCov=max(mCov,cv);}
   }
   }
@@ -483,7 +483,7 @@ float4 paint(float2 px,float4 fr){
   }else{
    float inside=step(x0-3.,px.x)*step(px.x,x1+3.);
    float railD=sdRR(px,float2((x0+x1)*.5,sy),float2(sk.z*.5+3.,6.),3.5);
-   sCov=clamp(.5-railD,0.,1.);
+   sCov=clamp(.5-railD*ka,0.,1.);
    float v=clamp(dy/6.,-1.,1.);float bev=sqrt(max(0.,1.-v*v));
    float2 vr=vor(px/4.+3.);
    float3 rc=float3(.15,.168,.162)*(.5+.7*(-v)*bev+.2)*(.86+.28*vr.x*vr.x)+float3(.4)*glpow(max(0.,-v),8.)*.4;
@@ -509,7 +509,7 @@ float4 paint(float2 px,float4 fr){
    light+=(sg*.4+pk*.6)*exp(-abs(dy)/12.);
    addE+=(bbF(.85)*exp(-length(px-float2(hx,sy))/4.5)*.9+bbF(.55)*exp(-abs(px.x-hx)/26.)*exp(-abs(dy)/9.)*.5)*act;
   }
-    float2 q=px-float2(kn.x,sy);float r=length(q);float R0=(G?9.+2.5*kn.z:11.+3.*kn.z);float kc=clamp(R0+.5-r,0.,1.);
+    float2 q=px-float2(kn.x,sy);float r=length(q);float R0=(G?9.+2.5*kn.z:11.+3.*kn.z);float kc=clamp((R0-r)*ka+.5,0.,1.);
   float spd=clamp(abs(kn.y)/420.,0.,1.);
   if(G){
    float ka=max(spd*.55*(1.-act),kn.z*.0)*(o1.x>2.5?.6:1.);
@@ -528,13 +528,13 @@ float4 paint(float2 px,float4 fr){
     float dH=gap>.5?length(cq-4.3*float2(cos(-.25),sin(-.25)))-.45:abs(length(cq)-4.3)-th;
     dH=min(dH,length(cq-float2(0.,-4.3))-1.55);
     float dE=abs(length(hq-float2(0.,-6.3))-2.3)-.85;float dS=sdSeg(hq,float2(0.,-4.2),float2(0.,-2.6))-1.05;
-    float dk=min(dH,min(dE,dS))*s;kc=clamp(.5-dk,0.,1.);
+    float dk=min(dH,min(dE,dS))*s;kc=clamp(.5-dk*ka,0.,1.);
     float ins=clamp(-dk/1.6,0.,1.);float lit=.55+.45*clamp(-cq.y/4.3,-1.,1.);
     kcol=float3(.16,.15,.145)*(.4+.6*lit)*(1.-.5*ins);
     kem=grE(Th*(.85+.25*ins)+.04*n2(hq*2.+tm*.4))*(.5+.6*ins)*glstep(-8.,4.,hq.y);
     addE+=grE(.45)*exp(-max(dk,0.)/3.5)*(1.-kc)*.2;
    }else{
-        float Rc=R0-1.2;kc=clamp(Rc+.5-r,0.,1.);float2 vr=vor(q/3.1+float2(kn.w*.05,0.)+7.);float ck=1.-glstep(.02,.13,vr.y-vr.x);
+        float Rc=R0-1.2;kc=clamp((Rc-r)*ka+.5,0.,1.);float2 vr=vor(q/3.1+float2(kn.w*.05,0.)+7.);float ck=1.-glstep(.02,.13,vr.y-vr.x);
     float Tc=.44+.06*sin(tm*.8)+.16*spd+.2*act;float ny=q.y/max(Rc,1.);
     kcol=float3(.05,.035,.03)*(1.-.45*ny)*(.7+.5*vr.x);
     kem=grE(Tc)*ck*(.6+.4*(1.-r/Rc))+grE(Tc*.8)*glpow(1.-clamp(r/Rc,0.,1.),2.)*.55+grE(Tc*.9)*(1.-glstep(.3,1.2,abs(r-Rc+.6)))*.45;
@@ -762,7 +762,7 @@ float4 paint(float2 px,float4 fr){
   float cmL=(1.-glstep(mg,mg+30.,ds))*(c.y<sy?1.:glstep(sy-6.,sy+10.,PX.y));light=li0+(light-li0)*cmL;
   eA*=cm;
   addE+=fxCol(eA,I4);
-  if(ds<1.){float cv=clamp(.5-ds,0.,1.)*step(.01,mCov);mEm+=fxCol(eS,I4)*cv;mCol*=1.-cS*cv;mCol*=mix(float3(1.),tn,cv);}
+  if(ds<1.){float cv=clamp(.5-ds*ka,0.,1.)*step(.01,mCov);mEm+=fxCol(eS,I4)*cv;mCol*=1.-cS*cv;mCol*=mix(float3(1.),tn,cv);}
  }
 
   if(sq.y>=0.&&rm<.5){float2 lq=px-float2(pX,sy);float dl=length(lq);float at=sq.y;
@@ -828,5 +828,11 @@ struct ThemeV{float4 pos [[position]];};
 vertex ThemeV themeVertex(uint i [[vertex_id]]){float2 p=float2((i&1)?1.:-1.,(i&2)?1.:-1.);ThemeV o;o.pos=float4(p,0.,1.);return o;}
 fragment float4 themeFragment(ThemeV in [[stage_in]],constant ThemeU& u [[buffer(0)]],texture2d<float> front [[texture(0)]]){
  ThemeFX fx(u);float4 fr=front.read(uint2(in.pos.xy));return fx.paint(in.pos.xy/u.k,fr);}
+/* Large screens: smoke and glow alone at fewer pixels, laid out under the drawn layer; then the controls' own areas at full sharpness. */
+fragment float4 themeSoft(ThemeV in [[stage_in]],constant ThemeU& u [[buffer(0)]]){ThemeFX fx(u);return fx.paint(in.pos.xy/u.k,float4(0.));}
+fragment float4 themeOver(ThemeV in [[stage_in]],constant float2& size [[buffer(0)]],texture2d<float> front [[texture(0)]],texture2d<float> soft [[texture(1)]]){
+ constexpr sampler s(filter::linear,address::clamp_to_edge);float4 c=soft.sample(s,in.pos.xy/size),fr=front.read(uint2(in.pos.xy));return c*(1.-fr.a)+fr;}
+vertex ThemeV themeArea(uint i [[vertex_id]],uint n [[instance_id]],constant float4* area [[buffer(0)]]){
+ float4 r=area[n];float2 p=r.xy+r.zw*float2(i&1,(i>>1)&1);ThemeV o;o.pos=float4(p.x*2.-1.,1.-p.y*2.,0.,1.);return o;}
 """#
 }

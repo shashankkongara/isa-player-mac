@@ -47,6 +47,14 @@ The table below is filled in by the latest full pass (date at the top of each se
 | regress.py on Suits and RajaSaab, theme on | 44 passed, 1 failed | B on a film without bars, as before |
 | All Settings pages, windows, side panels, Isa, messages | looked right in both themes | pictures from `ISA_SNAPS` |
 
+After the sharper effects for large screens (same day, test copy, full screen on the LG at 6016x3384, 5 s steps):
+
+| Check | Result | GPU time of the theme |
+|---|---|---|
+| RajaSaab 4K DV: gr info, dd info, dd pill, switching looks | pass, 0 drops | 8 to 11 ms |
+| BKD-322 4K60: the same | pass, 0 drops once playing | 10 to 22 ms (pill the heaviest) |
+| Sense and Sensibility 4K DV P5 from ISA Mount: info, capsules, panel, switching looks | pass, 0 drops | 7 to 9 ms |
+
 Not run: round5test.py, round6test.py, agenttest.py, subcheck.py, zoomsuite.sh, subtest.sh, titletest.py. Run them before a merge into main.
 
 ### 20 Dec 2026 – the new playback bar becomes the main app (test copy of the same source, then installed)

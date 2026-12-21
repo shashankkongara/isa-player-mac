@@ -28,6 +28,8 @@ final class ISAThemeView: NSView {
   private static let device = MTLCreateSystemDefaultDevice()
   private static let queue = device?.makeCommandQueue()
   private static var pipeline: MTLRenderPipelineState?
+  /// For large screens: smoke and glow alone, that picture under the drawn layer, one control's area.
+  private static var softly, over, area: MTLRenderPipelineState?
   private static var building = false
   /// The screen's own clock on macOS 14 and later, a timer before that.
   private var link: AnyObject?
@@ -43,7 +45,10 @@ final class ISAThemeView: NSView {
   /// For the performance check: average GPU and main-thread time of a picture (ms), pictures drawn.
   private(set) var gpuTime = 0.0, cpuTime = 0.0, drawn = 0
 
-  private static let sharpest: CGFloat = 2
+  /// Pixels per design unit. A bar drawn with more than `single` of them would cost GPU time the film needs, so
+  /// its smoke and glow are drawn with `soft` and only the controls, their flames and the timeline at full sharpness.
+  private static let single: CGFloat = 2.1, soft: CGFloat = 1.5
+  private var softPicture: MTLTexture?
   /// Design units shown above the timeline (flames, smoke) and around the bar.
   static let above: Double = 64, around: Double = 44
 
@@ -76,16 +81,18 @@ final class ISAThemeView: NSView {
     guard !building, let device else { return }
     building = true
     DispatchQueue.global(qos: .userInitiated).async {
-      var made: MTLRenderPipelineState?
+      var made: [MTLRenderPipelineState] = []
       do {
         let lib = try device.makeLibrary(source: ISAThemeShader.source, options: nil)
         let d = MTLRenderPipelineDescriptor()
-        d.vertexFunction = lib.makeFunction(name: "themeVertex")
-        d.fragmentFunction = lib.makeFunction(name: "themeFragment")
         d.colorAttachments[0].pixelFormat = .bgra8Unorm
-        made = try device.makeRenderPipelineState(descriptor: d)
+        for (v, f) in [("themeVertex", "themeFragment"), ("themeVertex", "themeSoft"), ("themeVertex", "themeOver"), ("themeArea", "themeFragment")] {
+          d.vertexFunction = lib.makeFunction(name: v)
+          d.fragmentFunction = lib.makeFunction(name: f)
+          made.append(try device.makeRenderPipelineState(descriptor: d))
+        }
       } catch { NSLog("ISA theme: %@", "\(error)") }
-      DispatchQueue.main.async { pipeline = made; waiting.forEach { $0() }; waiting = [] }
+      DispatchQueue.main.async { if made.count == 4 { (pipeline, softly, over, area) = (made[0], made[1], made[2], made[3]) }; waiting.forEach { $0() }; waiting = [] }
     }
   }
 
@@ -96,9 +103,7 @@ final class ISAThemeView: NSView {
   override func layout() {
     super.layout()
     guard bounds.width > 4, bounds.height > 4 else { return }
-    // Fire and smoke are soft: beyond this many pixels per unit they cost GPU time the film needs, not looks.
-    // (On a 6K monitor this is a third of the pixels. The labels are drawn apart, at full sharpness.)
-    let s = min(window?.backingScaleFactor ?? 2, Self.sharpest / unit)
+    let s = window?.backingScaleFactor ?? 2
     let size = CGSize(width: ceil(bounds.width * s), height: ceil(bounds.height * s))
     metal.frame = bounds
     metal.contentsScale = s
@@ -107,6 +112,7 @@ final class ISAThemeView: NSView {
       scale = s
       metal.drawableSize = size
       pages = []
+      softPicture = nil
     }
     refresh()
     updateRunning()
@@ -221,16 +227,61 @@ final class ISAThemeView: NSView {
   }
 
   private func encode(_ buffer: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, _ p: Page, _ target: MTLTexture) {
-    let pass = MTLRenderPassDescriptor()
-    pass.colorAttachments[0].texture = target
-    pass.colorAttachments[0].loadAction = .dontCare
-    pass.colorAttachments[0].storeAction = .store
-    guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-    e.setRenderPipelineState(pipeline)
-    uniforms.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0) }
-    e.setFragmentTexture(p.texture, index: 0)
-    e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-    e.endEncoding()
+    func pass(_ t: MTLTexture, _ body: (MTLRenderCommandEncoder) -> Void) {
+      let pass = MTLRenderPassDescriptor()
+      pass.colorAttachments[0].texture = t
+      pass.colorAttachments[0].loadAction = .dontCare
+      pass.colorAttachments[0].storeAction = .store
+      guard let e = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+      body(e)
+      e.endEncoding()
+    }
+    func send(_ u: [Float], _ e: MTLRenderCommandEncoder) { u.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0) } }
+    let full = scale * unit
+    guard full > Self.single, let softly = Self.softly, let over = Self.over, let area = Self.area, let under = softTexture() else {
+      pass(target) { e in
+        e.setRenderPipelineState(pipeline)
+        send(uniforms, e)
+        e.setFragmentTexture(p.texture, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+      }
+      return
+    }
+    let size = CGSize(width: pixels.width / full, height: pixels.height / full)
+    var few: [Float] = []
+    engine.uniforms(size: size, pixelsPerUnit: Double(CGFloat(under.width) / size.width), into: &few)
+    pass(under) { e in
+      e.setRenderPipelineState(softly)
+      send(few, e)
+      e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+    }
+    let areas = engine.sharpAreas().map { r -> SIMD4<Float> in
+      let r = r.intersection(CGRect(origin: .zero, size: size))
+      return r.isNull ? .zero : SIMD4(Float(r.minX / size.width), Float(r.minY / size.height), Float(r.width / size.width), Float(r.height / size.height))
+    }
+    pass(target) { e in
+      var s = SIMD2<Float>(Float(target.width), Float(target.height))
+      e.setRenderPipelineState(over)
+      e.setFragmentBytes(&s, length: 8, index: 0)
+      e.setFragmentTexture(p.texture, index: 0)
+      e.setFragmentTexture(under, index: 1)
+      e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+      guard !areas.isEmpty else { return }
+      e.setRenderPipelineState(area)
+      areas.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+      send(uniforms, e)
+      e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: areas.count)
+    }
+  }
+
+  private func softTexture() -> MTLTexture? {
+    if let softPicture { return softPicture }
+    let f = Self.soft / (scale * unit)
+    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: max(1, Int(pixels.width * f)), height: max(1, Int(pixels.height * f)), mipmapped: false)
+    d.storageMode = .private
+    d.usage = [.renderTarget, .shaderRead]
+    softPicture = Self.device?.makeTexture(descriptor: d)
+    return softPicture
   }
 
   /// What is showing now, as an image: still pictures and tests.

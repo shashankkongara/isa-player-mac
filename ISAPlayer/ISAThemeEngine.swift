@@ -624,6 +624,35 @@ final class ISAThemeEngine {
 
   // MARK: What the shader needs
 
+  /// Where outlines, flames and sparks are: drawn at full sharpness on a large screen. Areas that lie close are joined
+  /// when that is no more to draw, so hardly a pixel is painted twice.
+  func sharpAreas() -> [CGRect] {
+    var all: [CGRect] = []
+    for k in ISAThemeKey.allCases {
+      guard let p = place(k) else { continue }
+      let s = now[k.index], busy = s.ff > 0.002 || s.aT >= 0 || s.fT >= 0 || s.press > 0.002
+      if p.kind == 4 {
+        // Only the played part burns: the rest is a plain rail, unless an effect runs along it.
+        let end = busy || trail != nil ? p.x + p.w : min(p.x + p.w, (knob ?? p.x) + 24)
+        all.append(CGRect(x: p.x - 16, y: p.cy - 28, width: end - p.x + 32, height: 40))
+        if end < p.x + p.w { all.append(CGRect(x: end, y: p.cy - 8, width: p.x + p.w - end + 6, height: 16)) }
+      } else {
+        let m = busy ? (side: 14.0, top: 22.0, bottom: 12.0) : (side: 3.0, top: 3.0, bottom: 3.0)
+        all.append(CGRect(x: p.x - m.side, y: p.y - m.top, width: p.w + 2 * m.side, height: p.h + m.top + m.bottom))
+      }
+    }
+    all += boxes.map { CGRect(x: $0.x - 3, y: $0.y - 3, width: $0.w + 6, height: $0.h + 6) }
+    var i = 0
+    while i < all.count {
+      if let j = all.indices.first(where: { j in
+        guard j != i else { return false }
+        let u = all[i].union(all[j])
+        return u.width * u.height <= all[i].width * all[i].height + all[j].width * all[j].height
+      }) { all[i] = all[i].union(all[j]); all.remove(at: j); i = 0 } else { i += 1 }
+    }
+    return all
+  }
+
   /// Same order as ThemeU in ISAThemeShader.
   func uniforms(size: CGSize, pixelsPerUnit k: Double, into u: inout [Float]) {
     let G = fire, o = options, red = still, gr = ISATheme.options(.gr), dd = ISATheme.options(.dd)

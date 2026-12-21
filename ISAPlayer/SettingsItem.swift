@@ -1106,15 +1106,7 @@ fileprivate class ClickableView: NSView {
   }
 
   override func viewDidChangeEffectiveAppearance() {
-    backgroundColor = if #available(macOS 26, *) {
-      if effectiveAppearance.isDark {
-        NSColor.highlightColor.withAlphaComponent(0.1).cgColor
-      } else {
-        NSColor.black.withAlphaComponent(0.08).cgColor
-      }
-    } else {
-      NSColor.highlightColor.withAlphaComponent(0.2).cgColor
-    }
+    backgroundColor = ISASkin.accent.withAlphaComponent(0.09).cgColor
   }
 }
 
@@ -1301,9 +1293,9 @@ class SettingsAccessory {
           $0.borderWidth = 1
           $0.fillColor = .gray.withAlphaComponent(0.1)
         }
-        selectedItem.animator().borderColor = .controlAccentColor
+        selectedItem.animator().borderColor = ISASkin.accent
         selectedItem.animator().borderWidth = 2
-        selectedItem.animator().fillColor = .controlAccentColor.withAlphaComponent(0.1)
+        selectedItem.animator().fillColor = ISASkin.accent.withAlphaComponent(0.1)
       }
     }
 

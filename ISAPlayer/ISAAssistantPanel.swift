@@ -20,7 +20,7 @@
 
 import Cocoa
 
-final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
+final class ISAAssistantPanel: NSView, ISASkinned, NSTextFieldDelegate, NSTextViewDelegate {
   unowned let bar: ISAControlBar
   private var assistant: ISAAssistant { bar.mainWindow.player.isaAssistant }
   private var player: PlayerCore { bar.mainWindow.player }
@@ -268,9 +268,15 @@ final class ISAAssistantPanel: NSView, NSTextFieldDelegate, NSTextViewDelegate {
   /// Text size inside the panel: the bar's scale times the Text size setting.
   private var textScale: CGFloat { scale * ISAAssistantSettings.textFactor }
 
+  func skinChanged() {
+    let base = ISATheme.character == nil ? NSColor(srgbRed: 0.05, green: 0.045, blue: 0.06, alpha: 1) : ISASkin.page
+    tint.layer?.backgroundColor = base.withAlphaComponent(ISAAssistantSettings.tintAlpha).cgColor
+    effect.layer?.borderColor = (ISATheme.character == nil ? NSColor(white: 1, alpha: 0.12) : ISABarPalette.mix(ISASkin.line, ISASkin.accent, 0.3)).cgColor
+  }
+
   /// Background, panel size, text size and orb colours, applied live from the settings.
   func applyAppearance() {
-    tint.layer?.backgroundColor = NSColor(srgbRed: 0.05, green: 0.045, blue: 0.06, alpha: ISAAssistantSettings.tintAlpha).cgColor
+    skinChanged()
     let theme = ISAAssistantOrb.Theme(rawValue: ISAAssistantSettings.orbTheme) ?? .isa
     bigOrb.theme = theme
     headerOrb.theme = theme

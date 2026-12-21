@@ -227,7 +227,7 @@ class InteractiveModeController: NSObject {
 
 
 class CropBoxView: NSView {
-  private let boxStrokeColor = NSColor.controlAccentColor
+  private let boxStrokeColor = NSColor.isaAccent
   private let boxFillColor = NSColor.cropBoxFill
 
   var rectUpdatedCallback: (() -> Void)?

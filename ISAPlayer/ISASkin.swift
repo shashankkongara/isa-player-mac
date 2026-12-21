@@ -87,6 +87,7 @@ enum ISASkin {
     painted = now.key
     for w in NSApp.windows where w.isVisible {
       dress(w)
+      (w as? SettingsWindow)?.tintSidebar()
       func walk(_ v: NSView) {
         if let c = v as? NSControl { c.isaDress() } else if let e = v as? NSVisualEffectView { e.isaTint() } else if v is NSTableRowView || v is ISASkinned { v.needsDisplay = true }
         (v as? ISASkinned)?.skinChanged()
@@ -151,7 +152,12 @@ extension NSVisualEffectView {
 
   /// A veil of the theme's page colour over the system's grey glass.
   fileprivate func isaTint() {
-    guard ISASkin.ours(window), !(self.superview is ISAMenuPanel), material != .titlebar, bounds.height == 0 || bounds.height > 60 || window?.windowController is PlayerWindowController == false else { return }
+    guard ISASkin.ours(window), material != .titlebar else { return }
+    // Without a theme the player's own panels stay as they are.
+    if window?.windowController is PlayerWindowController, ISATheme.character == nil {
+      subviews.first { $0 is ISAVeil }?.removeFromSuperview()
+      return
+    }
     appearance = NSAppearance(named: .darkAqua)
     wantsLayer = true
     let veil: ISAVeil
@@ -179,6 +185,11 @@ extension NSTableRowView {
     let inset: CGFloat = list?.style == .plain || list?.style == .fullWidth ? 0 : 6
     ISASkin.box(bounds.insetBy(dx: inset, dy: 1), inset == 0 ? 4 : 8, fill: ISASkin.chosen, edge: ISASkin.chosenEdge.withAlphaComponent(0.8))
   }
+}
+
+extension NSColor {
+  /// The theme's accent, looked up each time it is drawn.
+  static let isaAccent = NSColor(name: "isaAccent") { _ in ISASkin.accent }
 }
 
 // MARK: - Cells: no stored properties, so an existing cell can take these classes

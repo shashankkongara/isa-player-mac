@@ -12,7 +12,13 @@
 
 import Cocoa
 
-final class ISAMenuPanel: NSView {
+final class ISAMenuPanel: NSView, ISASkinned {
+  /// Nearly solid: no live blur over a playing film.
+  func skinChanged() {
+    effect.layer?.backgroundColor = ISASkin.card.withAlphaComponent(0.96).cgColor
+    effect.layer?.borderColor = ISABarPalette.mix(ISASkin.line, ISASkin.accent, 0.3).cgColor
+    heading.textColor = ISASkin.ink
+  }
 
   struct Item {
     var title: String
@@ -51,7 +57,7 @@ final class ISAMenuPanel: NSView {
   weak var anchor: NSView?
   var onClose: (() -> Void)?
 
-  private let effect = NSVisualEffectView()
+  private let effect = NSView()
   private let scroll = NSScrollView()
   private let content = ISAFlippedView()
   private let heading = NSTextField(labelWithString: "")
@@ -72,15 +78,12 @@ final class ISAMenuPanel: NSView {
     layer?.shadowRadius = 18 * scale
     layer?.shadowOffset = CGSize(width: 0, height: -6 * scale)
 
-    effect.material = .hudWindow
-    effect.blendingMode = .withinWindow
-    effect.state = .active
     effect.appearance = NSAppearance(named: .darkAqua)
     effect.wantsLayer = true
     effect.layer?.cornerRadius = 14 * scale
     effect.layer?.masksToBounds = true
     effect.layer?.borderWidth = 1
-    effect.layer?.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
+    skinChanged()
     addSubview(effect)
 
     heading.stringValue = title
@@ -116,7 +119,7 @@ final class ISAMenuPanel: NSView {
         let line = NSBox()
         line.boxType = .custom
         line.borderWidth = 0
-        line.fillColor = NSColor(white: 1, alpha: 0.12)
+        line.fillColor = ISASkin.line
         line.frame = NSRect(x: pad + 4 * scale, y: y + round(6 * scale), width: 0, height: 1)
         line.autoresizingMask = [.width]
         content.addSubview(line)
@@ -330,12 +333,12 @@ final class ISAMenuRow: NSView {
     self.onStep = onStep
     titleLabel = NSTextField(labelWithString: item.title)
     titleLabel.font = .systemFont(ofSize: round(14 * scale), weight: item.checked ? .semibold : .regular)
-    titleLabel.textColor = .white
+    titleLabel.textColor = ISASkin.ink
     titleLabel.lineBreakMode = .byTruncatingTail
     if let detail = item.detail, !detail.isEmpty {
       let label = NSTextField(labelWithString: detail)
       label.font = .systemFont(ofSize: round(11.5 * scale))
-      label.textColor = NSColor(white: 1, alpha: 0.55)
+      label.textColor = ISASkin.soft
       label.lineBreakMode = .byTruncatingTail
       detailLabel = label
     } else {
@@ -344,7 +347,7 @@ final class ISAMenuRow: NSView {
     if let value = item.value {
       let label = NSTextField(labelWithString: value)
       label.font = .monospacedDigitSystemFont(ofSize: round(13 * scale), weight: .medium)
-      label.textColor = NSColor(white: 1, alpha: 0.8)
+      label.textColor = ISASkin.accent
       label.alignment = .right
       valueLabel = label
     } else {
@@ -376,8 +379,13 @@ final class ISAMenuRow: NSView {
     if let symbol {
       let config = NSImage.SymbolConfiguration(pointSize: round(13 * scale), weight: item.checked ? .bold : .regular)
       mark.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
-      mark.contentTintColor = item.checked ? ISAControlBar.accentHot : NSColor(white: 1, alpha: 0.75)
+      mark.contentTintColor = item.checked ? ISASkin.accent : ISASkin.soft
       addSubview(mark)
+    }
+    if item.checked {
+      layer?.backgroundColor = ISASkin.chosen.withAlphaComponent(0.75).cgColor
+      layer?.borderWidth = 1
+      layer?.borderColor = ISASkin.chosenEdge.withAlphaComponent(0.7).cgColor
     }
     toolTip = [item.title, item.detail].compactMap { $0 }.joined(separator: "\n")
     setAccessibilityRole(.menuItem)
@@ -486,7 +494,8 @@ final class ISAMenuRow: NSView {
     NSAnimationContext.runAnimationGroup { context in
       context.duration = duration
       context.allowsImplicitAnimation = true
-      layer?.backgroundColor = NSColor(white: 1, alpha: alpha).cgColor
+      let rest = item.checked ? ISASkin.chosen.withAlphaComponent(0.75) : ISASkin.accent.withAlphaComponent(0)
+      layer?.backgroundColor = (alpha > 0 ? ISASkin.accent.withAlphaComponent(alpha * 1.5) : rest).cgColor
     }
   }
 

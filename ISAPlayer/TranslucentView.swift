@@ -6,10 +6,14 @@
 //  Copyright © 2026 lhc. All rights reserved.
 //
 
-class TranslucentView: NSView {
+class TranslucentView: NSView, ISASkinned {
+  func skinChanged() { setStyle(style, force: true) }
+
   enum Style {
     case liquidGlass
     case visualEffect
+    /// With a character theme: the theme's own surface, without a live blur over the film.
+    case solid
   }
 
   private var liquidGlassCornerRadius: CGFloat
@@ -52,7 +56,8 @@ class TranslucentView: NSView {
 
   func setStyle(_ newStyle: Style, force: Bool = false) {
     self.style = newStyle
-    let force = force || (appliedStyle != newStyle)
+    let shown = ISATheme.character == nil ? newStyle : .solid
+    let force = force || (appliedStyle != shown)
     guard let content, force else { return }
 
     let wrapper = NSView()
@@ -67,7 +72,20 @@ class TranslucentView: NSView {
     wrapper.addSubview(content)
     addContentPadding()
 
-    switch newStyle {
+    switch shown {
+    case .solid:
+      let view = NSView()
+      view.translatesAutoresizingMaskIntoConstraints = false
+      view.appearance = NSAppearance(named: .darkAqua)
+      view.wantsLayer = true
+      view.layer?.masksToBounds = true
+      view.layer?.cornerRadius = solidRadius
+      view.layer?.backgroundColor = ISASkin.card.withAlphaComponent(0.96).cgColor
+      view.layer?.borderWidth = 1
+      view.layer?.borderColor = ISABarPalette.mix(ISASkin.line, ISASkin.accent, 0.3).cgColor
+      view.addSubview(wrapper)
+      wrapper.padding(.all)
+      container = view
     case .liquidGlass:
       if #available(macOS 26.0, *) {
         let view = NSGlassEffectView()
@@ -95,8 +113,10 @@ class TranslucentView: NSView {
     addSubview(container!)
     container!.padding(.all)
 
-    appliedStyle = style
+    appliedStyle = shown
   }
+
+  private var solidRadius: CGFloat { style == .liquidGlass ? liquidGlassCornerRadius : vevCornerRadius }
 
   func addContentPadding() {
     content!.padding(.horizontal(padding.0), .vertical(padding.1))
@@ -116,6 +136,7 @@ class TranslucentView: NSView {
     case .visualEffect:
       let view = container as! NSVisualEffectView
       view.layer?.cornerRadius = vevCornerRadius
+    case .solid: container?.layer?.cornerRadius = solidRadius
     default:
       break
     }

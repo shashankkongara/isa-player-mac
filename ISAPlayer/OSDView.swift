@@ -94,6 +94,7 @@ class OSDView: TranslucentView {
       label.stringValue = renderedLabel
     }
 
+    iconView.contentTintColor = ISATheme.character == nil ? nil : ISASkin.accent
     if let image = message.image(),
        let imageWithConfig = image.withSymbolConfiguration(.init(pointSize: iconSize, weight: .regular)) {
       iconView.image = imageWithConfig

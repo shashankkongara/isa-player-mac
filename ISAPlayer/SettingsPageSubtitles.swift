@@ -213,7 +213,7 @@ fileprivate class SButton: NSButton {
   }
 
   private func updateAppearance() {
-    self.image = self.state == .on ? onImage?.tinted(.controlAccentColor) : onImage
+    self.image = self.state == .on ? onImage?.tinted(ISASkin.accent) : onImage
   }
 
   override var state: NSControl.StateValue {

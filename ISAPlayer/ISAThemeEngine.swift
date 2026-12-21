@@ -657,7 +657,7 @@ final class ISAThemeEngine {
     for j in 0..<4 { put(j < boxes.count ? [boxes[j].x, boxes[j].y, boxes[j].w, boxes[j].h] : .zero) }
     for j in 0..<4 { put(j < boxes.count ? [boxes[j].corner, 0, lit[j], idleOn ? 1 : 0] : .zero) }
 
-    let r = place(.seek) ?? ISAThemePlace(kind: 4, x: 0, y: 0, w: 0, h: 0), kx = knob ?? r.x, c = control(.seek), s = now[ISAThemeKey.seek.index], p = palette
+    let r = place(.seek) ?? ISAThemePlace(kind: 4, x: -9999, y: -9999, w: 1, h: 1), kx = knob ?? r.x, c = control(.seek), s = now[ISAThemeKey.seek.index], p = palette
     put([r.x, r.cy, r.w, kx])
     put([kx, speed, seekHover, wheel])
     put(trail.map { [$0.vx0, $0.x1, red ? $0.t + 0.5 : $0.t, 1] } ?? .zero)

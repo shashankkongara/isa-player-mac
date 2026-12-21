@@ -326,9 +326,9 @@ fileprivate class OSCLayoutSelector: NSBox {
     
     var isActive: Bool = false {
       didSet {
-        animator().borderColor = isActive ? .controlAccentColor : .sidebarContainerBorder
+        animator().borderColor = isActive ? .isaAccent : .sidebarContainerBorder
         animator().borderWidth = isActive ? 2 : 1
-        animator().fillColor = isActive ? .controlAccentColor.withAlphaComponent(0.1) :
+        animator().fillColor = isActive ? .isaAccent.withAlphaComponent(0.1) :
           .gray.withAlphaComponent(0.1)
       }
     }

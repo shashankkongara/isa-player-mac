@@ -107,7 +107,7 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     var languageLabel: NSTextField
 
     override init(frame frameRect: NSRect) {
-      self.selectedIndicator = ColoredView(color: .controlAccentColor, cornerRadius: 2)
+      self.selectedIndicator = ColoredView(color: .isaAccent, cornerRadius: 2)
       selectedIndicator.translatesAutoresizingMaskIntoConstraints = false
 
       self.languageTag = ColoredView(color: .controlColor, cornerRadius: 3)

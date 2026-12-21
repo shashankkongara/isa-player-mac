@@ -33,6 +33,7 @@ class SettingsWindow: CommonWindow {
   static let `default`: SettingsWindow = SettingsWindow([
     SettingsPageGeneral(),
     SettingsPageUI(),
+    SettingsPageTheme(),
     SettingsPageBar(),
     SettingsPageVideo(),
     SettingsPageAudio(),
@@ -100,7 +101,7 @@ class SettingsWindow: CommonWindow {
     self.searchBox = NSSearchField()
     self.highlightView = HighlightView()
 
-    super.init(contentRect: NSRect(x: 0, y: 0, width: 600, height: 480),
+    super.init(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
                styleMask: [.closable, .miniaturizable, .resizable, .titled, .fullSizeContentView],
                backing: .buffered, defer: false)
 
@@ -236,7 +237,16 @@ class SettingsWindow: CommonWindow {
 
     DispatchQueue.main.async {
       self.updateSectionIndicator()
+      self.tintSidebar()
       page.pageLoaded()
+    }
+  }
+
+  /// The chosen page's icon takes the theme's colour.
+  func tintSidebar() {
+    for (row, kind) in sidebarRows.enumerated() {
+      guard let i = kind.page, let cell = sidebarList.view(atColumn: 0, row: row, makeIfNecessary: false) else { continue }
+      cell.allSubviews.compactMap { $0 as? NSImageView }.forEach { $0.contentTintColor = i == currentPageIndex ? ISASkin.accent : ISASkin.soft }
     }
   }
 
@@ -350,7 +360,7 @@ extension SettingsWindow {
       borderPath.stroke()
       let rectPath = NSBezierPath(roundedRect: maskRect, xRadius: 8, yRadius: 8)
       rectPath.lineWidth = 3
-      NSColor.controlAccentColor.setStroke()
+      ISASkin.accent.setStroke()
       rectPath.stroke()
       NSGraphicsContext.restoreGraphicsState()
     }
@@ -792,11 +802,7 @@ extension SettingsWindow: NSTableViewDataSource, NSTableViewDelegate {
     if #unavailable(macOS 14) {
       imageView.imageScaling = .scaleProportionallyUpOrDown
     }
-    if #available(macOS 26, *) {
-      imageView.contentTintColor = .textColor
-    } else {
-      imageView.contentTintColor = .controlAccentColor
-    }
+    imageView.contentTintColor = pageIndex == currentPageIndex ? ISASkin.accent : ISASkin.soft
 
     let labelStackView = NSStackView(views: [imageView, textField])
     labelStackView.orientation = .horizontal

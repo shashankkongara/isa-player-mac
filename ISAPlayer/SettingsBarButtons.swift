@@ -237,11 +237,11 @@ final class ISABarArranger: NSView {
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
       let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 10, yRadius: 10)
-      if isTarget { NSColor.controlAccentColor.withAlphaComponent(0.14).setFill() }
+      if isTarget { ISASkin.accent.withAlphaComponent(0.14).setFill() }
       else { NSColor.labelColor.withAlphaComponent(dashed ? 0.02 : 0.05).setFill() }
       path.fill()
       if dashed { path.setLineDash([4, 4], count: 2, phase: 0) }
-      (isTarget ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.16)).setStroke()
+      (isTarget ? ISASkin.accent : NSColor.labelColor.withAlphaComponent(0.16)).setStroke()
       path.stroke()
     }
   }
@@ -305,12 +305,12 @@ final class ISABarArranger: NSView {
     override func draw(_ dirtyRect: NSRect) {
       let r = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
       if isLifted {
-        NSColor.controlBackgroundColor.setFill(); r.fill()
-        NSColor.controlAccentColor.withAlphaComponent(0.35).setFill(); r.fill()
+        ISASkin.raised.setFill(); r.fill()
+        ISASkin.accent.withAlphaComponent(0.35).setFill(); r.fill()
       } else {
         NSColor.labelColor.withAlphaComponent(isShown ? (hovering ? 0.18 : 0.12) : (hovering ? 0.09 : 0.05)).setFill(); r.fill()
       }
-      (isLifted ? NSColor.controlAccentColor : NSColor.labelColor.withAlphaComponent(0.12)).setStroke()
+      (isLifted ? ISASkin.accent : NSColor.labelColor.withAlphaComponent(0.12)).setStroke()
       r.stroke()
       let alpha: CGFloat = isShown || isLifted ? 1 : 0.55
       var ink = NSColor.labelColor

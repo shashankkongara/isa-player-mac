@@ -178,12 +178,12 @@ class SidebarPlaylistPane: NSView, SidebarPane {
     guard player.info.state.active else { return }
     let loopMode = player.getLoopMode()
     loopBtn.image = loopMode == .file ? .sf("repeat.1") : .sf("repeat")
-    loopBtn.contentTintColor = loopMode == .off ? nil : .controlAccentColor
+    loopBtn.contentTintColor = loopMode == .off ? nil : .isaAccent
   }
 
   func updateShuffleBtnStatus() {
     guard player.info.state.active else { return }
-    shuffleBtn.contentTintColor = player.info.isShuffled ? .controlAccentColor : nil
+    shuffleBtn.contentTintColor = player.info.isShuffled ? .isaAccent : nil
   }
 
   // MARK: - Total length
@@ -922,7 +922,7 @@ class PlaylistRowView: NSTableRowView {
     let width = bounds.width * CGFloat(percentage)
     guard width > 0 else { return }
     let rect = NSRect(x: 0, y: bounds.height - Self.barHeight, width: width, height: Self.barHeight)
-    let fillColor = NSColor.controlAccentColor.blended(withFraction: 0.2, of: .white) ?? .controlAccentColor
+    let fillColor = NSColor.isaAccent.blended(withFraction: 0.2, of: .white) ?? .isaAccent
     fillColor.setFill()
     NSBezierPath(rect: rect).fill()
   }

@@ -95,8 +95,8 @@ final class ISASeekPreviewView: NSView {
 final class ISAControlBar: NSView {
   static var enabled: Bool = UserDefaults.standard.object(forKey: "isaModernControls") as? Bool ?? true
   /// The accent chosen for the bar, also used for ticks and switches in the panels.
-  static var accent: NSColor { ISABarDesign.palette.mid }
-  static var accentHot: NSColor { ISABarDesign.palette.solid }
+  static var accent: NSColor { (ISATheme.palette ?? ISABarDesign.palette).mid }
+  static var accentHot: NSColor { ISATheme.character == nil ? ISABarDesign.palette.solid : ISASkin.accent }
 
   unowned let mainWindow: MainWindowController
   private var player: PlayerCore { mainWindow.player }
@@ -1031,6 +1031,38 @@ final class ISAControlBar: NSView {
       let n = args.dropFirst().prefix(3).map { CGFloat(Double($0) ?? 0) }
       SettingsPageBar.open(test: (NSSize(width: n[0], height: n[1]), n[2]))
       try? "\(SettingsWindow.default.windowNumber)".write(toFile: args[4], atomically: true, encoding: .utf8)
+    case "theme" where args.count > 1: ISATheme.character = ISACharacter(rawValue: args[1])
+    case "themepress" where args.count > 1: _ = ISAThemeStudio.current?.press(args[1].replacingOccurrences(of: "_", with: " "))
+    case "themefx" where args.count > 1: ISAThemeKey(rawValue: args[1]).map(face.previewTheme)
+    case "themestats" where args.count > 1:
+      let v = face.themeView
+      try? String(format: "gpu %.2f ms cpu %.2f ms drawn %d", v?.gpuTime ?? 0, v?.cpuTime ?? 0, v?.drawn ?? 0).write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "window" where args.count > 5:
+      // window <settings page or window name> <width> <height> <scroll> <file for its number>: behind everything, without taking focus
+      let n = args[2...4].map { CGFloat(Double($0) ?? 0) }, app = AppDelegate.shared
+      let named: [String: () -> NSWindow?] = ["about": { app.aboutWindow.window }, "history": { app.historyWindow.window }, "inspector": { app.inspector.window }, "log": { app.logWindow.window },
+        "url": { app.openURLWindow.window }, "font": { app.fontPicker.window }, "filters": { app.vfWindow.window }, "guide": { app.guideWindow.window }]
+      let w: NSWindow
+      if let make = named[args[1]] { guard let x = make() else { return true }; w = x } else {
+        let s = SettingsWindow.default
+        s.navigateTo(page: args[1])
+        w = s
+      }
+      if n[0] > 0 { w.setContentSize(NSSize(width: n[0], height: n[1])) }
+      w.orderBack(nil)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        if let s = w as? SettingsWindow, let scroll = s.isaContentScroll { scroll.documentView?.scroll(NSPoint(x: 0, y: n[2] - scroll.contentInsets.top)) }
+        try? "\(w.windowNumber)".write(toFile: args[5], atomically: true, encoding: .utf8)
+      }
+    case "menu" where args.count > 2:
+      // menu <title in the menu bar> <file>: a picture of it as a themed list
+      guard let m = NSApp.mainMenu?.items.first(where: { $0.title == args[1] })?.submenu else { return true }
+      let v = ISAMenuList.preview(m, lit: m.items.first { !$0.isSeparatorItem && $0.isEnabled }), h = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      h.isReleasedWhenClosed = false
+      h.contentView = v
+      guard let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return true }
+      v.cacheDisplay(in: v.bounds, to: r)
+      try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[2]))
     case "bardrag" where args.count > 3:
       // bardrag <button> <tray> <place>: in the open Settings page, through the mouse path
       if let item = ISABarItem(rawValue: args[1]) { ISABarEditor.current?.arranger?.simulateDrag(item, zone: Int(args[2]) ?? 0, index: Int(args[3]) ?? 0) }

@@ -782,7 +782,7 @@ class HistoryProgressCellView: NSTableCellView {
     indicator.maxValue = 1.0
     indicator.levelIndicatorStyle = .continuousCapacity
     indicator.controlSize = .mini
-    indicator.fillColor = .controlAccentColor
+    indicator.fillColor = .isaAccent
     indicator.warningValue = 2
     indicator.criticalValue = 2
     let textField = NSTextField(labelWithString: "")

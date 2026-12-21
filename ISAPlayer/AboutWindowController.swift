@@ -208,7 +208,7 @@ class AboutWindowButton: NSButton {
 
   func updateState() {
     if let cell = self.cell as? NSButtonCell {
-      cell.backgroundColor = state == .on ? .controlAccentColor : .clear
+      cell.backgroundColor = state == .on ? .isaAccent : .clear
     }
     attributedTitle = NSAttributedString(string: title,
                                          attributes: [.foregroundColor: state == .on ? NSColor.white : NSColor.labelColor])

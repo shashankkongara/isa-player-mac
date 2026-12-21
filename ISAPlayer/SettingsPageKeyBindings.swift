@@ -553,7 +553,7 @@ fileprivate class KeyMappingCell: NSTableCellView {
       keyBox.boxType = .custom
       keyBox.borderWidth = 1
       keyBox.borderColor = .separatorColor
-      keyBox.fillColor = .controlBackgroundColor
+      keyBox.fillColor = ISASkin.raised
       keyBox.cornerRadius = 4
       keyBox.contentViewMargins = .zero
       let keyLabel = NSTextField(labelWithAttributedString: NSAttributedString(string: ""))

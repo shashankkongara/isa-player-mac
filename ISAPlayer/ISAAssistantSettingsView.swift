@@ -540,7 +540,14 @@ final class ISAToggle: NSView {
 }
 
 /// Segmented choice: a dark track with the chosen segment lit.
-final class ISASegments: NSView {
+final class ISASegments: NSView, ISASkinned {
+  func skinChanged() {
+    let on = ISATheme.character != nil
+    thumb.backgroundColor = (on ? ISASkin.chosen : NSColor(white: 1, alpha: 0.18)).cgColor
+    thumb.borderColor = ISASkin.chosenEdge.cgColor
+    thumb.borderWidth = on ? 1 : 0
+  }
+
   var selected = 0 { didSet { update() } }
   var onChange: ((Int) -> Void)?
   private let labels: [NSTextField]
@@ -555,7 +562,7 @@ final class ISASegments: NSView {
     layer?.backgroundColor = NSColor(white: 1, alpha: 0.07).cgColor
     layer?.borderWidth = 1
     layer?.borderColor = NSColor(white: 1, alpha: 0.08).cgColor
-    thumb.backgroundColor = NSColor(white: 1, alpha: 0.18).cgColor
+    skinChanged()
     layer?.addSublayer(thumb)
     for l in labels { l.alignment = .center; addSubview(l) }
     setAccessibilityRole(.radioGroup)

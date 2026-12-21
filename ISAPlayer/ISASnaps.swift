@@ -82,6 +82,32 @@ enum ISASnaps {
           }
         }
       }
+      if wants("player"), let mw = PlayerCore.first.mainWindow, let w = mw.window, let cv = w.contentView {
+        w.setFrame(NSRect(x: 0, y: 0, width: 1280, height: 720), display: false)
+        wait(0.4)
+        mw.osdView.updateViews(fromMessage: .volume(60.0), player: mw.player)
+        mw.osdView.alphaValue = 1
+        mw.osdView.isHidden = false
+        if let bar = mw.isaControlBar {
+          bar.openAssistant()
+          wait(0.8)
+          save(cv, "\(t)-player-isa")
+          bar.assistantPanel?.showSettings(true)
+          wait(0.6)
+          save(cv, "\(t)-player-isasettings")
+          bar.assistantPanel?.showSettings(false)
+          bar.assistantPanel?.showHistory(true)
+          wait(0.6)
+          save(cv, "\(t)-player-isahistory")
+          bar.closeAssistant()
+        } else { print("SNAP no bar") }
+        mw.osdView.isHidden = true
+      }
+      if wants("style"), let w = ISASubtitleStylePanel.shared.windowForTest() {
+        ISASkin.paint(w)
+        wait(0.4)
+        save(w.contentView!.superview ?? w.contentView!, "\(t)-window-style")
+      }
       if wants("panel") {
         let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 620), styleMask: .borderless, backing: .buffered, defer: false)
         host.isReleasedWhenClosed = false

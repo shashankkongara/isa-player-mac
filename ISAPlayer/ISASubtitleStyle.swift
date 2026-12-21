@@ -198,6 +198,13 @@ final class ISASubtitleStylePanel: NSObject, NSWindowDelegate {
     panel?.makeKeyAndOrderFront(nil)
   }
 
+  /// The panel without showing it (see ISASnaps).
+  func windowForTest() -> NSWindow? {
+    if panel == nil { build() }
+    refreshControls()
+    return panel
+  }
+
   private func build() {
     let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
                     styleMask: [.titled, .closable, .utilityWindow, .hudWindow, .nonactivatingPanel],
@@ -239,6 +246,7 @@ final class ISASubtitleStylePanel: NSObject, NSWindowDelegate {
       slider.tickMarkPosition = .below
     }
     for c in [sizeSlider, outlineSlider, shadowSlider, opacitySlider, positionSlider] {
+      c.widthAnchor.constraint(equalToConstant: 300).isActive = true
       c.target = self; c.action = #selector(changed(_:)); c.isContinuous = true
     }
     for c in [boldBox, backgroundBox, assBox] { c.target = self; c.action = #selector(changed(_:)) }

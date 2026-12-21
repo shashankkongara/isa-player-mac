@@ -358,10 +358,12 @@ final class ISAThemeCanvas {
     guard v >= 0.01 else { return }
     let R = seeded(seed &* 7919 &+ 13)
     var pts = [(x0, y0), (x1, y1)]
-    for level in 0..<5 {
+    // A long bolt gets more kinks, not longer ones.
+    let levels = min(8, max(5, Int((log2(hypot(x1 - x0, y1 - y0) / 6)).rounded(.up))))
+    for level in 0..<levels {
       var next = [pts[0]]
       for i in 1..<pts.count {
-        let a = pts[i - 1], b = pts[i], dx = b.0 - a.0, dy = b.1 - a.1, l = max(hypot(dx, dy), 1e-6), off = (R() - 0.5) * amp * pow(0.55, Double(level)) * 2
+        let a = pts[i - 1], b = pts[i], dx = b.0 - a.0, dy = b.1 - a.1, l = max(hypot(dx, dy), 1e-6), off = (R() - 0.5) * amp * pow(0.55, Double(max(0, level - (levels - 5)))) * 2 * (level < levels - 5 ? 0.5 : 1)
         next.append(((a.0 + b.0) / 2 - dy / l * off, (a.1 + b.1) / 2 + dx / l * off))
         next.append(b)
       }
@@ -374,7 +376,7 @@ final class ISAThemeCanvas {
     stroke(p, pale, v, 0.9)
     for _ in 0..<max(0, Int((branch * 3).rounded())) {
       let i0 = 4 + Int(R() * Double(pts.count - 8)), a = pts[i0], b = pts[min(pts.count - 1, i0 + 4)], dx = b.0 - a.0, dy = b.1 - a.1, l = hypot(dx, dy)
-      let angle = atan2(dy, dx) + (R() < 0.5 ? -1 : 1) * (0.4 + 0.5 * R()), length = l * (2 + 2 * R()) * branch
+      let angle = atan2(dy, dx) + (R() < 0.5 ? -1 : 1) * (0.4 + 0.5 * R()), length = min(30, l * (2 + 2 * R())) * branch
       var arm = [a]
       for j in 1...5 { let q = length * Double(j) / 5; arm.append((a.0 + cos(angle) * q + (R() - 0.5) * amp * 0.5, a.1 + sin(angle) * q + (R() - 0.5) * amp * 0.5)) }
       let path = polyline(arm)

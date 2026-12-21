@@ -43,6 +43,7 @@ final class ISAThemeView: NSView {
   /// For the performance check: average GPU and main-thread time of a picture (ms), pictures drawn.
   private(set) var gpuTime = 0.0, cpuTime = 0.0, drawn = 0
 
+  private static let sharpest: CGFloat = 2
   /// Design units shown above the timeline (flames, smoke) and around the bar.
   static let above: Double = 64, around: Double = 44
 
@@ -90,12 +91,14 @@ final class ISAThemeView: NSView {
 
   // MARK: Size
 
-  func set(unit u: CGFloat) { if u != unit { unit = u; needsLayout = true } }
+  func set(unit u: CGFloat) { if u != unit { unit = u; pages = []; needsLayout = true } }
 
   override func layout() {
     super.layout()
     guard bounds.width > 4, bounds.height > 4 else { return }
-    let s = window?.backingScaleFactor ?? 2
+    // Fire and smoke are soft: beyond this many pixels per unit they cost GPU time the film needs, not looks.
+    // (On a 6K monitor this is a third of the pixels. The labels are drawn apart, at full sharpness.)
+    let s = min(window?.backingScaleFactor ?? 2, Self.sharpest / unit)
     let size = CGSize(width: ceil(bounds.width * s), height: ceil(bounds.height * s))
     metal.frame = bounds
     metal.contentsScale = s
@@ -247,6 +250,8 @@ final class ISAThemeView: NSView {
     gpuTime = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
     var bytes = [UInt8](repeating: 0, count: w * h * 4)
     target.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+    // Pure light has no cover, and Core Graphics skips pixels without any (the screen doesn't).
+    for i in stride(from: 0, to: bytes.count, by: 4) where bytes[i + 3] == 0 && (bytes[i] | bytes[i + 1] | bytes[i + 2]) != 0 { bytes[i + 3] = 1 }
     guard let data = CGDataProvider(data: Data(bytes) as CFData),
           let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),

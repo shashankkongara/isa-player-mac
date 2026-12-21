@@ -101,8 +101,8 @@ final class ISAThemeCanvas {
 
   // MARK: One picture
 
-  /// Moves the particles on by `dt` and draws everything. `keeps`: false draws without moving anything.
-  func draw(_ e: ISAThemeEngine, dt: Double, ticks: [Double]) {
+  /// Draws everything as it is now.
+  func draw(_ e: ISAThemeEngine, ticks: [Double]) {
     c.setBlendMode(.copy)
     for r in dirty { c.clear(r.insetBy(dx: -2, dy: -2)) }
     dirty.removeAll(keepingCapacity: true)
@@ -114,7 +114,7 @@ final class ISAThemeCanvas {
       if !G { rail(e, r) }
     }
     if !red { for k in ISAThemeKey.allCases where k.isButton { press(e, k) } }
-    if red { e.particles.removeAll() } else { particles(e, dt) }
+    if !red { particles(e) }
     c.setBlendMode(.normal)
   }
 
@@ -193,7 +193,7 @@ final class ISAThemeCanvas {
     else { let q = min(box.height / 2, g.corner + m); c.addPath(CGPath(roundedRect: box, cornerWidth: q, cornerHeight: q, transform: nil)) }
     c.clip()
     if let s = e.place(.seek), g.cy > s.cy { c.clip(to: CGRect(x: g.x - 200, y: s.cy + 8, width: g.w + 400, height: 2000)) }
-    touched(box)
+    if !dirty.contains(box) { touched(box) }
   }
 
   private func press(_ e: ISAThemeEngine, _ k: ISAThemeKey) {
@@ -433,18 +433,12 @@ final class ISAThemeCanvas {
 
   // MARK: Particles
 
-  private func particles(_ e: ISAThemeEngine, _ dt: Double) {
-    let T = e.time, seek = e.place(.seek), G = e.fire, limit = seek.map { $0.cy + 10 } ?? -1e9
-    let wind = e.options["wind"]
+  private func particles(_ e: ISAThemeEngine) {
+    let seek = e.place(.seek), limit = seek.map { $0.cy + 10 } ?? -1e9
     var current: ISAThemeKey?, clipped = false
-    var keep: [ISAThemeParticle] = []
-    keep.reserveCapacity(e.particles.count)
-    for var o in e.particles {
-      let d = dt * o.ts
-      o.age += d
+    for o in e.particles {
       let u = max(0, o.age) / o.life
-      if u >= 1 { continue }
-      if o.age < 0 { keep.append(o); continue }
+      if u >= 1 || o.age < 0 { continue }
       if o.k != current {
         if clipped { c.restoreGState() }
         clipped = o.k != nil
@@ -453,11 +447,6 @@ final class ISAThemeCanvas {
       }
       switch o.g {
       case .haze, .darkSmoke, .smoke:
-        let dg = o.drag ?? 1.2
-        o.vx = (o.vx + sin(T * 1.1 + o.ph + o.age * 2) * 14 * d) * exp(-dg * d)
-        o.vy *= exp(-(o.drag != nil ? dg * 0.8 : 0.6) * d)
-        if o.g == .smoke { o.vy -= 4 * d }
-        o.x += o.vx * d; o.y += o.vy * d; o.s += 9 * d
         let above = seek.map { s in o.k.flatMap { e.place($0) }.map { $0.cy < s.cy } ?? false } ?? false
         var fade = above ? 1 : isaClamp((o.y - o.s * 0.4 - limit) / 14)
         if o.g != .haze { fade = max(fade, isaClamp((o.y - limit + 60) / 30)) }
@@ -474,9 +463,6 @@ final class ISAThemeCanvas {
         }
         touched(o.x, o.y, o.s * 1.3)
       case .ash:
-        o.vy += 40 * d
-        o.vx = (o.vx + sin(T * 3 + o.ph) * 30 * d) * exp(-2 * d)
-        o.x += o.vx * d; o.y += o.vy * d
         adding(false)
         c.saveGState()
         c.translateBy(x: o.x, y: o.y); c.rotate(by: o.ph + o.age * 3)
@@ -491,20 +477,6 @@ final class ISAThemeCanvas {
         }
         touched(o.x, o.y, o.s * 1.5)
       case .spark, .ember, .mote:
-        if o.g == .spark {
-          o.vy += 520 * d; o.vx *= exp(-2.2 * d); o.t *= exp(-d / 0.35)
-          if let f = o.floor, o.y > f, o.vy > 0 { o.y = f; o.vy *= -0.35; o.vx *= 0.6 }
-        } else if o.g == .ember {
-          let dr = o.drag ?? 1.3
-          o.vy -= 50 * o.t * d
-          o.vx = (o.vx + sin(T * 1.9 + o.ph + o.y * 0.045) * 70 * d + (G ? wind : 0) * 40 * d) * exp(-dr * d)
-          o.vy *= exp(-(o.drag != nil ? dr * 0.7 : 0.8) * d); o.t *= exp(-d / 0.8)
-        } else {
-          o.vy -= 6 * d
-          o.vx = (o.vx + sin(T * 1.2 + o.ph) * 22 * d + (G ? 0 : wind) * 20 * d) * exp(-(o.free ? 3 : 1.6) * d)
-          o.vy *= exp(-0.5 * d); o.t *= exp(-d / 1.4)
-        }
-        o.x += o.vx * d; o.y += o.vy * d
         let mote = o.g == .mote, hue = (o.pal ?? (mote ? e.motes : e.palette)).at(o.t * (mote ? 0.95 : 1.05))
         var a = min(1, o.t * 1.5) * min(1, (1 - u) * 2.5) * min(1, o.age * (o.g == .spark ? 40 : 8))
         // Motes fade before they reach the timeline (not those of a control above it).
@@ -517,9 +489,7 @@ final class ISAThemeCanvas {
           touched(p.boundingBox.insetBy(dx: -o.s * 2, dy: -o.s * 2))
         }
       }
-      keep.append(o)
     }
     if clipped { c.restoreGState() }
-    e.particles = keep
   }
 }

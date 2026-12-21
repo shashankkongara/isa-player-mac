@@ -1043,17 +1043,16 @@ final class ISABarFace: NSView {
     return (Double((p.x - v.frame.minX) / v.unit), Double((v.frame.maxY - p.y) / v.unit))
   }
 
-  private var dragStart: Double?
   /// What the bar is doing, told to the theme before each picture.
   private func feedTheme() {
     guard let v = themeView else { return }
     let e = v.engine
     v.ticks = style.chapters ? state.chapters : []
     if seekBar.isDragging {
-      if dragStart == nil { e.set(position: seekBar.value); dragStart = seekBar.value; e.draggingSeek = true }
+      if !e.draggingSeek { e.beginDrag(seekBar.value) }
       e.set(position: seekBar.value)
     } else {
-      if let d = dragStart { e.set(position: seekBar.value); e.draggingSeek = false; e.endDrag(from: d); dragStart = nil }
+      e.endDrag()
       e.set(position: seekBar.value)
     }
     e.draggingVolume = volumeSlider.isDragging

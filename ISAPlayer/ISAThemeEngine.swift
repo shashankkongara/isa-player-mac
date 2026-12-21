@@ -131,6 +131,16 @@ final class ISAThemeEngine {
 
   init(_ o: ISAThemeOptions) { options = o; colours() }
 
+  /// A copy of this moment, drawn away from the main thread while this one moves on.
+  init(copy e: ISAThemeEngine) {
+    options = e.options; still = e.still; palette = e.palette; motes = e.motes
+    places = e.places; boxes = e.boxes; now = e.now; particles = e.particles
+    pointer = e.pointer; hovered = e.hovered; pressed = e.pressed; held = e.held; filled = e.filled; muted = e.muted
+    position = e.position; volume = e.volume; draggingSeek = e.draggingSeek; draggingVolume = e.draggingVolume
+    knob = e.knob; speed = e.speed; seekHover = e.seekHover; wheel = e.wheel; trail = e.trail; dragGlow = e.dragGlow; dragDir = e.dragDir
+    volumeMove = e.volumeMove; volumeHold = e.volumeHold; time = e.time; clock = e.clock
+  }
+
   private func colours() {
     palette = .theme(options)
     motes = palette
@@ -149,7 +159,14 @@ final class ISAThemeEngine {
   }
 
   func set(places p: [ISAThemePlace?], boxes b: [ISAThemeBox]) {
-    if p[ISAThemeKey.seek.index] != places[ISAThemeKey.seek.index] { knob = nil; trail = nil }
+    // The timeline moved or changed length (a longer time beside it, a new window size): what runs along it goes on.
+    if let a = places[ISAThemeKey.seek.index], let b = p[ISAThemeKey.seek.index], a.w > 1 {
+      if a != b {
+        func moved(_ x: Double) -> Double { b.x + (x - a.x) / a.w * b.w }
+        knob = knob.map(moved)
+        if var t = trail { t.x0 = moved(t.x0); t.x1 = moved(t.x1); t.vx0 = moved(t.vx0); t.hx = moved(t.hx); trail = t }
+      }
+    } else { knob = nil; trail = nil }
     places = p
     boxes = b
   }
@@ -168,32 +185,54 @@ final class ISAThemeEngine {
     guard p.isFinite, abs(p - position) > 1e-9 else { return }
     let old = position
     position = p
+    if draggingSeek, let r = place(.seek), abs(p - dragFrom) * r.w > 4 { dragged = true }
     guard jumps, !draggingSeek, let r = place(.seek) else { return }
     // Playing on moves it evenly (fast on a short film); anything more is a jump.
     let moved = (p - old) * r.w
-    if moved < -6 || moved > max(6, usual * 4) { startTrail(old, p) } else { usual += (max(0, moved) - usual) * 0.3 }
+    guard moved < -6 || moved > max(6, usual * 4) else { usual += (max(0, moved) - usual) * 0.3; return }
+    // The film landed on its key frame, a little off the spot that was clicked: the run under way ends there.
+    if clock - jumped < 10, abs(moved) < 60 {
+      if var t = trail, t.t < 0.12 { t.x1 = r.x + r.w * p; trail = t }
+      return
+    }
+    startTrail(p)
   }
+  /// When the last run along the timeline began.
+  private var jumped = -100.0
+
+  /// The timeline was pressed: the knob sets off for that spot and, once there, follows the pointer.
+  func beginDrag(_ p: Double) {
+    guard let r = place(.seek), p.isFinite else { return }
+    let far = abs(p - position) * r.w > 6
+    position = p
+    dragFrom = p
+    dragged = false
+    if far { startTrail(p) }
+    draggingSeek = true
+  }
+  private var dragFrom = 0.0, dragged = false
 
   /// A jump too small to see still gets its light.
   func skipped(_ dir: Double) {
     if let t = trail, t.t < 0.15 { return }
-    startTrail(position, min(1, max(0, position + dir * 0.0005)))
-    skipShown = clock
+    startTrail(min(1, max(0, position + dir * 0.0005)), way: dir)
   }
-  private var skipShown = -10.0
   private var usual = 0.0
 
-  func endDrag(from start: Double) {
-    guard abs(position - start) > 0.0005, let r = place(.seek) else { return }
-    startTrail(min(1, max(0, position - (position >= start ? 1 : -1) * 24 / r.w)), position)
+  /// Let go. After a click the run that began with the press simply goes on; after a drag the light lands on the knob.
+  func endDrag() {
+    guard draggingSeek else { return }
+    draggingSeek = false
+    guard dragged else { return }
+    startTrail(position, way: dragDir)
     trail?.land = true
   }
 
-  private func startTrail(_ a: Double, _ b: Double) {
+  /// Runs from where the knob is now, also in the middle of an earlier run: it never leaps back.
+  private func startTrail(_ b: Double, way: Double? = nil) {
     guard let r = place(.seek) else { return }
-    // The key frame landing of a skip that is already shown.
-    if clock - skipShown < 0.8, abs(b - a) * r.w < 60 { return }
-    let x0 = r.x + r.w * a, x1 = r.x + r.w * b, dir: Double = x1 >= x0 ? 1 : -1
+    jumped = clock
+    let x1 = r.x + r.w * b, x0 = knob ?? x1, dir: Double = way ?? (x1 >= x0 ? 1 : -1)
     let short = abs(x1 - x0) < 120
     trail = Trail(x0: x0, x1: x1, vx0: short ? max(r.x, min(r.x + r.w, x1 - dir * 120)) : x0, hx: x0)
     trigger(.seek)
@@ -429,7 +468,7 @@ final class ISAThemeEngine {
       queue.removeAll { clock >= $0.at }
       due.forEach { fire($0.k, at: nil) }
     }
-    dragGlow = approach(dragGlow, draggingSeek ? min(1, 0.45 + abs(speed) / 260) : 0, dt, 0.06, 0.25)
+    dragGlow = approach(dragGlow, draggingSeek && dragged ? min(1, 0.45 + abs(speed) / 260) : 0, dt, 0.06, 0.25)
     if abs(speed) > 8 { dragDir = speed < 0 ? -1 : 1 }
     volumeHold = approach(volumeHold, draggingVolume ? 1 : 0, dt, 0.08, 0.4)
     volumeMove *= exp(-dt / 0.08)
@@ -497,17 +536,19 @@ final class ISAThemeEngine {
       let c = control(.seek), target = r.x + r.w * position
       var next: Double
       if var t = trail {
+        let before = red ? 0 : isaEaseOut(t.t / 0.5)
         t.t += dt / c.dur
-        if draggingSeek { t.x1 = target }
+        // The end of the run follows softly: the pointer, the film landing a little off, or the film playing on.
+        t.x1 = red ? target : t.x1 + (target - t.x1) * (1 - exp(-dt / (draggingSeek ? 0.03 : 0.14)))
         let u = red ? 1 : isaEaseOut(t.t / 0.5)
-        next = t.x0 + (t.x1 - t.x0) * u
-        // The film landed a little off, or plays on: follow it.
-        if t.t > 0.5 { next = draggingSeek ? target : (knob ?? target) + (target - (knob ?? target)) * (1 - exp(-dt / 0.08)) }
+        // By its share of the way that is left, so a pointer that turns round mid-run never throws the knob the wrong way.
+        let from = knob ?? t.x0
+        next = u < 1 ? from + (t.x1 - from) * (u - before) / max(1e-6, 1 - before) : t.x1
         t.hx = t.vx0 + (t.x1 - t.vx0) * u
         t.i = t.t < 0.5 ? 1 : exp(-(t.t - 0.5) / 0.75)
         trail = t.t > 4.5 ? nil : t
       } else {
-        next = knob == nil || draggingSeek ? target : knob! + (target - knob!) * (1 - exp(-dt / 0.08))
+        next = knob.map { red ? target : $0 + (target - $0) * (1 - exp(-dt / (draggingSeek ? 0.03 : 0.14))) } ?? target
       }
       let v = knob == nil ? 0 : (next - knob!) / max(dt, 1e-3)
       speed = approach(speed, v, dt, 0.05, 0.18)
@@ -515,7 +556,46 @@ final class ISAThemeEngine {
       knob = next
       seekHover = approach(seekHover, hovered == .seek || draggingSeek ? 1 : 0, dt, 0.15, 0.4)
     }
-    if !red { spawn(dt) }
+    if red { particles.removeAll() } else { spawn(dt); drift(dt) }
+  }
+
+  /// Moves sparks, embers and smoke on.
+  private func drift(_ dt: Double) {
+    let T = time, G = fire, wind = options["wind"]
+    var kept: [ISAThemeParticle] = []
+    kept.reserveCapacity(particles.count)
+    for var o in particles {
+      let d = dt * o.ts
+      o.age += d
+      if o.age >= o.life { continue }
+      if o.age < 0 { kept.append(o); continue }
+      switch o.g {
+      case .haze, .darkSmoke, .smoke:
+        let dg = o.drag ?? 1.2
+        o.vx = (o.vx + sin(T * 1.1 + o.ph + o.age * 2) * 14 * d) * exp(-dg * d)
+        o.vy *= exp(-(o.drag != nil ? dg * 0.8 : 0.6) * d)
+        if o.g == .smoke { o.vy -= 4 * d }
+        o.s += 9 * d
+      case .ash:
+        o.vy += 40 * d
+        o.vx = (o.vx + sin(T * 3 + o.ph) * 30 * d) * exp(-2 * d)
+      case .spark:
+        o.vy += 520 * d; o.vx *= exp(-2.2 * d); o.t *= exp(-d / 0.35)
+        if let f = o.floor, o.y > f, o.vy > 0 { o.y = f; o.vy *= -0.35; o.vx *= 0.6 }
+      case .ember:
+        let dr = o.drag ?? 1.3
+        o.vy -= 50 * o.t * d
+        o.vx = (o.vx + sin(T * 1.9 + o.ph + o.y * 0.045) * 70 * d + (G ? wind : 0) * 40 * d) * exp(-dr * d)
+        o.vy *= exp(-(o.drag != nil ? dr * 0.7 : 0.8) * d); o.t *= exp(-d / 0.8)
+      case .mote:
+        o.vy -= 6 * d
+        o.vx = (o.vx + sin(T * 1.2 + o.ph) * 22 * d + (G ? 0 : wind) * 20 * d) * exp(-(o.free ? 3 : 1.6) * d)
+        o.vy *= exp(-0.5 * d); o.t *= exp(-d / 1.4)
+      }
+      o.x += o.vx * d; o.y += o.vy * d
+      kept.append(o)
+    }
+    particles = kept
   }
 
   // MARK: Embers, motes and sparks that keep coming

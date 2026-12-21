@@ -358,6 +358,35 @@ final class ISAMenuActions: NSObject, NSMenuItemValidation {
     }
   }
 
+  /// ISA Player > Character Theme, under Settings.
+  static func installThemes(in appMenu: NSMenu) {
+    guard let at = appMenu.items.firstIndex(where: { $0.keyEquivalent == "," }) else { return }
+    let menu = NSMenu(title: "Character Theme")
+    for (i, c) in ([nil, .gr, .dd] as [ISACharacter?]).enumerated() {
+      let item = NSMenuItem(title: c?.name ?? "No Theme", action: #selector(chooseTheme(_:)), keyEquivalent: "")
+      item.tag = i
+      item.target = shared
+      menu.addItem(item)
+    }
+    menu.addItem(.separator())
+    let next = NSMenuItem(title: "Next Theme", action: #selector(nextTheme(_:)), keyEquivalent: "t")
+    next.keyEquivalentModifierMask = [.command, .option]
+    let page = NSMenuItem(title: "Customise Themes…", action: #selector(customiseThemes(_:)), keyEquivalent: "")
+    for item in [next, page] { item.target = shared; menu.addItem(item) }
+    let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+    item.image = NSImage(systemSymbolName: "flame", accessibilityDescription: nil)
+    item.submenu = menu
+    appMenu.insertItem(item, at: at + 1)
+  }
+
+  private static let themes: [ISACharacter?] = [nil, .gr, .dd]
+  @objc func chooseTheme(_ sender: NSMenuItem) { ISATheme.character = Self.themes[sender.tag] }
+  @objc func nextTheme(_ sender: NSMenuItem) {
+    let i = Self.themes.firstIndex(of: ISATheme.character) ?? 0
+    ISATheme.character = Self.themes[(i + 1) % Self.themes.count]
+  }
+  @objc func customiseThemes(_ sender: NSMenuItem) { SettingsPageTheme.open() }
+
   static func updateStates() {
     removeBlackBarsItem.state = PlayerCore.active.isBlackBarRemovalOn ? .on : .off
     autoItem.state = Preference.bool(for: .isaAutoRemoveBlackBars) ? .on : .off
@@ -367,6 +396,7 @@ final class ISAMenuActions: NSObject, NSMenuItemValidation {
     if menuItem === ISAMenuActions.removeBlackBarsItem {
       return PlayerCore.active.info.state.active
     }
+    if menuItem.action == #selector(chooseTheme(_:)) { menuItem.state = Self.themes[menuItem.tag] == ISATheme.character ? .on : .off }
     return true
   }
 

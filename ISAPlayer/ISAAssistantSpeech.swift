@@ -98,6 +98,32 @@ enum ISAVoiceEngine: String, CaseIterable {
 
   /// English system voices, best first (no novelty or personal voices).
   static var macVoices: [AVSpeechSynthesisVoice] {
+    if let known { return known }
+    watchVoices()
+    let list = findVoices()
+    if #available(macOS 14.0, *) { known = list }
+    return list
+  }
+  private static func watchVoices() {
+    guard #available(macOS 14.0, *), watch == nil else { return }
+    watch = NotificationCenter.default.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { _ in known = nil }
+  }
+  /// Fetches the list ahead of need, away from the main thread: the first time the system takes 75 ms or more.
+  static func warmVoices() {
+    guard #available(macOS 14.0, *), known == nil, !warming else { return }
+    warming = true
+    watchVoices()
+    DispatchQueue.global(qos: .utility).async {
+      let list = findVoices()
+      DispatchQueue.main.async { _ = known ?? { known = list; return list }(); warming = false }
+    }
+  }
+  private static var warming = false
+  /// Asking the system takes about 30 ms, and Isa's settings need the list several times.
+  private static var known: [AVSpeechSynthesisVoice]?
+  private static var watch: Any?
+
+  private static func findVoices() -> [AVSpeechSynthesisVoice] {
     func excluded(_ v: AVSpeechSynthesisVoice) -> Bool {
       if #available(macOS 14.0, *) { return v.voiceTraits.contains(.isNoveltyVoice) || v.voiceTraits.contains(.isPersonalVoice) }
       return false

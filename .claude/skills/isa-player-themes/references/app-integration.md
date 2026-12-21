@@ -29,6 +29,13 @@ New Swift files must be added to `ISAPlayer.xcodeproj` (Ruby gem `xcodeproj`, wi
 - `themePressed` starts an effect at the mouse-down point; `themeActed` starts it for keys and menus, and not twice for one click.
 - `heatLabels()` runs after each picture: icons and names warm up and move with the press.
 - The engine tells a jump from normal playing by the size of the step, so only jumps get the travelling light.
+- **One click, one run.** `beginDrag` starts the run at the mouse-down, from where the knob is now; `endDrag` after a plain click lets it go on; the
+  film landing on a key frame a little off (`jumped`) only moves the end of the run. Each step covers its share of the way that is *left*, so the
+  knob never moves away from the target, also when the pointer turns round. Before this, one click started up to three runs, one of them from the
+  wrong side, and the knob flicked back and forth.
+
+**Choosing a theme**: the first section of Quick settings (bar button, or right click on the bar), the menu ISA Player > Character Theme (⌥⌘T goes to
+the next one), or the three cards on top of Settings > Character Themes (`ISAStudioThemeCard`, still pictures from `ISAThemeThumbs.bar`).
 
 **Settings** are in the app's own preferences: `isaTheme` (`gr`, `dd`, `none`), `isaTheme.gr`, `isaTheme.dd`, `isaTheme.saved`, `isaTheme.reduceMotion`, as JSON
 with the web studio's names, so an export from either works in the other. Values are checked against each dial's range when read.
@@ -43,6 +50,11 @@ Changes post `isaThemeChanged`.
 - **Sharp on the LG** (6016×3384): above 2.1 pixels per unit it takes two passes. `themeSoft` draws smoke and glow at 1.5 px per unit;
   `themeOver` scales that up under the drawn layer; `themeArea` redraws only `engine.sharpAreas()` (controls, flames, timeline) at full
   resolution. Drawing everything at full resolution dropped no film frames, but the effects fell from 60 to about 45 to 55 a second (pill 30 to 50).
+- **Nothing heavy on the main thread.** The main thread only moves the engine on and takes a copy (`ISAThemeEngine(copy:)`, 0.2 ms); drawing the
+  layer, waiting for the drawable and the Metal work run on the serial queue `drawing` in `ISAThemeView`, at most two pictures at a time. So
+  `ISAThemeCanvas.draw` may only read the engine it is given; everything that changes with time belongs in the engine (`step`, `drift`).
+- Never ask mpv something from the main thread while it is seeking: it answers only after the jump, and the window stands still for 50 to 90 ms.
+  `PlaybackInfo.isaSeek` holds the target meanwhile.
 - Outlines keep a two pixel edge at any size (`ka` in the generated shader).
 
 Measured on 21 Dec, M5 Pro: 0 dropped frames once playing, for 4K Dolby Vision (profile 5 from ISA Mount too) and 4K60; theme 7 to 11 ms of
@@ -87,6 +99,8 @@ taking over a screen, and check what is on it first.
 | Settings page, controls | `render.sh page …`, `render.sh controls …` |
 | Every page, list and window | `ISA_SNAPS=<folder> ISA_SNAPS_THEMES=gr,dd [ISA_SNAPS_ONLY=theme,side,panel,player,style,about…] "<app>/Contents/MacOS/<name>"`, 15 s a theme. Metal effects don't show there |
 | Drive a running copy | `script-message isa-ui theme gr\|dd\|none`, `themefx <control>`, `themepress <title>`, `themestats <file>`, `window <page> …`, `menu …` |
+| Smooth clicks | `isa-ui themetrace <file> <seconds>` (per picture: time, gap in ms, knob 0…1, position, main thread ms, surfaces made, count) while `isa-ui tap <control>`, `tap seek <0…1>` or `press`/`release` click for real. No step away from the target, no gap over 45 ms |
+| Flicker | `isa-build/tools/flicker.swift <window number> <seconds> …`: parts of a window that change for 1 to 4 pictures and go back. Look at its pictures: an effect that starts and ends is not a flicker |
 | Dropped frames | `isa-build/tools/themeperf.py <socket> [full] [seconds] [theme:layout…]` |
 | Bar and keys still work | `barperf.py`, `regress.py` |
 

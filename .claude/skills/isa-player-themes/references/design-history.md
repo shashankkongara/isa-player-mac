@@ -68,6 +68,9 @@ Then he said: "Good, lets take this", and asked for it in a Beta of the app, wit
   sits in play bar", too.
 - On his 4K monitor he found the graphics soft. The effects were drawn at a lower resolution to save time; they are now drawn at the
   screen's full resolution, with only smoke and glow lower (see `app-integration.md`).
+- Then: clicks on the timeline flicked back and forth, small stutters when clicking options, and too long a way to change the theme. One run
+  per click, drawing off the main thread, and the theme choice in Quick settings, the menu and large cards on the page
+  (see `app-integration.md`).
 
 ## What cost the most time
 

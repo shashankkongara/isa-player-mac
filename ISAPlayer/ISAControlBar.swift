@@ -146,12 +146,14 @@ final class ISAControlBar: NSView {
     seekBar.onDrag = { [unowned self] f in hoverFraction = f; updatePreview(); updateTimes() }
     seekBar.onCommit = { [unowned self] f in
       guard player.info.state.active, let duration = player.info.videoDuration?.second, duration > 0 else { return }
-      seekBar.value = f
-      pendingSeek = PendingSeek(fraction: f, at: CACurrentMediaTime())
       // Key frame seek: instant, also on a network drive. (Arrow keys still step exactly.)
       // Sent without waiting: on a network drive a seek can take a moment, and the bar (and the
       // whole window) must not stop moving meanwhile.
       let target = player.isaPreviews.landingTime(for: duration * f) ?? duration * f
+      let away = abs(target - (player.info.videoPosition?.second ?? 0))
+      seekBar.value = target / duration
+      pendingSeek = PendingSeek(fraction: target / duration, at: CACurrentMediaTime(), near: min(8, max(0.5, away * 0.4)))
+      player.info.isaSeek = (target, CACurrentMediaTime())
       player.mpv.asyncCommand(.seek, args: [String(format: "%.3f", target), "absolute+keyframes"], checkError: false,
                               replyUserdata: 0)
       updatePreview()
@@ -523,7 +525,13 @@ final class ISAControlBar: NSView {
               stepper: ({ C.backdrop = max(0, backdrop - 0.05); changed() }, { C.backdrop = min(0.6, backdrop + 0.05); changed() })),
       ]
     }
-    return [.init(title: "Picture", items: picture), .init(title: "Playback bar", items: barItems), .init(title: "Centre buttons", items: centre),
+    // First, so another theme is two clicks away: a right click anywhere on the bar, then its name.
+    let themes: [ISACharacter?] = [nil, .gr, .dd], theme = ISATheme.character
+    var themeItems: [ISAMenuPanel.Item] = themes.map { c in
+      .init(title: c?.name ?? "No theme", checked: c == theme, symbol: c == nil ? "circle.slash" : c == .gr ? "flame" : "shield.lefthalf.filled", staysOpen: true) { ISATheme.character = c }
+    }
+    themeItems.append(.init(title: "Customise themes…", symbol: "paintbrush") { SettingsPageTheme.open() })
+    return [.init(title: "Theme", items: themeItems), .init(title: "Picture", items: picture), .init(title: "Playback bar", items: barItems), .init(title: "Centre buttons", items: centre),
             .init(title: "Subtitles", items: subtitles),
             .init(title: "Audio", items: audio + resets), .init(title: "More", items: window)]
   }
@@ -647,6 +655,7 @@ final class ISAControlBar: NSView {
     assistantPanel = p
     assistantButton.isOn = true
     p.show(in: host)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { ISAVoiceEngine.warmVoices() }
     center?.rightInset = host.bounds.width - p.frame.minX
     // Keep the bar up (and the pointer) while the panel is open.
     isHidden = false
@@ -1037,6 +1046,26 @@ final class ISAControlBar: NSView {
     case "themestats" where args.count > 1:
       let v = face.themeView
       try? String(format: "gpu %.2f ms cpu %.2f ms drawn %d", v?.gpuTime ?? 0, v?.cpuTime ?? 0, v?.drawn ?? 0).write(toFile: args[1], atomically: true, encoding: .utf8)
+    case "tap" where args.count > 1:
+      // A real click, through the window: `tap <button's theme name>` or `tap seek <0…1>`.
+      mainWindow.showUI()
+      guard let win = window else { break }
+      let spot = args[1] == "seek" ? NSPoint(x: seekBar.xInWindow(for: Double(args.dropFirst(2).first ?? "") ?? 0.5), y: face.convert(NSPoint(x: 0, y: seekBar.bandFrame.midY), to: nil).y)
+        : ISAThemeKey(rawValue: args[1]).flatMap(face.button).map { face.convert(NSPoint(x: $0.coreFrame.midX, y: $0.coreFrame.midY), to: nil) }
+      guard let spot else { break }
+      func send(_ t: NSEvent.EventType) {
+        NSEvent.mouseEvent(with: t, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil,
+                           eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0).map { NSApp.postEvent($0, atStart: false) }
+      }
+      send(.leftMouseDown)
+      DispatchQueue.global().asyncAfter(deadline: .now() + 0.09) { DispatchQueue.main.async { send(.leftMouseUp) }; CFRunLoopWakeUp(CFRunLoopGetMain()) }
+    case "themetrace" where args.count > 2:
+      // themetrace <file> <seconds>
+      face.themeView?.trace = []
+      DispatchQueue.main.asyncAfter(deadline: .now() + (Double(args[2]) ?? 2)) {
+        try? (self.face.themeView?.trace ?? []).joined(separator: "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
+        self.face.themeView?.trace = nil
+      }
     case "window" where args.count > 5:
       // window <settings page or window name> <width> <height> <scroll> <file for its number>: behind everything, without taking focus
       let n = args[2...4].map { CGFloat(Double($0) ?? 0) }, app = AppDelegate.shared
@@ -1051,12 +1080,15 @@ final class ISAControlBar: NSView {
       if n[0] > 0 { w.setContentSize(NSSize(width: n[0], height: n[1])) }
       w.orderBack(nil)
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-        if let s = w as? SettingsWindow, let scroll = s.isaContentScroll { scroll.documentView?.scroll(NSPoint(x: 0, y: n[2] - scroll.contentInsets.top)) }
+        if let s = w as? SettingsWindow, let scroll = s.isaContentScroll { scroll.contentView.scroll(to: NSPoint(x: 0, y: n[2] - scroll.contentInsets.top)) }
         try? "\(w.windowNumber)".write(toFile: args[5], atomically: true, encoding: .utf8)
       }
     case "menu" where args.count > 2:
-      // menu <title in the menu bar> <file>: a picture of it as a themed list
-      guard let m = NSApp.mainMenu?.items.first(where: { $0.title == args[1] })?.submenu else { return true }
+      // menu <title in the menu bar | app> <file>: a picture of it as a themed list; a third word chooses that item of any submenu
+      guard let m = (args[1] == "app" ? NSApp.mainMenu?.items.first : NSApp.mainMenu?.items.first(where: { $0.title == args[1] }))?.submenu else { return true }
+      if args.count > 3 {
+        for sub in m.items.compactMap(\.submenu) { if let i = sub.items.firstIndex(where: { $0.title.hasPrefix(args[3]) }) { sub.update(); sub.performActionForItem(at: i) } }
+      }
       let v = ISAMenuList.preview(m, lit: m.items.first { !$0.isSeparatorItem && $0.isEnabled }), h = NSWindow(contentRect: v.frame, styleMask: .borderless, backing: .buffered, defer: false)
       h.isReleasedWhenClosed = false
       h.contentView = v

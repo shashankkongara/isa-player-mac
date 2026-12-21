@@ -328,6 +328,7 @@ class MenuController: NSObject, NSMenuDelegate {
     cropMenu.insertItem(NSMenuItem.separator(), at: 1 + AppData.aspects.count)
     ISAMenuActions.install(in: videoMenu, after: cropMenu)
     ISAMenuActions.installAutoSubtitles(in: subMenu)
+    NSApp.mainMenu?.items.first?.submenu.map(ISAMenuActions.installThemes)
 
     // -- rotation
     let rotationTitles = AppData.rotations.map { "\($0)\(Constants.String.degree)" }

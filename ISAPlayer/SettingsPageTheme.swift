@@ -13,6 +13,10 @@ final class SettingsPageTheme: SettingsPage {
   override var image: NSImage { .sf("flame", withConfiguration: symbolConfiguration)! }
   override var localizationTable: String { "SettingsUILocalizable" }
   override var showSubSections: Bool { false }
+  static func open() {
+    SettingsWindow.default.show()
+    SettingsWindow.default.navigateTo(page: "theme")
+  }
   override func content() -> [SettingsSection] { sections { section { ISAThemeStudioContainer() } } }
 }
 

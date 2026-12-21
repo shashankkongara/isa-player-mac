@@ -87,7 +87,12 @@ class PlaybackInfo {
     }
   }
 
-  var isSeeking: Bool = false
+  var isSeeking: Bool = false {
+    didSet { if !isSeeking { isaSeek = nil } }
+  }
+  /// Where a click on the playback bar sent the film, until it plays there. Asking mpv for its position meanwhile makes the
+  /// window wait for the jump: a moment on a disk, seconds on a network drive.
+  var isaSeek: (to: Double, at: CFTimeInterval)?
 
   var currentURL: URL? {
     didSet {

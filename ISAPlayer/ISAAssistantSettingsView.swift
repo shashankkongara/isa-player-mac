@@ -59,7 +59,9 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
     if abs(bounds.width - lastWidth) > 0.5 { lastWidth = bounds.width; build() }
   }
 
-  func reload() { build() }
+  /// Nothing is built until the page is first shown: opening Isa's panel must not wait for a page nobody sees.
+  private var shown = false
+  func reload() { shown = true; build() }
 
   /// Test hook: the provider's API key field.
   var apiKeyField: NSTextField? { keyField?.field }
@@ -147,6 +149,7 @@ final class ISAAssistantSettingsView: NSView, NSTextFieldDelegate {
   }
 
   private func build() {
+    guard shown else { return }
     content.subviews.forEach { $0.removeFromSuperview() }
     y = round(6 * scale)
     let p = ISAAssistantSettings.provider

@@ -89,6 +89,7 @@ right, then the play button and the timeline, then more effects, then dials, the
 - [ ] Every dial shown makes an obvious difference
 - [ ] `tomsl.py` and `tables.py` run again leave `git status` clean
 - [ ] Real films, full screen and window, laptop and LG, `themeperf.py`: 0 dropped frames once playing
+- [ ] A click, a drag there and back, and every option button with `themetrace`: no step the wrong way, no pause over 45 ms
 - [ ] Reduced motion, a theme change while windows are open, theme off
 - [ ] Beta built from the commit, main app untouched, film types still open in ISA Player
 - [ ] This skill, the README and ACCEPTANCE.md say what is true now

@@ -55,6 +55,21 @@ After the sharper effects for large screens (same day, test copy, full screen on
 | BKD-322 4K60: the same | pass, 0 drops once playing | 10 to 22 ms (pill the heaviest) |
 | Sense and Sensibility 4K DV P5 from ISA Mount: info, capsules, panel, switching looks | pass, 0 drops | 7 to 9 ms |
 
+After the fix for clicks on the timeline, drawing off the main thread and the quicker theme choice (same day, test copy):
+
+| Check | Result | How |
+|---|---|---|
+| One click on the timeline, both themes | pass: one glide of 410 to 450 ms, 0 steps the wrong way | `isa-ui themetrace`, window on local films, full screen on the LG with Sense and Sensibility from ISA Mount. Before: up to 27 |
+| Press far away, then drag back the other way | pass, no hop | `isa-ui press` / `release` |
+| Main thread per picture | 0.1 to 0.25 ms, before 3.5 to 9 | the same trace |
+| Option buttons (audio, subtitles, speed, quick settings, Isa), LG full screen | no pause over 45 ms except the first opening of Isa: 125 ms | window: about 60 ms, before about 240 |
+| Switching themes with Quick settings open | no blank or half drawn picture | `flicker.swift`, flagged pictures looked at |
+| Sense and Sensibility 4K DV P5 (ISA Mount), RajaSaab 4K DV, BKD-322 4K60, full screen on the LG | pass, 0 drops once playing | `themeperf.py`; theme 8 to 12 ms GPU, pill over 4K60 23 ms |
+| Opening a film, old code against new, in turns | no difference | 0 and 0 on Suits (8 rounds), 4 to 6 on BKD-322 with both |
+| regress.py on Suits | 21 passed, 2 failed | B on a film without bars, as before; the window title check found no window on screen, though the title was right when looked at by itself |
+
+Not run after this change: full screen on the laptop, all four layouts on a film (info, pill and capsules were).
+
 Not run: round5test.py, round6test.py, agenttest.py, subcheck.py, zoomsuite.sh, subtest.sh, titletest.py. Run them before a merge into main.
 
 ### 20 Dec 2026 – the new playback bar becomes the main app (test copy of the same source, then installed)

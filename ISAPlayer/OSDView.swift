@@ -70,6 +70,12 @@ class OSDView: TranslucentView {
     let smallTextSize = (textSize * 0.9).clamped(to: 11...25)
     let secondaryTextSize = (textSize * 0.5).clamped(to: 11...25)
 
+    let (osdString, osdType) = message.titleAndType()
+    // Asking mpv makes the window wait while it jumps, so only for a message that shows the chapter.
+    var words = osdString
+    switch osdType { case .withText(let text), .withLeftToRightText(let text): words += text; default: break }
+    let chapter = words.contains("currChapter") ? (player.mpv.getInt(MPVProperty.chapter) + 1).description : ""
+
     // data for mustache rendering
     let duration = player.info.videoDuration
     let position = player.info.videoPosition
@@ -78,14 +84,13 @@ class OSDView: TranslucentView {
       "preciseDuration": duration?.stringRepresentationWithPrecision(3) ?? Constants.String.videoTimePlaceholder,
       "position": position?.stringRepresentation ?? Constants.String.videoTimePlaceholder,
       "precisePosition": position?.stringRepresentationWithPrecision(3) ?? Constants.String.videoTimePlaceholder,
-      "currChapter": (player.mpv.getInt(MPVProperty.chapter) + 1).description,
+      "currChapter": chapter,
       "chapterCount": player.info.chapters.count.description
     ]
 
     label.font = NSFont.monospacedDigitSystemFont(ofSize: textSize, weight: .regular)
     secondaryLabel.font = NSFont.monospacedDigitSystemFont(ofSize: secondaryTextSize, weight: .regular)
 
-    let (osdString, osdType) = message.titleAndType()
     let renderedLabel = try! (try! Template(string: osdString)).render(osdData)
     if let attrString = message.attributedTitle(renderedLabel, fontSize: textSize, smallFontSize: smallTextSize) {
       label.attributedStringValue = attrString

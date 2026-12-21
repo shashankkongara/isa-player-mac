@@ -2887,6 +2887,15 @@ class PlayerCore: NSObject {
 
     case .time:
       let isNetworkStream = info.isNetworkResource
+      if let seek = info.isaSeek {
+        if CACurrentMediaTime() - seek.at < (isNetworkStream ? 1 : 12) {
+          info.videoPosition?.second = seek.to
+          info.constrainVideoPosition()
+          DispatchQueue.main.async { [self] in currentController.updatePlayTime(withDuration: isNetworkStream, andProgressBar: true) }
+          return
+        }
+        info.isaSeek = nil
+      }
       syncPosition()
       info.videoRemaining?.second = Preference.bool(for: .scaleRemainingTime) ?
       mpv.getDouble(MPVProperty.playtimeRemainingFull) :

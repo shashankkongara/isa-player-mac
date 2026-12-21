@@ -27,7 +27,8 @@ private func studioText(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight = 
 final class ISAStudioLabel: ISAStudioPart {
   enum Style { case title, heading, label, note }
   private let style: Style
-  private let left: String
+  /// The words themselves.
+  var left: String { didSet { if left != oldValue { setAccessibilityValue(left); needsDisplay = true } } }
   var right: String { didSet { if right != oldValue { needsDisplay = true } } }
 
   init(_ s: String, _ style: Style, right: String = "") {
@@ -224,6 +225,62 @@ final class ISAStudioTile: ISAStudioButton {
   }
 }
 
+/// A whole theme to choose: its bar as a wide picture, its name, a line about it, and a tick on the one in use.
+final class ISAStudioThemeCard: ISAStudioButton {
+  private let about: String, tint: () -> ISABarPalette
+  var image: NSImage? { didSet { needsDisplay = true } }
+  init(_ title: String, about: String, tint: @escaping () -> ISABarPalette, _ act: @escaping () -> Void) {
+    (self.about, self.tint) = (about, tint)
+    super.init(title, .chip, act)
+    setAccessibilityHelp(about)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override func height(_ width: CGFloat) -> CGFloat { 142 }
+  override func draw(_ dirtyRect: NSRect) {
+    let r = bounds.insetBy(dx: 1, dy: 1), colours = tint()
+    ISASkin.box(r, 13, fill: isOn ? ISASkin.chosen : hot ? ISABarPalette.mix(ISASkin.card, .white, 0.05) : ISASkin.card, edge: isOn ? colours.mid : hot ? ISABarPalette.mix(ISASkin.line, .white, 0.2) : ISASkin.line, width: isOn ? 2 : 1)
+    let p = NSRect(x: 2, y: 2, width: bounds.width - 4, height: 88)
+    NSGraphicsContext.saveGraphicsState()
+    NSBezierPath(roundedRect: NSRect(x: p.minX, y: p.minY, width: p.width, height: p.height + 20), xRadius: 11.5, yRadius: 11.5).addClip()
+    NSBezierPath(rect: p).addClip()
+    ISABarPalette.hex(0x070708).setFill()
+    p.fill()
+    if let image {
+      let k = max(p.width / image.size.width, p.height / image.size.height), s = NSSize(width: image.size.width * k, height: image.size.height * k)
+      image.draw(in: NSRect(x: p.midX - s.width / 2, y: p.midY - s.height / 2, width: s.width, height: s.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    } else { Self.plainBar(p, colours) }
+    NSGraphicsContext.restoreGraphicsState()
+    studioText(title, 13.5, .semibold).draw(at: NSPoint(x: 14, y: 97))
+    studioText(about, 11.5, .regular, ISASkin.soft).draw(in: NSRect(x: 14, y: 116, width: bounds.width - 28, height: 16))
+    guard isOn else { return }
+    let t = NSRect(x: bounds.width - 32, y: 97, width: 18, height: 18), tick = NSBezierPath()
+    colours.mid.setFill()
+    NSBezierPath(ovalIn: t).fill()
+    tick.move(to: NSPoint(x: t.minX + 5, y: t.midY + 0.5)); tick.line(to: NSPoint(x: t.minX + 8, y: t.midY + 3.5)); tick.line(to: NSPoint(x: t.maxX - 5, y: t.midY - 3.5))
+    tick.lineWidth = 1.8
+    tick.lineCapStyle = .round
+    colours.onAccent.setStroke()
+    tick.stroke()
+  }
+
+  /// The bar without a theme, in the user's own colours.
+  private static func plainBar(_ p: NSRect, _ c: ISABarPalette) {
+    let x0 = p.minX + 22, w = p.width - 44, y = p.minY + 28
+    ISASkin.box(NSRect(x: x0, y: y - 2, width: w, height: 4), 2, fill: NSColor(white: 1, alpha: 0.24))
+    let done = NSBezierPath(roundedRect: NSRect(x: x0, y: y - 2, width: w * 0.42, height: 4), xRadius: 2, yRadius: 2)
+    NSGradient(starting: c.light, ending: c.deep)?.draw(in: done, angle: 0)
+    NSColor.white.setFill()
+    NSBezierPath(ovalIn: NSRect(x: x0 + w * 0.42 - 6, y: y - 6, width: 12, height: 12)).fill()
+    let my = p.minY + 58
+    NSGradient(starting: c.light, ending: c.deep)?.draw(in: NSBezierPath(ovalIn: NSRect(x: p.midX - 16, y: my - 16, width: 32, height: 32)), angle: -45)
+    ISAThemeThumbs.playMark(NSPoint(x: p.midX, y: my), 6, c.onAccent)
+    for s in [-1.0, 1.0] as [CGFloat] {
+      ISASkin.box(NSRect(x: p.midX + s * 46 - 10, y: my - 10, width: 20, height: 20), 10, fill: NSColor(white: 1, alpha: 0.13))
+      ISASkin.box(NSRect(x: p.midX + s * 100 - 30, y: my - 11, width: 60, height: 22), 7, fill: NSColor(white: 1, alpha: 0.13))
+    }
+  }
+}
+
 /// Thumbnail, control and its effect.
 final class ISAStudioRow: ISAStudioButton {
   var effect = "" { didSet { if effect != oldValue { needsDisplay = true; setAccessibilityHelp(effect) } } }
@@ -408,6 +465,43 @@ enum ISAThemeThumbs {
     ISAThemeView.build { next() }
   }
 
+  /// A theme's own bar in small, burning, with the user's colours and flame style: the cards that choose a theme.
+  static func bar(_ c: ISACharacter, _ done: @escaping (NSImage) -> Void) {
+    let o = ISATheme.options(c), key = "bar \(c.rawValue) \(o.hex) \(["mix", "style", "region", "knob", "inten"].map { "\(o[$0])" })"
+    if let i = kept[key] { done(i); return }
+    if let n = waiting.firstIndex(where: { $0.key == key }) { waiting[n].done.append(done); return }
+    waiting.append((key, {
+      let size = CGSize(width: 440, height: 88), w = Double(size.width), m = w / 2, y = 58.0
+      var places = [ISAThemePlace?](repeating: nil, count: 15)
+      places[ISAThemeKey.seek.index] = ISAThemePlace(kind: 4, x: 22, y: 15, w: w - 44, h: 26)
+      places[ISAThemeKey.play.index] = ISAThemePlace(kind: 2, x: m - 19, y: y - 19, w: 38, h: 38)
+      for (k, s) in [(ISAThemeKey.back, -1.0), (.fwd, 1)] { places[k.index] = ISAThemePlace(kind: 1, x: m + s * 50 - 15, y: y - 15, w: 30, h: 30) }
+      for (k, s) in [(ISAThemeKey.speed, -1.0), (.audio, 1)] { places[k.index] = ISAThemePlace(kind: 0, x: m + s * 116 - 38, y: y - 15, w: 76, h: 30, corner: 8, icon: m + s * 116) }
+      guard let art = ISAThemeView.picture(o, size: size, unit: 1, scale: 2, places: places, after: 1.6, { e in
+        e.set(position: 0.55, jumps: false)
+        e.trigger(.play)
+      }) else { return nil }
+      return NSImage(size: size, flipped: true) { r in
+        art.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        playMark(NSPoint(x: m, y: y), 6.5, NSColor(white: 1, alpha: 0.92))
+        for s in [-1.0, 1.0] { ISASkin.box(NSRect(x: m + s * 116 - 17, y: y - 1.5, width: 34, height: 3), 1.5, fill: NSColor(white: 1, alpha: 0.55)) }
+        return true
+      }
+    }, [done]))
+    guard !busy else { return }
+    busy = true
+    ISAThemeView.build { next() }
+  }
+
+  static func playMark(_ c: NSPoint, _ r: CGFloat, _ color: NSColor) {
+    let p = NSBezierPath()
+    p.move(to: NSPoint(x: c.x - r * 0.65, y: c.y - r)); p.line(to: NSPoint(x: c.x + r, y: c.y)); p.line(to: NSPoint(x: c.x - r * 0.65, y: c.y + r)); p.close()
+    p.lineJoinStyle = .round
+    p.lineWidth = 1.5
+    color.setFill(); color.setStroke()
+    p.fill(); p.stroke()
+  }
+
   private static func next() {
     guard !waiting.isEmpty else { busy = false; return }
     let w = waiting.removeFirst()
@@ -448,15 +542,15 @@ final class ISAThemeStudio: NSView {
   override var isFlipped: Bool { true }
   static weak var current: ISAThemeStudio?
 
-  private let title = ISAStudioLabel("Character studio", .title)
-  private var tabs: [ISAStudioButton] = []
+  /// The themes to choose from, always at the top.
+  private var cards: [ISAStudioThemeCard] = []
+  private var row: ISAStudioFlow!
   private let picture = ISABarPicture(layout: ISABarDesign.layout, moving: true)
   private let hint = ISAStudioLabel("Click any control on the bar to fire its effect. Drag the timeline and the volume.", .note)
   private var tools: ISAStudioFlow!
   private var sequenceButton: ISAStudioButton!
   private var motionButton: ISAStudioButton!
   private let look = ISAStudioCard(), saved = ISAStudioCard(), ambient = ISAStudioCard(), controls = ISAStudioCard()
-  private let plain = ISAStudioCard()
   private var tall: NSLayoutConstraint!
   private var updaters: [(ISAThemeOptions) -> Void] = []
   private var built = ""
@@ -481,13 +575,19 @@ final class ISAThemeStudio: NSView {
     translatesAutoresizingMaskIntoConstraints = false
     tall = heightAnchor.constraint(equalToConstant: 900)
     tall.isActive = true
-    let all: [(String, ISACharacter?)] = [("No theme", nil), ("Ghost Rider", .gr), ("Doom", .dd)]
-    tabs = all.map { n, c in ISAStudioButton(n, .mini) { ISATheme.character = c } }
+    let all: [ISACharacter?] = [nil, .gr, .dd]
+    cards = all.map { c in
+      ISAStudioThemeCard(c?.name ?? "No theme", about: c?.about ?? "Your own bar colours", tint: {
+        guard let c, let h = ISABarPalette.hex(ISATheme.options(c).hex) else { return ISABarDesign.palette }
+        return ISABarPalette(light: ISABarPalette.mix(h, .white, 0.35), mid: h, deep: ISABarPalette.mix(h, .black, 0.3))
+      }) { ISATheme.character = c }
+    }
+    row = ISAStudioFlow(cards, columns: 3, gap: 14)
     sequenceButton = ISAStudioButton("Play sequence") { [weak self] in self?.toggleSequence() }
     motionButton = ISAStudioButton("Reduce motion") { ISATheme.reduceMotion.toggle() }
     tools = ISAStudioFlow([sequenceButton, motionButton])
     picture.onControl = { [weak self] k in self?.choose(k) }
-    for v in [title, picture, hint, tools, plain, look, saved, ambient, controls] + tabs as [NSView] { addSubview(v) }
+    for v in [row, picture, hint, tools, look, saved, ambient, controls] as [NSView] { addSubview(v) }
     name.placeholderString = "Name this look"
     name.isBezeled = true
     name.bezelStyle = .roundedBezel
@@ -516,12 +616,9 @@ final class ISAThemeStudio: NSView {
     super.layout()
     let w = bounds.width, g: CGFloat = 18
     guard w > 200 else { return }
-    title.frame = NSRect(x: 2, y: 8, width: 170, height: 26)
-    var x = w
-    for t in tabs.reversed() { x -= t.wanted + 8; t.frame = NSRect(x: x, y: 4, width: t.wanted + 8, height: 32); x -= 6 }
-    title.isHidden = x < 170
+    row.frame = NSRect(x: 0, y: 4, width: w, height: row.height(w))
     picture.windowWidth = max(1100, min(1500, w * 1.25))
-    picture.frame = NSRect(x: 0, y: 48, width: w, height: min(330, max(190, w * 0.27)))
+    picture.frame = NSRect(x: 0, y: row.frame.maxY + 14, width: w, height: min(330, max(190, w * 0.27)))
     // Which controls fit is known once the bar has its size.
     picture.layoutSubtreeIfNeeded()
     let fit = shown.map(\.key)
@@ -530,7 +627,7 @@ final class ISAThemeStudio: NSView {
     let toolsWidth = sequenceButton.wanted + motionButton.wanted + 9
     tools.frame = NSRect(x: w - toolsWidth, y: y, width: toolsWidth, height: 30)
     hint.frame = NSRect(x: 2, y: y + 6, width: max(50, w - toolsWidth - 16), height: 20)
-    y += ISATheme.character == nil ? 8 : 44
+    y += ISATheme.character == nil ? 34 : 44
     func put(_ c: ISAStudioCard, _ x: CGFloat, _ y: inout CGFloat, _ cw: CGFloat) {
       let h = c.height(cw)
       c.frame = NSRect(x: x, y: y, width: cw, height: h)
@@ -538,8 +635,7 @@ final class ISAThemeStudio: NSView {
     }
     let on = ISATheme.character != nil
     for c in [look, saved, ambient, controls] { c.isHidden = !on }
-    plain.isHidden = on
-    if !on { put(plain, 0, &y, w) } else if w >= 1040 {
+    if !on {} else if w >= 1040 {
       let a = floor((w - 2 * g) * 0.297), b = w - 2 * g - 2 * a
       var y1 = y, y2 = y, y3 = y
       put(look, 0, &y1, a); put(saved, 0, &y1, a); put(ambient, a + g, &y2, a); put(controls, 2 * (a + g), &y3, b)
@@ -551,8 +647,8 @@ final class ISAThemeStudio: NSView {
     } else if w >= 660 {
       let a = floor((w - g) * 0.44), b = w - g - a
       var y1 = y, y2 = y
-      put(look, 0, &y1, a); put(saved, 0, &y1, a)
-      put(controls, a + g, &y2, b); put(ambient, a + g, &y2, b)
+      put(look, 0, &y1, a); put(ambient, 0, &y1, a)
+      put(controls, a + g, &y2, b); put(saved, a + g, &y2, b)
       y = max(y1, y2)
     } else { put(look, 0, &y, w); put(controls, 0, &y, w); put(ambient, 0, &y, w); put(saved, 0, &y, w) }
     if abs(tall.constant - y) > 0.5 { let h = y; DispatchQueue.main.async { [weak self] in self?.tall.constant = h } }
@@ -576,16 +672,18 @@ final class ISAThemeStudio: NSView {
     let c = ISATheme.character
     if picture.face.design != ISABarDesign.layout { picture.set(ISABarDesign.layout) } else { picture.refresh() }
     picture.layoutSubtreeIfNeeded()
-    for (t, v) in zip(tabs, [nil, .gr, .dd] as [ISACharacter?]) { t.isOn = v == c }
+    for (t, v) in zip(cards, [nil, .gr, .dd] as [ISACharacter?]) {
+      t.isOn = v == c
+      t.needsDisplay = true
+      if let v { ISAThemeThumbs.bar(v) { [weak t] in t?.image = $0 } }
+    }
     motionButton.isOn = ISATheme.reduceMotion
     motionButton.isHidden = c == nil
     sequenceButton.isHidden = c == nil
-    hint.isHidden = c == nil
+    hint.left = c == nil ? "Your own bar. Pick a character above to set it on fire or wrap it in green sorcery; your colours come back with No theme."
+      : "Click any control on the bar to fire its effect. Drag the timeline and the volume."
     guard let c else {
       built = ""
-      plain.set([(ISAStudioLabel("Pick a character", .title), 0),
-                 (ISAStudioLabel("Ghost Rider sets the playback bar on fire: burning chain links along the timeline, embers, smoke and 14 button effects. Doom wraps it in forged iron, runes and green sorcery with 12 effects. Both also colour the menus, lists, side panels and this window. Your own bar colours come back when you choose No theme.", .note), 4),
-                 (ISAStudioFlow([ISAStudioButton("Ghost Rider", .main) { ISATheme.character = .gr }, ISAStudioButton("Doom") { ISATheme.character = .dd }]), 12)])
       needsLayout = true
       return
     }

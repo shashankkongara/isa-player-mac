@@ -34,21 +34,28 @@ final class ISAThemeView: NSView {
   /// The screen's own clock on macOS 14 and later, a timer before that.
   private var link: AnyObject?
   private var last: CFTimeInterval = 0
-  private var uniforms: [Float] = []
 
   /// Memory shared by Core Graphics and the GPU; three, so a picture being shown is never written to.
   private final class Page { let canvas: ISAThemeCanvas; let texture: MTLTexture; var busy = false; init(_ c: ISAThemeCanvas, _ t: MTLTexture) { canvas = c; texture = t } }
-  private var pages: [Page] = []
+  /// Everything made for one size. `pages` belongs to the main thread, `under` to the drawing.
+  private final class Surface { let pixels: CGSize, full: CGFloat; var pages: [Page] = [], under: MTLTexture?; init(_ p: CGSize, _ f: CGFloat) { pixels = p; full = f } }
+  private var surface = Surface(.zero, 2)
   private var pixels = CGSize.zero
   private var scale: CGFloat = 2
+  /// Draws away from the main thread, so clicks, menus and the film's own window never wait for a picture, nor a picture for them.
+  private let drawing = DispatchQueue(label: "com.isaplayer.theme", qos: .userInteractive)
 
   /// For the performance check: average GPU and main-thread time of a picture (ms), pictures drawn.
   private(set) var gpuTime = 0.0, cpuTime = 0.0, drawn = 0
 
+  /// For the smoothness check (`isa-ui themetrace`): one line per tick of the screen: time, time since the last, where the knob is and should be,
+  /// main-thread time (ms), whether a picture was drawn, how often the drawing surface was made anew.
+  var trace: [String]?
+  private var remade = 0
+
   /// Pixels per design unit. A bar drawn with more than `single` of them would cost GPU time the film needs, so
   /// its smoke and glow are drawn with `soft` and only the controls, their flames and the timeline at full sharpness.
   private static let single: CGFloat = 2.1, soft: CGFloat = 1.5
-  private var softPicture: MTLTexture?
   /// Design units shown above the timeline (flames, smoke) and around the bar.
   static let above: Double = 64, around: Double = 44
 
@@ -98,7 +105,7 @@ final class ISAThemeView: NSView {
 
   // MARK: Size
 
-  func set(unit u: CGFloat) { if u != unit { unit = u; pages = []; needsLayout = true } }
+  func set(unit u: CGFloat) { if u != unit { unit = u; surface = Surface(.zero, 2); needsLayout = true } }
 
   override func layout() {
     super.layout()
@@ -107,30 +114,30 @@ final class ISAThemeView: NSView {
     let size = CGSize(width: ceil(bounds.width * s), height: ceil(bounds.height * s))
     metal.frame = bounds
     metal.contentsScale = s
-    if size != pixels || s != scale || pages.isEmpty {
+    if size != pixels || s != scale || surface.full != s * unit {
       pixels = size
       scale = s
       metal.drawableSize = size
-      pages = []
-      softPicture = nil
+      remade += 1
+      surface = Surface(size, s * unit)
     }
     refresh()
     updateRunning()
   }
 
   private func page() -> Page? {
-    if let p = pages.first(where: { !$0.busy }) { return p }
-    guard pages.count < 3, let device = Self.device else { return nil }
-    let w = Int(pixels.width), h = Int(pixels.height)
+    if let p = surface.pages.first(where: { !$0.busy }) { return p }
+    guard surface.pages.count < 3, let device = Self.device else { return nil }
+    let w = Int(surface.pixels.width), h = Int(surface.pixels.height)
     let align = device.minimumLinearTextureAlignment(for: .bgra8Unorm), row = (w * 4 + align - 1) / align * align
     guard w > 0, h > 0, let b = device.makeBuffer(length: row * h, options: .storageModeShared) else { return nil }
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
     d.storageMode = .shared
     d.usage = .shaderRead
     guard let t = b.makeTexture(descriptor: d, offset: 0, bytesPerRow: row),
-          let c = ISAThemeCanvas(memory: b.contents(), width: w, height: h, rowBytes: row, scale: Double(scale * unit)) else { return nil }
+          let c = ISAThemeCanvas(memory: b.contents(), width: w, height: h, rowBytes: row, scale: Double(surface.full)) else { return nil }
     let p = Page(c, t)
-    pages.append(p)
+    surface.pages.append(p)
     return p
   }
 
@@ -177,18 +184,24 @@ final class ISAThemeView: NSView {
   private var stale = true
   func refresh() {
     stale = true
-    if frozen || (link == nil && window != nil) { DispatchQueue.main.async { [weak self] in guard let self, self.stale, self.link == nil else { return }; self.engine.step(1.0 / 60); self.draw(0) } }
+    if frozen || (link == nil && window != nil) { DispatchQueue.main.async { [weak self] in guard let self, self.stale, self.link == nil else { return }; self.engine.step(1.0 / 60); self.draw() } }
   }
 
   @objc private func tick() {
-    let now = CACurrentMediaTime(), dt = last == 0 ? 1.0 / 60 : min(0.05, max(0, now - last))
+    let now = CACurrentMediaTime(), dt = last == 0 ? 1.0 / 60 : min(0.05, max(0, now - last)), gap = now - last, before = drawn, asked = attempts
     last = now
+    defer {
+      if trace != nil {
+        let r = engine.place(.seek), knob = r.map { ((engine.knob ?? $0.x) - $0.x) / $0.w } ?? 0
+        trace?.append(String(format: "%.4f %.1f %.5f %.5f %.2f %d %d %d", now, gap * 1000, knob, engine.position, (CACurrentMediaTime() - now) * 1000, attempts - asked, remade, before))
+      }
+    }
     beforeStep?()
     if engine.quiet, !stale { pace(30); engine.step(dt); return }
     pace(engine.calm ? 30 : 60)
     engine.step(dt)
     onStep?()
-    draw(dt)
+    draw()
   }
 
   /// Let `seconds` pass without showing it (tests and still pictures).
@@ -196,37 +209,65 @@ final class ISAThemeView: NSView {
     var t = 0.0
     while t < seconds {
       engine.step(1.0 / 60)
-      page()?.canvas.draw(engine, dt: 1.0 / 60, ticks: ticks)
       t += 1.0 / 60
     }
     onStep?()
     refresh()
   }
 
-  private func draw(_ dt: Double) {
-    guard let pipeline = Self.pipeline, let queue = Self.queue, pixels.width > 4, let p = page() else { return }
-    let began = CACurrentMediaTime()
-    p.canvas.draw(engine, dt: dt, ticks: ticks)
-    engine.uniforms(size: CGSize(width: bounds.width / unit, height: bounds.height / unit), pixelsPerUnit: Double(scale * unit), into: &uniforms)
-    guard let target = metal.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return }
-    stale = false
-    encode(buffer, pipeline, p, target.texture)
-    p.busy = true
-    buffer.addCompletedHandler { [weak self] b in
-      let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
-      DispatchQueue.main.async {
-        p.busy = false
-        guard let self else { return }
-        self.drawn += 1
-        self.gpuTime += (ms - self.gpuTime) / min(60, Double(self.drawn))
+  private var attempts = 0
+  /// One picture: a copy of this moment and what the shader needs to know about it.
+  private struct Shot { let engine: ISAThemeEngine, ticks: [Double], uniforms: [Float], few: [Float], areas: [SIMD4<Float>] }
+  private func shot() -> Shot {
+    let f = surface.full, size = CGSize(width: surface.pixels.width / f, height: surface.pixels.height / f)
+    var all: [Float] = [], few: [Float] = [], areas: [SIMD4<Float>] = []
+    engine.uniforms(size: size, pixelsPerUnit: Double(f), into: &all)
+    if f > Self.single {
+      engine.uniforms(size: size, pixelsPerUnit: Double(Self.soft), into: &few)
+      areas = engine.sharpAreas().map { r in
+        let r = r.intersection(CGRect(origin: .zero, size: size))
+        return r.isNull ? .zero : SIMD4(Float(r.minX / size.width), Float(r.minY / size.height), Float(r.width / size.width), Float(r.height / size.height))
       }
     }
-    buffer.present(target)
-    buffer.commit()
-    cpuTime += ((CACurrentMediaTime() - began) * 1000 - cpuTime) / min(60, Double(drawn + 1))
+    return Shot(engine: ISAThemeEngine(copy: engine), ticks: ticks, uniforms: all, few: few, areas: areas)
   }
 
-  private func encode(_ buffer: MTLCommandBuffer, _ pipeline: MTLRenderPipelineState, _ p: Page, _ target: MTLTexture) {
+  private func draw() {
+    // Two at a time are enough: a third would only show later.
+    guard Self.pipeline != nil, let queue = Self.queue, surface.pixels.width > 4, surface.pages.filter(\.busy).count < 2, let p = page() else { return }
+    let on = surface, shot = shot(), metal = metal
+    p.busy = true
+    stale = false
+    attempts += 1
+    drawing.async { [weak self] in
+      let began = CACurrentMediaTime()
+      p.canvas.draw(shot.engine, ticks: shot.ticks)
+      let spent = (CACurrentMediaTime() - began) * 1000
+      // Another size by now: that picture is already on its way.
+      guard let target = metal.nextDrawable(), target.texture.width == Int(on.pixels.width), target.texture.height == Int(on.pixels.height),
+            let buffer = queue.makeCommandBuffer() else {
+        DispatchQueue.main.async { p.busy = false; self?.stale = true }
+        return
+      }
+      Self.encode(buffer, shot, on, p, target.texture)
+      buffer.addCompletedHandler { b in
+        let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
+        DispatchQueue.main.async {
+          p.busy = false
+          guard let self else { return }
+          self.drawn += 1
+          let n = min(60, Double(self.drawn))
+          self.gpuTime += (ms - self.gpuTime) / n
+          self.cpuTime += (spent - self.cpuTime) / n
+        }
+      }
+      buffer.present(target)
+      buffer.commit()
+    }
+  }
+
+  private static func encode(_ buffer: MTLCommandBuffer, _ shot: Shot, _ on: Surface, _ p: Page, _ target: MTLTexture) {
+    guard let pipeline else { return }
     func pass(_ t: MTLTexture, _ body: (MTLRenderCommandEncoder) -> Void) {
       let pass = MTLRenderPassDescriptor()
       pass.colorAttachments[0].texture = t
@@ -237,27 +278,19 @@ final class ISAThemeView: NSView {
       e.endEncoding()
     }
     func send(_ u: [Float], _ e: MTLRenderCommandEncoder) { u.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0) } }
-    let full = scale * unit
-    guard full > Self.single, let softly = Self.softly, let over = Self.over, let area = Self.area, let under = softTexture() else {
+    guard !shot.few.isEmpty, let softly, let over, let area, let under = softTexture(on) else {
       pass(target) { e in
         e.setRenderPipelineState(pipeline)
-        send(uniforms, e)
+        send(shot.uniforms, e)
         e.setFragmentTexture(p.texture, index: 0)
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
       }
       return
     }
-    let size = CGSize(width: pixels.width / full, height: pixels.height / full)
-    var few: [Float] = []
-    engine.uniforms(size: size, pixelsPerUnit: Double(CGFloat(under.width) / size.width), into: &few)
     pass(under) { e in
       e.setRenderPipelineState(softly)
-      send(few, e)
+      send(shot.few, e)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-    }
-    let areas = engine.sharpAreas().map { r -> SIMD4<Float> in
-      let r = r.intersection(CGRect(origin: .zero, size: size))
-      return r.isNull ? .zero : SIMD4(Float(r.minX / size.width), Float(r.minY / size.height), Float(r.width / size.width), Float(r.height / size.height))
     }
     pass(target) { e in
       var s = SIMD2<Float>(Float(target.width), Float(target.height))
@@ -266,36 +299,36 @@ final class ISAThemeView: NSView {
       e.setFragmentTexture(p.texture, index: 0)
       e.setFragmentTexture(under, index: 1)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-      guard !areas.isEmpty else { return }
+      guard !shot.areas.isEmpty else { return }
       e.setRenderPipelineState(area)
-      areas.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
-      send(uniforms, e)
-      e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: areas.count)
+      shot.areas.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+      send(shot.uniforms, e)
+      e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: shot.areas.count)
     }
   }
 
-  private func softTexture() -> MTLTexture? {
-    if let softPicture { return softPicture }
-    let f = Self.soft / (scale * unit)
-    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: max(1, Int(pixels.width * f)), height: max(1, Int(pixels.height * f)), mipmapped: false)
+  private static func softTexture(_ on: Surface) -> MTLTexture? {
+    if let t = on.under { return t }
+    let f = soft / on.full
+    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: max(1, Int(on.pixels.width * f)), height: max(1, Int(on.pixels.height * f)), mipmapped: false)
     d.storageMode = .private
     d.usage = [.renderTarget, .shaderRead]
-    softPicture = Self.device?.makeTexture(descriptor: d)
-    return softPicture
+    on.under = device?.makeTexture(descriptor: d)
+    return on.under
   }
 
   /// What is showing now, as an image: still pictures and tests.
   func snapshot() -> NSImage? {
-    guard let device = Self.device, let queue = Self.queue, let pipeline = Self.pipeline, pixels.width > 4, let p = page() else { return nil }
-    p.canvas.draw(engine, dt: 0, ticks: ticks)
+    guard let device = Self.device, let queue = Self.queue, Self.pipeline != nil, surface.pixels.width > 4, let p = page() else { return nil }
+    let shot = shot()
+    p.canvas.draw(shot.engine, ticks: shot.ticks)
     let size = CGSize(width: pixels.width / scale, height: pixels.height / scale)
-    engine.uniforms(size: CGSize(width: size.width / unit, height: size.height / unit), pixelsPerUnit: Double(scale * unit), into: &uniforms)
     let w = Int(pixels.width), h = Int(pixels.height)
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
     d.storageMode = .shared
     d.usage = [.renderTarget, .shaderRead]
     guard let target = device.makeTexture(descriptor: d), let buffer = queue.makeCommandBuffer() else { return nil }
-    encode(buffer, pipeline, p, target)
+    drawing.sync { Self.encode(buffer, shot, surface, p, target) }
     buffer.commit()
     buffer.waitUntilCompleted()
     gpuTime = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
@@ -316,6 +349,7 @@ final class ISAThemeView: NSView {
     v.pixels = CGSize(width: ceil(size.width * scale), height: ceil(size.height * scale))
     v.scale = scale
     v.unit = unit
+    v.surface = Surface(v.pixels, scale * unit)
     v.engine.still = false
     v.engine.set(places: places, boxes: boxes)
     v.engine.step(1.0 / 60)

@@ -473,7 +473,9 @@ isa-player-mac
 │                                        uitest.sh, streamtest.py, zoomprobe.py, zoomtrace.py, zoomrec.swift, subzoomrec.swift,
 │                                        subflicker.py (subtitle flicker check)
 ├── isa-lab/bakeoff/                   ★ Speech engine comparison (WhisperKit vs Apple) used to pick Apple
+├── isa-lab/theme-studio/              ★ Where the character themes are designed, and the scripts that carry them into the app
 ├── .claude/skills/isa-player/         ★ Detailed internals guide for Claude sessions
+├── .claude/skills/isa-player-themes/  ★ How the character themes were researched, designed and built in; enough to start again
 └── docs/images/                       README drawings
 ```
 

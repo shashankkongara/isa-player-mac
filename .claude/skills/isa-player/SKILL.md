@@ -537,6 +537,9 @@ Ghost Rider and Doom for the playback bar, and one look for every window. **Not 
   `ISA_SNAPS=<folder> ISA_SNAPS_THEMES=gr,dd [ISA_SNAPS_ONLY=theme,side,panel,player,style,about…] "<Beta>/Contents/MacOS/ISA Player Beta"`.
   About 15 s per theme. Metal effects don't show in these pictures; check those in a real window.
 - `isa-ui theme gr|dd|none`, `themefx <key>`, `themepress <title>`, `themestats <file>` (GPU and CPU ms), `window <page> …`, `menu …`.
+- `isa-build/tools/themeperf.py` counts drops while effects fire; results in ACCEPTANCE.md (21 Dec).
+- Test starts: `-someKey YES` on the command line makes macOS open a file called "YES" (error alert, app stuck behind it): set the
+  key with `defaults write com.isaplayer.beta` instead. After a command line start the first `open -a … <file>` is ignored.
 - `open -g` keeps focus where it is, but the player window still lands **in front of** other windows on that screen.
 
 ## Isa, the AI assistant

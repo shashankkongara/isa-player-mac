@@ -20,6 +20,7 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 | `titletest.py` | titles follow the file, one window per file |
 | `round5test.py`, `round6test.py`, `agenttest.py`, `isa-assistant selftest` | Isa: chats, history, voice, tools, providers (stub servers) |
 | `barperf.py [full] [s] [layout…]` | dropped frames with the playback bar up, and coming and going over subtitles, per layout |
+| `themeperf.py <socket> [full] [s] [theme:layout…]` | dropped frames with the character themes firing effects (Beta) |
 | `brandscan.sh` | no upstream name in any text a user can read |
 | `zoommoves.py <r.txt>` | separate moves of the picture edges in a zoomrec recording (a second zoom shows as a second move) |
 | `unregister.sh <app>\|--all` | keeps build/test copies out of Finder's Open With; build.sh, uitest.sh --quit, perftest.sh and subtest.sh call it |
@@ -27,6 +28,26 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 ## Results
 
 The table below is filled in by the latest full pass (date at the top of each section).
+
+### 21 Dec 2026 – character themes (Beta and test copy; the main app is unchanged)
+
+`themeperf.py` steps are 5 to 7 s each: bar hidden, each theme with an effect every 0.7 s, then switching theme and layout.
+
+| Check | Result | How |
+|---|---|---|
+| RajaSaab 4K DV, full screen on the laptop | pass, 0 drops | both themes, all four layouts |
+| Sense and Sensibility 4K DV P5 from ISA Mount, full screen on the LG | pass, 0 drops | both themes, all four layouts |
+| Locked Down 4K HDR10 from ISA Mount, full screen on the LG | pass, 0 drops | info and capsules |
+| Hridayapoorvam 4K from ISA Mount, window on the LG | pass, 0 drops | info and capsules |
+| BKD-322 4K60, window on the laptop | pass, 0 drops once playing | 99 while opening (known, see 20 Dec) |
+| RajaSaab and Suits at the same time, two windows | pass, 0 drops in either | each measured in its own run |
+| Opening RajaSaab | no clear difference | 0 to 3 drops with a theme, 0 to 7 without; straight into full screen 1 to 6 and 1 to 3 |
+| GPU time of the theme | 2.7 to 7.3 ms a picture | `isa-ui themestats` |
+| barperf.py on Suits, all layouts, theme on | pass, 0 drops | bar over subtitles too; 3 s steps |
+| regress.py on Suits and RajaSaab, theme on | 44 passed, 1 failed | B on a film without bars, as before |
+| All Settings pages, windows, side panels, Isa, messages | looked right in both themes | pictures from `ISA_SNAPS` |
+
+Not run: round5test.py, round6test.py, agenttest.py, subcheck.py, zoomsuite.sh, subtest.sh, titletest.py. Run them before a merge into main.
 
 ### 20 Dec 2026 – the new playback bar becomes the main app (test copy of the same source, then installed)
 

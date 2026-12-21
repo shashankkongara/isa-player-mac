@@ -20,7 +20,7 @@ enum ISASkin {
     let key = (o?.character.rawValue ?? "-") + ISABarPalette.hexString(accent)
     if let kept, kept.key == key { return kept }
     func dark(_ v: Int, _ tint: CGFloat) -> NSColor { ISABarPalette.mix(ISABarPalette.hex(v), accent, tint) }
-    let t: CGFloat = o == nil ? 0.012 : 0.02
+    let t: CGFloat = o == nil ? 0.006 : 0.011
     let made = (key, dark(0x070708, t), dark(0x141416, t * 1.6), dark(0x101012, t), accent)
     kept = made
     return made
@@ -61,14 +61,20 @@ enum ISASkin {
   static func install() {
     hook(NSControl.self, #selector(NSView.viewDidMoveToWindow), #selector(NSControl.isaControlMoved))
     hook(NSVisualEffectView.self, #selector(NSView.viewDidMoveToWindow), #selector(NSVisualEffectView.isaEffectMoved))
+    // Newer systems paint controls through layers and hosted views; a dressed control draws itself.
+    for c in [NSButton.self, NSSegmentedControl.self, NSSlider.self] as [AnyClass] {
+      hook(c, #selector(getter: NSView.wantsUpdateLayer), #selector(getter: NSControl.isaWantsUpdateLayer))
+      hook(c, #selector(NSView.didAddSubview(_:)), #selector(NSControl.isaDidAddSubview(_:)))
+    }
+    hook(NSSlider.self, #selector(NSView.setNeedsDisplay(_:)), #selector(NSControl.isaSetNeedsDisplay(_:)))
     swap(NSTableRowView.self, #selector(NSTableRowView.drawSelection(in:)), #selector(NSTableRowView.isaDrawSelection(in:)))
     swap(NSMenu.self, #selector(NSMenu.popUp(positioning:at:in:)), #selector(NSMenu.isaPopUp(positioning:at:in:)))
     if let meta = object_getClass(NSMenu.self) {
       swap(meta, #selector(NSMenu.popUpContextMenu(_:with:for:)), #selector(NSMenu.isaPopUpContextMenu(_:with:for:)))
     }
     let n = NotificationCenter.default
-    n.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { ($0.object as? NSWindow).map(dress) }
-    n.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { ($0.object as? NSWindow).map(dress) }
+    n.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { ($0.object as? NSWindow).map(paint) }
+    n.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { ($0.object as? NSWindow).map(paint) }
     for name in [Notification.Name.isaThemeChanged, .isaBarDesignChanged] { n.addObserver(forName: name, object: nil, queue: .main) { _ in recolour() } }
   }
 
@@ -81,27 +87,28 @@ enum ISASkin {
   }
   private static func swap(_ c: AnyClass, _ old: Selector, _ new: Selector) { hook(c, old, new) }
 
-  private static var painted = ""
-  private static func recolour() {
-    guard painted != now.key else { return }
-    painted = now.key
-    for w in NSApp.windows where w.isVisible {
-      dress(w)
-      (w as? SettingsWindow)?.tintSidebar()
-      func walk(_ v: NSView) {
-        if let c = v as? NSControl { c.isaDress() } else if let e = v as? NSVisualEffectView { e.isaTint() } else if v is NSTableRowView || v is ISASkinned { v.needsDisplay = true }
-        (v as? ISASkinned)?.skinChanged()
-        v.subviews.forEach(walk)
-      }
-      w.contentView.map(walk)
+  private static let painted = NSMapTable<NSWindow, NSString>.weakToStrongObjects()
+  private static func recolour() { NSApp.windows.forEach(paint) }
+
+  /// Repaints a window made or closed under another theme; does nothing when it is up to date.
+  static func paint(_ w: NSWindow) {
+    dress(w)
+    guard painted.object(forKey: w) as String? != now.key else { return }
+    painted.setObject(now.key as NSString, forKey: w)
+    (w as? SettingsWindow)?.tintSidebar()
+    func walk(_ v: NSView) {
+      if let c = v as? NSControl { c.isaDress() } else if let e = v as? NSVisualEffectView { e.isaTint() } else if v is NSTableRowView || v is ISASkinned { v.needsDisplay = true }
+      (v as? ISASkinned)?.skinChanged()
+      v.subviews.forEach(walk)
     }
+    w.contentView.map(walk)
   }
 
   /// Windows of the player itself and system panels keep their own background.
   static func dress(_ w: NSWindow) {
     guard ours(w), !(w.windowController is PlayerWindowController) else { return }
     if w.appearance?.name != .darkAqua { w.appearance = NSAppearance(named: .darkAqua) }
-    if w.styleMask.contains(.titled), w.backgroundColor != page { w.backgroundColor = page }
+    if w.isOpaque || w.styleMask.contains(.titled), w.backgroundColor != page { w.backgroundColor = page }
   }
 
   static func ours(_ w: NSWindow?) -> Bool {
@@ -115,14 +122,30 @@ enum ISASkin {
 /// Own views that keep colours in layers and set them again when the theme changes.
 protocol ISASkinned: NSView { func skinChanged() }
 
+/// Draws a control's cell where the system only shows its own hosted view.
+final class ISACellPaint: NSView {
+  override var isFlipped: Bool { superview?.isFlipped ?? false }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func draw(_ dirtyRect: NSRect) { if let c = superview as? NSControl { c.cell?.draw(withFrame: bounds, in: c) } }
+}
+
 extension NSControl {
+  fileprivate var isDressed: Bool { cell is ISASliderCell || cell is ISAButtonCell || cell is ISAPopUpCell || cell is ISASegmentedCell }
+  fileprivate func hideHosted() { for v in subviews where NSStringFromClass(type(of: v)).contains("Hosting") { v.isHidden = true } }
+
+  @objc var isaWantsUpdateLayer: Bool { isDressed ? false : self.isaWantsUpdateLayer }
+  @objc func isaDidAddSubview(_ v: NSView) {
+    isaDidAddSubview(v)
+    if isDressed { hideHosted() }
+  }
+
   @objc func isaControlMoved() {
     isaControlMoved()   // the original
     if window != nil { isaDress() }
   }
 
   fileprivate func isaDress() {
-    guard ISASkin.ours(window) else { return }
+    guard ISASkin.ours(window), window?.windowController is PlayerWindowController == false || ISATheme.character != nil || isDressed else { return }
     func turn(_ from: AnyClass, _ to: AnyClass) {
       guard let c = cell else { return }
       if type(of: c) == from { object_setClass(c, to) }
@@ -134,13 +157,30 @@ extension NSControl {
       if b.cell is ISAButtonCell, !b.isBordered, b.contentTintColor == .controlAccentColor { b.contentTintColor = ISASkin.accent }
     case is NSSlider: turn(NSSliderCell.self, ISASliderCell.self)
     case is NSSegmentedControl: turn(NSSegmentedCell.self, ISASegmentedCell.self)
+    case let t as NSTableView:
+      if t.usesAlternatingRowBackgroundColors { t.usesAlternatingRowBackgroundColors = false }
+      if t.backgroundColor != .clear { t.backgroundColor = window?.windowController is PlayerWindowController ? .clear : ISASkin.field }
+      t.gridColor = ISASkin.line
+      if let h = t.headerView, h.appearance == nil { h.appearance = NSAppearance(named: .darkAqua) }
     case let t as NSTextField where t.isEditable && t.isBezeled && !(t is NSSearchField) && !(t is NSComboBox):
       t.focusRingType = .none
       turn(NSTextFieldCell.self, ISAFieldCell.self)
       t.drawsBackground = false
     default: return
     }
+    if isDressed { hideHosted() }
+    if cell is ISASliderCell, !subviews.contains(where: { $0 is ISACellPaint }) {
+      let p = ISACellPaint(frame: bounds)
+      p.autoresizingMask = [.width, .height]
+      addSubview(p)
+    }
+    subviews.first { $0 is ISACellPaint }?.needsDisplay = true
     needsDisplay = true
+  }
+
+  @objc func isaSetNeedsDisplay(_ r: NSRect) {
+    isaSetNeedsDisplay(r)
+    if cell is ISASliderCell { subviews.first { $0 is ISACellPaint }?.needsDisplay = true }
   }
 }
 
@@ -195,6 +235,20 @@ extension NSColor {
 // MARK: - Cells: no stored properties, so an existing cell can take these classes
 
 final class ISASliderCell: NSSliderCell {
+  override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
+    guard sliderType == .linear else { super.draw(withFrame: cellFrame, in: controlView); return }
+    let up = controlView.isFlipped
+    drawBar(inside: barRect(flipped: up), flipped: up)
+    if numberOfTickMarks > 1 {
+      NSColor(white: 1, alpha: 0.3 * on).setFill()
+      for i in 0..<numberOfTickMarks {
+        let r = rectOfTickMark(at: i)
+        NSBezierPath(ovalIn: NSRect(x: r.midX - 1, y: r.midY - 1, width: 2, height: 2)).fill()
+      }
+    }
+    drawKnob(knobRect(flipped: up))
+  }
+
   private var on: CGFloat { isEnabled ? 1 : 0.4 }
 
   override func barRect(flipped: Bool) -> NSRect {
@@ -230,7 +284,8 @@ final class ISASliderCell: NSSliderCell {
 final class ISAButtonCell: NSButtonCell {
   private var isMain: Bool { keyEquivalent == "\r" }
   /// Checkbox or radio button: the standard cell keeps these as a picture.
-  private var isMark: Bool { !isBordered && imagePosition != .noImage && (image?.name() == NSImage.Name("NSSwitch") || image?.name() == NSImage.Name("NSRadioButton")) }
+  private var kind: UInt { responds(to: NSSelectorFromString("_buttonType")) ? (value(forKey: "buttonType") as? NSNumber)?.uintValue ?? 0 : 0 }
+  private var isMark: Bool { !isBordered && (kind == NSButton.ButtonType.switch.rawValue || kind == NSButton.ButtonType.radio.rawValue) }
   private var isRound: Bool { bezelStyle == .circular || bezelStyle == .helpButton }
   private var plain: Bool { bezelStyle == .disclosure || bezelStyle == .pushDisclosure }
 
@@ -253,10 +308,16 @@ final class ISAButtonCell: NSButtonCell {
     return super.drawTitle(t, withFrame: frame, in: controlView)
   }
 
+  override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
+    guard isMark, let image else { super.draw(withFrame: cellFrame, in: controlView); return }
+    drawImage(image, withFrame: imageRect(forBounds: cellFrame), in: controlView)
+    if imagePosition != .imageOnly { _ = drawTitle(attributedTitle, withFrame: titleRect(forBounds: cellFrame), in: controlView) }
+  }
+
   override func drawImage(_ image: NSImage, withFrame frame: NSRect, in controlView: NSView) {
     guard isMark else { super.drawImage(image, withFrame: frame, in: controlView); return }
     let d = min(15, frame.width, frame.height), r = NSRect(x: frame.midX - d / 2, y: frame.midY - d / 2, width: d, height: d)
-    let radio = self.image?.name() == NSImage.Name("NSRadioButton"), on = state != .off, a: CGFloat = isEnabled ? 1 : 0.4
+    let radio = kind == NSButton.ButtonType.radio.rawValue, on = state != .off, a: CGFloat = isEnabled ? 1 : 0.4
     ISASkin.box(r, radio ? d / 2 : 4, fill: (on ? ISASkin.accent : ISASkin.field).withAlphaComponent(a), edge: on ? nil : ISABarPalette.mix(ISASkin.line, .white, 0.2))
     guard on else { return }
     ISASkin.onAccent.withAlphaComponent(a).set()

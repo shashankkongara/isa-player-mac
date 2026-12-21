@@ -80,7 +80,7 @@ class InitialWindowController: NSWindowController {
     super.showWindow(sender)
   }
 
-  private func createWindow() {
+  func createWindow() {
     let paddingH = CGFloat(30)
 
     let window = CommonWindow(

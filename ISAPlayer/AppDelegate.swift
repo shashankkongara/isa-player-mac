@@ -194,6 +194,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // Must setup preferences before logging so log level is set correctly.
     registerUserDefaultValues()
     ISASkin.install()
+    ISASnaps.startIfWanted()
     // The built-in key binding preset was renamed; keep a saved choice of it pointing at it.
     if Preference.string(for: .currentInputConfigName) == "IINA Default" {
       Preference.set("ISA Player Default", for: .currentInputConfigName)
@@ -435,6 +436,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func showWelcomeWindow(checkingForUpdatedData: Bool = false) {
+    guard ISASnaps.folder == nil else { return }
     let actionRawValue = Preference.integer(for: .actionAfterLaunch)
     let action: Preference.ActionAfterLaunch = Preference.ActionAfterLaunch(rawValue: actionRawValue) ?? .welcomeWindow
     switch action {

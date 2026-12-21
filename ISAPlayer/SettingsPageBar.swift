@@ -161,6 +161,7 @@ final class ISABarEditor: SettingsView {
   /// Brings each control up to date with the saved style.
   private var updaters: [(ISABarStyle) -> Void] = []
   private var observer: NSObjectProtocol?
+  private var themeObserver: NSObjectProtocol?
 
   private var design: ISABarLayout { ISABarDesign.layout }
   /// The editor on screen (tests).
@@ -209,10 +210,11 @@ final class ISABarEditor: SettingsView {
     ISABarEditor.current = self
     update()
     observer = NotificationCenter.default.addObserver(forName: .isaBarDesignChanged, object: nil, queue: .main) { [weak self] _ in self?.update() }
+    themeObserver = NotificationCenter.default.addObserver(forName: .isaThemeChanged, object: nil, queue: .main) { [weak self] _ in self?.update() }
   }
 
   required init?(coder: NSCoder) { fatalError() }
-  deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+  deinit { if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) }; if let observer { NotificationCenter.default.removeObserver(observer) } }
 
   private func add(_ v: NSView) {
     stack.addArrangedSubview(v)
@@ -384,6 +386,17 @@ final class ISABarEditor: SettingsView {
         return s != before
       }
     }
+
+    let themed = NSTextField(wrappingLabelWithString: "")
+    themed.font = .systemFont(ofSize: 12)
+    themed.textColor = ISASkin.accent
+    themed.isSelectable = false
+    updaters.append { [weak themed] _ in
+      themed?.stringValue = ISATheme.character.map { "The \($0.name) theme is on: it replaces these colours, the glow and the button backgrounds. They come back with “No theme” in Character Themes." } ?? ""
+      themed?.isHidden = ISATheme.character == nil
+    }
+    optionsStack.addArrangedSubview(themed)
+    themed.widthAnchor.constraint(equalTo: optionsStack.widthAnchor).isActive = true
 
     box("Colour and theme", [
       row("Colour", [swatchRow]),

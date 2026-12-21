@@ -1141,8 +1141,11 @@ class SettingsAccessory {
   class Selection: NSObject, SettingsContainer {
     lazy var itemID = SettingsContainerUUID.next()
 
-    private class ClickableBox: NSBox {
+    private class ClickableBox: NSBox, ISASkinned {
       var listener: (() -> Void)?
+      var onSkin: (() -> Void)?
+      func skinChanged() { onSkin?() }
+      override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil { onSkin?() } }
 
       override func mouseDown(with event: NSEvent) {
         listener?()
@@ -1227,6 +1230,7 @@ class SettingsAccessory {
           }
         }
         items[tag] = box
+        box.onSkin = { [weak self, weak box] in if let self, let box, self.items[self.selectedValue] === box { self.updateSelection() } }
         itemStackView.padding(.vertical(6), .horizontal(12))
         stackView.addArrangedSubview(box)
       }

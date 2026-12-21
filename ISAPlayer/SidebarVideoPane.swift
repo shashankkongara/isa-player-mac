@@ -463,7 +463,7 @@ fileprivate class RotationView: NSView {
 }
 
 
-fileprivate class HwdecSwitch: NSSwitch {
+fileprivate class HwdecSwitch: ISASwitch {
   private unowned let player: PlayerCore
 
   init(player: PlayerCore) {

@@ -118,7 +118,7 @@ class SidebarSubtitlesPane: SidebarScrollView {
 }
 
 
-fileprivate class VisibilitySwitch: NSSwitch {
+fileprivate class VisibilitySwitch: ISASwitch {
   private unowned let player: PlayerCore
   private let isPrimary: Bool
 

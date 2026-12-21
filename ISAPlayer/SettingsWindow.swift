@@ -132,7 +132,8 @@ class SettingsWindow: CommonWindow {
 
     sidebarList.translatesAutoresizingMaskIntoConstraints = true
     sidebarList.autoresizingMask = [.width]
-    sidebarList.style = .sourceList
+    sidebarList.style = .inset
+    sidebarList.backgroundColor = .clear
     sidebarList.headerView = nil
     sidebarList.dataSource = self
     sidebarList.delegate = self

@@ -1041,7 +1041,7 @@ final class ISAControlBar: NSView {
       // window <settings page or window name> <width> <height> <scroll> <file for its number>: behind everything, without taking focus
       let n = args[2...4].map { CGFloat(Double($0) ?? 0) }, app = AppDelegate.shared
       let named: [String: () -> NSWindow?] = ["about": { app.aboutWindow.window }, "history": { app.historyWindow.window }, "inspector": { app.inspector.window }, "log": { app.logWindow.window },
-        "url": { app.openURLWindow.window }, "font": { app.fontPicker.window }, "filters": { app.vfWindow.window }, "guide": { app.guideWindow.window }]
+        "url": { app.openURLWindow.window }, "font": { app.fontPicker.window }, "filters": { app.vfWindow.window }, "welcome": { let c = PlayerCore.first.initialWindow!; if !c.loaded { c.createWindow() }; return c.window }]
       let w: NSWindow
       if let make = named[args[1]] { guard let x = make() else { return true }; w = x } else {
         let s = SettingsWindow.default

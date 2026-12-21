@@ -198,7 +198,8 @@ extension AboutWindowController: NSCollectionViewDataSource {
   }
 }
 
-class AboutWindowButton: NSButton {
+class AboutWindowButton: NSButton, ISASkinned {
+  func skinChanged() { updateState() }
 
   override func awakeFromNib() {
     wantsLayer = true
@@ -211,6 +212,6 @@ class AboutWindowButton: NSButton {
       cell.backgroundColor = state == .on ? .isaAccent : .clear
     }
     attributedTitle = NSAttributedString(string: title,
-                                         attributes: [.foregroundColor: state == .on ? NSColor.white : NSColor.labelColor])
+                                         attributes: [.foregroundColor: state == .on ? ISASkin.onAccent : NSColor.labelColor])
   }
 }

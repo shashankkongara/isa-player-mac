@@ -511,6 +511,34 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   frame 0.6–1.1 s after a seek.
 - Hardware decoding must stay on: his prefs once had `hardwareDecoder = 0` (set back to 1 with his OK).
 
+## Character themes (branch `beta/character-themes`, app "ISA Player Beta")
+
+Ghost Rider and Doom for the playback bar, and one look for every window. **Not in main**: only the Beta has it
+(`zsh isa-build/build.sh --beta`, bundle id `com.isaplayer.beta`, own settings) until he says to merge.
+
+- **Bar**: `ISAThemeModel.swift` (what is saved: character, effect and dials per control, presets, looks, export text),
+  `ISAThemeEngine.swift` (time, presses, heat), `ISAThemeCanvas.swift` (Metal), `ISAThemeView.swift` (sits behind the bar's own
+  icons and text). `ISAThemeShader.swift` and `ISAThemeTables.swift` are **generated** from the approved web design; don't edit them
+  by hand. Shaders compile from source at run time (no Metal toolchain here).
+  Everything is in design units; the effect picture is at most 2 px per unit, 60 fps while something moves, 30 at rest,
+  nothing when quiet. Never blur the live film, cover it, or cover a button's text; no faces, skulls or copied pictures.
+- **Settings > Character Themes**: `SettingsPageTheme.swift`, `ISAThemeStudio.swift`. A dial that does nothing for the chosen
+  effect is not shown.
+- **Skin (`ISASkin.swift`)**: colours come from the theme, or from the bar's colour with no theme. Standard controls keep their
+  class; their *cell* is changed when they come on screen (`isaDress`). Lessons:
+  - macOS 27 paints buttons, segments, sliders and switches through layers and hosted SwiftUI views, so a cell's `draw` is never
+    called. A dressed control answers NO to `wantsUpdateLayer`, its hosted view is hidden, and a slider gets an `ISACellPaint` on top.
+  - Tick boxes and radio buttons have an image without a name: read `_buttonType`.
+  - A slider in an `NSGridView` needs a width constraint, or it collapses.
+  - Windows closed during a theme change are repainted when they come back (`ISASkin.paint` remembers the look per window).
+    Views that keep colours in layers adopt `ISASkinned`.
+  - Menus and pop-ups are `ISAMenuList`; the menu bar's own menus stay the system's.
+- **Pictures of everything without opening a window** (`ISASnaps.swift`, never in the real app):
+  `ISA_SNAPS=<folder> ISA_SNAPS_THEMES=gr,dd [ISA_SNAPS_ONLY=theme,side,panel,player,style,about…] "<Beta>/Contents/MacOS/ISA Player Beta"`.
+  About 15 s per theme. Metal effects don't show in these pictures; check those in a real window.
+- `isa-ui theme gr|dd|none`, `themefx <key>`, `themepress <title>`, `themestats <file>` (GPU and CPU ms), `window <page> …`, `menu …`.
+- `open -g` keeps focus where it is, but the player window still lands **in front of** other windows on that screen.
+
 ## Isa, the AI assistant
 
 Sparkle button on the bar → right-side panel (`ISAAssistantPanel.swift`) with a glowing orb, a compact

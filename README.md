@@ -44,6 +44,7 @@
 | **Smooth 4K / 60 fps** | 0 dropped frames measured on 4K60 HEVC 10-bit and 4K24 Dolby Vision, including entering full screen. |
 | **Fill screen** | Press **B**, click the Fill screen button, or **Video → Fill Screen**. The picture grows from the centre until it covers whichever screen (or window) it is on, laptop or monitor, and stops exactly there. |
 | **Playback bar, four layouts** | Info bar (default), slim pill, labelled panel or grouped capsules. Each layout keeps its own colour, theme, strength, glow, sizes and choice and order of buttons: Settings → Playback Bar, with a live picture of every change. Drag the buttons into any order, pick any colour on a colour wheel (the second colour follows by a rule you choose), keep your own mixes, style the buttons (background and its strength, outline, icon and text colours, font, thickness, sizes) all together or one by one, and set how the bar behaves (hide delay, skip length, time shown, preview size, subtitles above the bar, names when pointing at a button). Buttons that are on light up in the bar's colour, play and pause send a wave of light through the button, and a skip makes the seek bar's dot leap that way. Audio, subtitles, speed and quick settings open dark panels; right-click the bar for the quick settings. Subtitles move above the bar while it shows. |
+| **Character themes** (Beta) | Ghost Rider (fire and chains) or Doom (green sorcery and iron) for all four playback bar layouts, with 14 and 12 button effects, timeline and volume effects, and dials for each control: Settings → Character Themes. Settings, side panels, lists, menus and the other windows take on the same look. Reduce motion keeps it calm. |
 | **Smooth full screen** | The window glides to full screen and back as one finished picture while the film keeps playing, and the button turns from Full screen into Exit on the way. |
 | **Centre buttons** | Three large see-through round buttons in the middle of the picture (back 15 s, play / pause, forward 15 s) that fade in and out with the control bar. Off by default; turn them on per layout in Settings → Playback Bar. Settings panel → Centre buttons: skip length (5, 10, 15, 30 or 60 s, also used by the bar), size (small, medium, large) and background darkness (0 % = icons only). |
 | **Seek bar previews** | Hover the seek bar to see a large picture of that moment (Dolby Vision and HDR look right). A click glides the knob to the spot; clicking a previewed spot lands on exactly that frame. |
@@ -443,6 +444,9 @@ isa-player-mac
 │   ├── SettingsPageBar.swift          ★ Settings → Playback Bar
 │   ├── SettingsBarButtons.swift       ★ Its drag-and-drop button trays
 │   ├── SettingsBarColor.swift         ★ Its colour wheel
+│   ├── ISATheme*.swift                ★ Character themes: saved looks, effects, drawing, their Settings page
+│   ├── ISASkin.swift                  ★ One look for controls, lists and menus in every window
+│   ├── ISASnaps.swift                 ★ Test tool: pictures of every page and window without opening one
 │   ├── ISAMenuPanel.swift             ★ Dark panels for audio, subtitles, speed, settings
 │   ├── ISAPreviews.swift              ★ Seek bar preview scheduling and disk cache
 │   ├── ISAPreviewRenderer.swift       ★ Second small mpv engine that renders preview pictures

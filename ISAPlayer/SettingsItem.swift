@@ -646,7 +646,7 @@ struct SettingsItem {
     var stateChangeCallback: ((Switch) -> Void)?
 
     override func getValueViews() -> [NSView] {
-      nsSwitch = NSSwitch()
+      nsSwitch = ISASwitch()
       nsSwitch.controlSize = .mini
       nsSwitch.action = #selector(switchChanged)
       nsSwitch.target = self
@@ -726,7 +726,7 @@ struct SettingsItem {
     private var customBindingBlockSwitch: ((NSSwitch) -> Void)?
 
     override func getValueViews() -> [NSView] {
-      nsSwitch = NSSwitch()
+      nsSwitch = ISASwitch()
       nsSwitch.controlSize = .mini
       nsSwitch.action = #selector(switchChanged)
       nsSwitch.target = self
@@ -958,7 +958,7 @@ struct SettingsItem {
     }
 
     override func getValueViews() -> [NSView] {
-      nsSwitch = NSSwitch()
+      nsSwitch = ISASwitch()
       nsSwitch.controlSize = .mini
       nsSwitch.action = #selector(switchChanged)
       nsSwitch.target = self

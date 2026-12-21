@@ -727,7 +727,7 @@ final class ISABarActionSlider: NSSlider {
   override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 }
 
-final class ISABarActionSwitch: NSSwitch {
+final class ISABarActionSwitch: ISASwitch {
   var changed: ((Bool) -> Void)? { didSet { target = self; action = #selector(act) } }
   @objc private func act() { changed?(state == .on) }
 }

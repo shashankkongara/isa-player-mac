@@ -93,7 +93,7 @@ class SidebarVideoPane: SidebarScrollView {
     container.setContentHuggingPriority(.init(100), for: .horizontal)
     container.translatesAutoresizingMaskIntoConstraints = false
 
-    let hdrSwitch = NSSwitch()
+    let hdrSwitch = ISASwitch()
     if #available(macOS 26, *) {
       hdrSwitch.controlSize = .small
     }

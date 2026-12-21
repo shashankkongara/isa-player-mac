@@ -82,7 +82,7 @@ class UIHelper {
   }
 
   func toggleButton(bindTo key: Preference.Key, size: NSControl.ControlSize = .regular, inverted: Bool = false) -> NSSwitch {
-    let btn = NSSwitch()
+    let btn = ISASwitch()
     btn.controlSize = size
     let opt: [NSBindingOption : Any] = inverted ? [
       .valueTransformerName: NSValueTransformerName(rawValue: "NSNegateBoolean")

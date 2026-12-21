@@ -193,6 +193,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillFinishLaunching(_ notification: Notification) {
     // Must setup preferences before logging so log level is set correctly.
     registerUserDefaultValues()
+    ISASkin.install()
     // The built-in key binding preset was renamed; keep a saved choice of it pointing at it.
     if Preference.string(for: .currentInputConfigName) == "IINA Default" {
       Preference.set("ISA Player Default", for: .currentInputConfigName)

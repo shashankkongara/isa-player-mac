@@ -279,6 +279,7 @@
 		B4E446E825CB53920069F06E /* PromiseKit in Frameworks */ = {isa = PBXBuildFile; productRef = B4E446E725CB53920069F06E /* PromiseKit */; };
 		B4E446F725CB54EF0069F06E /* Mustache in Frameworks */ = {isa = PBXBuildFile; productRef = B4E446F625CB54EF0069F06E /* Mustache */; };
 		B4E4470125CE3F930069F06E /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B4E4470025CE3F930069F06E /* Sparkle */; };
+		BFD375395367773013DC631C /* ISASkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00464FA7AEEF87DC453A625C /* ISASkin.swift */; };
 		C0564FC5012FF5F1A1BF18D2 /* SettingsBarButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05530F553A66FF671F9F1234 /* SettingsBarButtons.swift */; };
 		C789872F1E34EF170005769F /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C78987311E34EF170005769F /* InfoPlist.strings */; };
 		C9B68AB4ACA219B7B26BBCC7 /* ISABarFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF007AA4A8E57DCD3D1E9CC /* ISABarFace.swift */; };
@@ -498,6 +499,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		00464FA7AEEF87DC453A625C /* ISASkin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISASkin.swift; sourceTree = "<group>"; };
 		04E1EEE3B4E1950F49972DB1 /* ISAAssistantPanel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAAssistantPanel.swift; sourceTree = "<group>"; };
 		0507C25E2B5617650043AD05 /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/MainMenu.strings; sourceTree = "<group>"; };
 		0507C25F2B5617660043AD05 /* he */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = he; path = he.lproj/MainWindowController.strings; sourceTree = "<group>"; };
@@ -2213,6 +2215,7 @@
 				7CF70C03DC4DE0BA395E8049 /* ISAThemeShader.swift */,
 				9883577C8DEB4D68FC1BC99C /* ISAThemeCanvas.swift */,
 				A6EE0B5EF29F3053E939327E /* ISAThemeView.swift */,
+				00464FA7AEEF87DC453A625C /* ISASkin.swift */,
 			);
 			name = Controllers;
 			sourceTree = "<group>";
@@ -3065,6 +3068,7 @@
 				8E204D7D923777687A126215 /* ISAThemeShader.swift in Sources */,
 				5220E28BA46F1E0856F9CABA /* ISAThemeCanvas.swift in Sources */,
 				EA34294C17F590ED4B3E8C73 /* ISAThemeView.swift in Sources */,
+				BFD375395367773013DC631C /* ISASkin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

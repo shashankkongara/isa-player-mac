@@ -317,7 +317,7 @@ extension PluginListView: NSTableViewDelegate, NSTableViewDataSource {
         nameLabel = NSTextField(labelWithString: plugin.name)
         nameLabel.font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .bold)
 
-        enabledSwitch = NSSwitch()
+        enabledSwitch = ISASwitch()
         enabledSwitch.state = plugin.enabled ? .on : .off
         enabledSwitch.controlSize = .mini
         enabledSwitch.target = self

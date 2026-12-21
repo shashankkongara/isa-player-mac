@@ -139,7 +139,8 @@ final class ISABarButton: NSControl {
   var glyph: ISABarGlyph {
     didSet {
       guard glyph != oldValue else { return }
-      if look == .play { startWave(from: oldValue) } else { startSwap(from: oldValue) }
+      if look == .play, theme == nil { startWave(from: oldValue) } else { startSwap(from: oldValue) }
+      if look == .play { onActs?(self) }
       needsDisplay = true
     }
   }
@@ -164,6 +165,35 @@ final class ISABarButton: NSControl {
 
   private var hovering = false { didSet { if hovering != oldValue { animate(); onHover?(self, hovering) } } }
   private var pressed = false { didSet { animate() } }
+
+  /// A character theme draws everything but the icon and text; these follow its heat.
+  struct Themed: Equatable {
+    var heat = 0.0
+    var ink = NSColor.white
+    var glow = NSColor.clear
+    /// Pushed down, in points.
+    var down: CGFloat = 0
+  }
+  var theme: Themed? {
+    didSet {
+      guard theme != oldValue else { return }
+      if let a = theme, let b = oldValue, abs(a.heat - b.heat) < 0.008, abs(a.down - b.down) < 0.05, a.ink == b.ink { theme = b; return }
+      needsDisplay = true
+    }
+  }
+  var isHovered: Bool { hovering && isEnabled }
+  var isPressed: Bool { pressed }
+  /// Clicked, at this point in the superview.
+  var onPressed: ((ISABarButton, NSPoint) -> Void)?
+  /// Did its job without a click (a key): play turned to pause, a skip.
+  var onActs: ((ISABarButton) -> Void)?
+  /// Centre of the icon in the superview.
+  var iconX: CGFloat {
+    guard case .chip(let accented) = look else { return frame.midX }
+    var p = rowPieces(rowScale, name: showsName, accented: accented)
+    if p.width > rowRoom { p.width = rowRoom }
+    return frame.midX - p.width / 2 + iconSize * rowScale / 2
+  }
 
   // Eased 0...1 values, so hover, press and "on" fade instead of snapping.
   private var hoverAmount: CGFloat = 0
@@ -264,6 +294,7 @@ final class ISABarButton: NSControl {
   func turn(_ degrees: CGFloat) {
     guard ISABarButton.effectsOn, window != nil, !isHiddenOrHasHiddenAncestor else { return }
     kick = (degrees, CACurrentMediaTime())
+    onActs?(self)
     animate()
   }
 
@@ -345,7 +376,10 @@ final class ISABarButton: NSControl {
       let inside = core.contains(convert(e.locationInWindow, from: nil))
       if e.type == .leftMouseUp {
         pressed = false
-        if inside { sendAction(action, to: target) }
+        if inside {
+          onPressed?(self, superview?.convert(e.locationInWindow, from: nil) ?? .zero)
+          sendAction(action, to: target)
+        }
         break
       }
       pressed = inside
@@ -358,8 +392,8 @@ final class ISABarButton: NSControl {
   private var alpha: CGFloat { (isEnabled ? 1 : 0.35) * (1 - 0.3 * pressAmount) }
   private var highlight: NSColor { skin.ink.withAlphaComponent(max(hoverAmount * 0.12, skin.lit == nil ? onAmount * 0.17 : 0) + pressAmount * 0.04) }
   /// A colour on the button, changed while the button is on so that it stays readable.
-  private func onLit(_ c: NSColor) -> NSColor { skin.lit == nil || onAmount < 0.01 ? c : ISABarPalette.mix(c, skin.litInk, onAmount) }
-  private var iconInk: NSColor { onLit(skin.icon ?? skin.ink) }
+  private func onLit(_ c: NSColor) -> NSColor { if let theme { return theme.ink }; return skin.lit == nil || onAmount < 0.01 ? c : ISABarPalette.mix(c, skin.litInk, onAmount) }
+  private var iconInk: NSColor { theme?.ink ?? onLit(skin.icon ?? skin.ink) }
 
   private func font(_ size: CGFloat, _ weight: NSFont.Weight, digits: Bool = false) -> NSFont {
     let w = skin.fontWeight ?? weight
@@ -369,6 +403,7 @@ final class ISABarButton: NSControl {
   }
 
   override func draw(_ dirtyRect: NSRect) {
+    if let theme { drawThemed(theme); return }
     switch look {
     case .icon: drawIconBackground(); withSwap { drawIcon() }
     case .labelled: drawBackground(roundedCore, boxed: skin.boxed); withSwap { drawLabelled() }
@@ -376,6 +411,34 @@ final class ISABarButton: NSControl {
     case .segment: drawSegmentBackground(); withSwap { drawRow(accented: false) }
     case .play: drawPlay()
     }
+  }
+
+  /// Icon and text alone, over the theme's own surface: a dark shadow keeps them readable on fire.
+  private func drawThemed(_ t: Themed) {
+    guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+    let face = { [self] in
+      switch look {
+      case .icon: drawIcon()
+      case .labelled: drawLabelled()
+      case .chip(let accented): drawRow(accented: accented)
+      case .segment: drawRow(accented: false)
+      case .play: glyph.draw(center: NSPoint(x: core.midX, y: core.midY), size: iconSize * grow, color: t.ink, alpha: 1)
+      }
+    }
+    func pass(_ colour: NSColor, _ blur: CGFloat, _ drop: CGFloat) {
+      ctx.saveGState()
+      ctx.setShadow(offset: CGSize(width: 0, height: -drop), blur: blur, color: colour.cgColor)
+      ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+      withSwap(face)
+      ctx.endTransparencyLayer()
+      ctx.restoreGState()
+    }
+    ctx.saveGState()
+    ctx.translateBy(x: 0, y: -t.down)
+    let k = max(0.6, iconSize / 23)
+    if t.heat > 0.03 { pass(t.glow.withAlphaComponent(CGFloat(t.heat) * 0.7), k * (1 + 9 * CGFloat(t.heat)), 0) }
+    pass(NSColor(white: 0, alpha: 0.9), 2.5 * k, k)
+    ctx.restoreGState()
   }
 
   private var roundedCore: NSBezierPath {
@@ -468,7 +531,7 @@ final class ISABarButton: NSControl {
     drawGlyph(at: NSPoint(x: x + icon / 2, y: core.midY), size: icon * (1 - 0.06 * pressAmount))
     x += icon
     let capHeight = font(fontSize * k, .regular).capHeight
-    for t in [p.key, p.value].compactMap({ $0 }) {
+    for t in [p.key, p.value].compactMap({ $0 }) where t.length > 0 {
       x += p.gap
       let font = t.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
       let size = t.size()

@@ -71,6 +71,9 @@ final class ISABarSlider: NSView {
   static var animationsOn: Bool { UserDefaults.standard.object(forKey: "isaBarAnimations") as? Bool ?? true }
 
   /// Track, buffered, hover and played parts; cut into chapters by `chapterMask`.
+  /// Everything but the seconds of a skip; hidden while a character theme draws the bar.
+  private let art = CALayer()
+  var drawnByTheme = false { didSet { art.isHidden = drawnByTheme } }
   private let lane = CALayer()
   private let chapterMask = CAShapeLayer()
   private let track = CALayer()
@@ -102,7 +105,8 @@ final class ISABarSlider: NSView {
     wantsLayer = true
     layer?.masksToBounds = false
     for l in [track, buffered, hoverFill, played] { lane.addSublayer(l) }
-    for l in [barGlow, lane, ring, glow, knobGlow, knob] { layer?.addSublayer(l) }
+    layer?.addSublayer(art)
+    for l in [barGlow, lane, ring, glow, knobGlow, knob] { art.addSublayer(l) }
     played.masksToBounds = true
     played.addSublayer(paint)
     played.addSublayer(shimmer)
@@ -295,6 +299,7 @@ final class ISABarSlider: NSView {
     CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
     let t = trackRect
     let radius = t.height / 2
+    art.frame = bounds
     lane.frame = bounds
     for l in [track, buffered, hoverFill, played] { l.cornerRadius = radius }
     track.frame = t
@@ -504,7 +509,7 @@ final class ISABarSlider: NSView {
       ghosts.instanceCount = 6
       ghosts.instanceDelay = 0.028
       ghosts.instanceAlphaOffset = -0.15
-      layer?.insertSublayer(ghosts, below: knobGlow)
+      art.insertSublayer(ghosts, below: knobGlow)
       jumpText.alignmentMode = .center
       jumpText.opacity = 0
       jumpText.actions = ["contents": NSNull(), "string": NSNull()]

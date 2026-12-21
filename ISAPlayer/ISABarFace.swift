@@ -74,6 +74,9 @@ final class ISABarFace: NSView {
   private var dividers: [ISABarSurface] = []
   private var usedDividers = 0
   let tip = ISABarTip(frame: .zero)
+  /// The character theme under the labels, nil without one.
+  private(set) var themeView: ISAThemeView?
+  private var themeObserver: NSObjectProtocol?
   private var tipWork: DispatchWorkItem?
   /// Set while a menu panel or the assistant is open: no name tags then.
   var tipsAllowed: () -> Bool = { true }
@@ -119,7 +122,11 @@ final class ISABarFace: NSView {
       b.onHover = { [weak self] button, inside in self?.hovered(button, inside) }
     }
     addSubview(tip)
+    themeObserver = NotificationCenter.default.addObserver(forName: .isaThemeChanged, object: nil, queue: .main) { [weak self] _ in self?.updateTheme() }
+    updateTheme()
   }
+
+  deinit { if let themeObserver { NotificationCenter.default.removeObserver(themeObserver) } }
 
   required init?(coder: NSCoder) { fatalError() }
 
@@ -258,7 +265,7 @@ final class ISABarFace: NSView {
   private var s: CGFloat { fixedScale.map { $0 * CGFloat(style.size) } ?? ISABarFace.scale(forWidth: bounds.width, style: style) }
   /// Edges of boxes and capsules; finer in the small pictures in Settings.
   private var hairline: CGFloat { s < 0.5 ? 0.5 : 1 }
-  private var palette: ISABarPalette { style.palette(for: design) }
+  private var palette: ISABarPalette { ISATheme.palette ?? style.palette(for: design) }
 
   /// Rows of the design, from the bottom edge up, before scaling.
   private struct Rows {
@@ -398,6 +405,7 @@ final class ISABarFace: NSView {
                                  height: max(panel.frame.height, (design == .pill ? top : panel.frame.maxY) - panel.frame.minY)))
     for b in allButtons where !b.isHidden { b.updateTrackingAreas() }
     evenNames()
+    layoutTheme()
   }
 
   /// Boxes of one group show their names all or not at all, in one text size.
@@ -923,6 +931,185 @@ final class ISABarFace: NSView {
         place(items[item]!, centreX: start + 6 * s + cell * (CGFloat(i) + 0.5), y: y, width: cell, height: h)
         if i > 0 { divider(x: start + 6 * s + cell * CGFloat(i) - 0.5, y: y, height: 24 * s, color: style.themeValue.ink.withAlphaComponent(0.2)) }
       }
+    }
+  }
+
+  // MARK: Character theme
+
+  func updateTheme() {
+    if let o = ISATheme.current {
+      if themeView == nil {
+        let v = ISAThemeView(o)
+        addSubview(v, positioned: .above, relativeTo: zone)
+        themeView = v
+        v.beforeStep = { [weak self] in self?.feedTheme() }
+        v.onStep = { [weak self] in self?.heatLabels() }
+        for b in allButtons {
+          b.onPressed = { [weak self] in self?.themePressed($0, at: $1) }
+          b.onActs = { [weak self] in self?.themeActed($0) }
+        }
+      }
+      themeView?.engine.options = o
+      themeView?.engine.still = ISATheme.still
+    } else if let v = themeView {
+      v.removeFromSuperview()
+      themeView = nil
+      for b in allButtons { b.theme = nil; b.onPressed = nil; b.onActs = nil }
+    }
+    let on = themeView != nil
+    seekBar.drawnByTheme = on
+    volumeSlider.drawnByTheme = on
+    for v in [panel, volumeBox, middleCapsule, endCapsule] as [NSView] { v.alphaValue = on ? 0 : 1 }
+    tip.hide()
+    needsLayout = true
+  }
+
+  /// The theme's names for the buttons.
+  private func themeKey(_ b: ISABarButton) -> ISAThemeKey? {
+    if b === playButton { return .play }
+    if b === backButton { return .back }
+    if b === forwardButton { return .fwd }
+    if b === muteButton { return .vol }
+    return items.first { $0.value === b }.map { ISAThemeKey($0.key) }
+  }
+  func button(_ k: ISAThemeKey) -> ISABarButton? { allButtons.first { themeKey($0) == k } }
+
+  /// What a control is made of in this layout.
+  private func themeKind(_ b: ISABarButton) -> Int {
+    if b === playButton { return 2 }
+    if case .chip = b.look { return 0 }
+    guard design.hasTitleRow, b.look == .icon else { return 3 }
+    if design == .capsules, b === muteButton || items.contains(where: { $0.value === b && zone(of: $0.key) == 2 }) { return 3 }
+    return 1
+  }
+
+  /// Which controls this layout shows, in reading order, and how they are built.
+  func themeControls() -> [(key: ISAThemeKey, shape: ISATheme.Shape)] {
+    layoutSubtreeIfNeeded()
+    let shapes: [ISATheme.Shape] = [.plate, .ring, .disc, .cell]
+    let shown = allButtons.filter { !$0.isHidden && $0 !== playButton }.sorted { ($0.frame.midX) < ($1.frame.midX) }
+    return [(.play, .disc), (.seek, .plate)] + (volumeSlider.isHidden ? [] : [(.volS, .plate)]) + shown.compactMap { b in themeKey(b).map { ($0, shapes[themeKind(b)]) } }
+  }
+
+  private func layoutTheme() {
+    guard let v = themeView else { return }
+    // Points per unit of the theme's own drawings: its buttons are 50 high (44 in a pill, 54 on the panel, 52 in capsules).
+    let per: CGFloat
+    switch design { case .pill: per = 1.4; case .panel: per = 1.11; case .info: per = 1; case .capsules: per = 0.96 }
+    let u = max(0.05, s * CGFloat(style.buttonSize) * per)
+    let boxes: [(NSRect, CGFloat)]
+    switch design {
+    case .pill: boxes = [(panel.frame, max(4, 48 * s * CGFloat(style.roundness)))]
+    case .panel: boxes = [(panel.frame, max(4, 32 * s * CGFloat(style.roundness)))]
+    case .info: boxes = []
+    case .capsules: boxes = [volumeBox, middleCapsule, endCapsule].filter { !$0.isHidden }.map { ($0.frame, 25 * s * CGFloat(style.buttonSize * style.roundness)) }
+    }
+    let shown = allButtons.filter { !$0.isHidden }
+    let all = boxes.map(\.0) + shown.map(\.coreFrame) + [seekBar.bandFrame] + (volumeSlider.isHidden ? [] : [volumeSlider.bandFrame])
+    var area = all.reduce(NSRect.null) { $0.union($1) }
+    let o = v.engine.options, side = CGFloat(ISAThemeView.around) * u
+    let above = o.character == .gr ? 84 : 40 + 2 * (6 + 24 * o["plume"] + 6 * o["amount"])
+    let top = max(area.maxY + 16 * u, seekBar.bandFrame.midY + CGFloat(above) * u), bottom = max(0, area.minY - 30 * u)
+    area = NSRect(x: max(0, area.minX - side), y: bottom, width: 0, height: top - bottom)
+    area.size.width = min(bounds.width, all.map(\.maxX).max()! + side) - area.minX
+    v.set(unit: u)
+    v.frame = NSRect(x: snap(area.minX), y: snap(area.minY), width: snap(area.width), height: snap(area.height))
+    let k = Double(u), x0 = v.frame.minX, y1 = v.frame.maxY
+    func place(_ r: NSRect, _ kind: Int, _ corner: CGFloat = 0, icon: CGFloat? = nil) -> ISAThemePlace {
+      ISAThemePlace(kind: kind, x: Double(r.minX - x0) / k, y: Double(y1 - r.maxY) / k, w: Double(r.width) / k, h: Double(r.height) / k,
+                    corner: min(Double(corner) / k, Double(r.height) / k / 2), icon: icon.map { Double($0 - x0) / k })
+    }
+    var places = [ISAThemePlace?](repeating: nil, count: 15)
+    for b in shown {
+      guard let key = themeKey(b) else { continue }
+      let kind = themeKind(b)
+      var r = b.coreFrame
+      if b.look == .segment { r = r.insetBy(dx: 2, dy: 4 * r.height / 50) }
+      places[key.index] = place(r, kind, b.look == .icon ? 12 * u : b.look == .segment ? min(b.cornerRadius, 12 * u) : b.cornerRadius, icon: b.iconX)
+    }
+    places[ISAThemeKey.seek.index] = place(seekBar.bandFrame, 4)
+    if !volumeSlider.isHidden { places[ISAThemeKey.volS.index] = place(volumeSlider.bandFrame, 5) }
+    v.engine.set(places: places, boxes: boxes.map { let p = place($0.0, 0, min($0.1, $0.0.height / 2)); return ISAThemeBox(x: p.x, y: p.y, w: p.w, h: p.h, corner: p.corner) })
+    v.ticks = style.chapters ? state.chapters : []
+    v.frozen = !allowsMotion
+    for l in [elapsedLabel, remainingLabel] { l.textColor = ISABarPalette.hex(o.character == .gr ? 0xECE7E1 : 0xE1E8E4) }
+    feedTheme()
+    heatLabels()
+    v.refresh()
+  }
+
+  private func themePoint(_ p: NSPoint) -> (x: Double, y: Double)? {
+    guard let v = themeView else { return nil }
+    return (Double((p.x - v.frame.minX) / v.unit), Double((v.frame.maxY - p.y) / v.unit))
+  }
+
+  private var dragStart: Double?
+  /// What the bar is doing, told to the theme before each picture.
+  private func feedTheme() {
+    guard let v = themeView else { return }
+    let e = v.engine
+    v.ticks = style.chapters ? state.chapters : []
+    if seekBar.isDragging {
+      if dragStart == nil { e.set(position: seekBar.value); dragStart = seekBar.value; e.draggingSeek = true }
+      e.set(position: seekBar.value)
+    } else {
+      if let d = dragStart { e.set(position: seekBar.value); e.draggingSeek = false; e.endDrag(from: d); dragStart = nil }
+      e.set(position: seekBar.value)
+    }
+    e.draggingVolume = volumeSlider.isDragging
+    e.set(volume: volumeSlider.value, shown: !volumeSlider.isHidden)
+    e.muted = state.muted
+    e.filled = state.filled || state.zoom != nil
+    var hovered: ISAThemeKey?, pressed: ISAThemeKey?, held = Set<ISAThemeKey>()
+    for b in allButtons where !b.isHidden && (b.isHovered || b.isPressed || b.isOn) {
+      guard let k = themeKey(b) else { continue }
+      if b.isHovered { hovered = k }
+      if b.isPressed { pressed = k }
+      if b.isOn, k != .fill { held.insert(k) }
+    }
+    if seekBar.hoverFraction != nil { hovered = .seek } else if volumeSlider.hoverFraction != nil { hovered = .volS }
+    (e.hovered, e.pressed, e.held) = (hovered, pressed, held)
+    e.pointer = hovered == nil ? nil : window.flatMap { themePoint(convert($0.mouseLocationOutsideOfEventStream, from: nil)) }
+  }
+
+  /// Icons and names glow with the control they are on.
+  private func heatLabels() {
+    guard let v = themeView else { return }
+    let fire = v.engine.fire, u = v.unit
+    let lab = ISABarPalette.hex(fire ? 0xEFE7DE : 0xE1E8E4), p = v.engine.palette.c
+    let accent = NSColor(srgbRed: p.x, green: p.y, blue: p.z, alpha: 1), hot = ISABarPalette.mix(.white, accent, 0.3)
+    for b in allButtons where !b.isHidden {
+      guard let k = themeKey(b) else { continue }
+      let n = v.engine.now[k.index]
+      // Steps too small to see are left out, so the text isn't drawn again for nothing.
+      let heat = (n.heat * 50).rounded() / 50
+      let ink = n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(lab, hot, CGFloat(heat))
+      b.theme = .init(heat: heat, ink: ink, glow: accent, down: CGFloat(n.press + n.dip) * u)
+    }
+  }
+
+  private var clicked: (key: ISAThemeKey, at: CFTimeInterval)?
+  private func themePressed(_ b: ISABarButton, at p: NSPoint) {
+    guard let v = themeView, let k = themeKey(b) else { return }
+    clicked = (k, CACurrentMediaTime())
+    v.engine.trigger(k, at: themePoint(p))
+  }
+
+  private func themeActed(_ b: ISABarButton) {
+    guard let v = themeView, let k = themeKey(b) else { return }
+    if k == .back || k == .fwd { v.engine.skipped(k == .fwd ? 1 : -1) }
+    if let c = clicked, c.key == k, CACurrentMediaTime() - c.at < 1.5 { clicked = nil; return }
+    guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
+    v.engine.trigger(k)
+  }
+
+  /// Shows a control's effect without doing its job (Settings, tests).
+  func previewTheme(_ k: ISAThemeKey) {
+    guard let e = themeView?.engine else { return }
+    switch k {
+    case .seek: seekBar.value = seekBar.value > 0.5 ? seekBar.value - 0.3 : seekBar.value + 0.3
+    case .volS: volumeSlider.value = volumeSlider.value > 0.5 ? volumeSlider.value - 0.4 : volumeSlider.value + 0.4
+    default: e.trigger(k)
     }
   }
 

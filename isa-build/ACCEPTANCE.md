@@ -40,6 +40,10 @@ The table below is filled in by the latest full pass (date at the top of each se
 | regress.py | 21 passed, 2 failed, neither from this change | B on a 16:9 film (known); drops in the first 3 s of a 1080p clip in a window, the build before does the same (22 to 31, and 31 to 33 now) |
 | titletest.py | titles right; "B via Open With, Isa open" fails with this clip | the build before fails it too, 2 of 2 |
 | brandscan.sh | pass | no new names |
+| Sense and Sensibility 4K DV P5 from ISA Mount, background window, animation always on, 40 s | pass, 0 dropped, 0 delayed | with other jobs running; longest Dock step 3.6 ms |
+
+No full screen result is recorded for this change: the user chose to skip the last test before the install. The Dock animation is
+written to stop in full screen (`ISAIconMotion.step`).
 
 ### 22 Dec 2026 – the character themes become part of the main app (test copy of the same source, Ghost Rider on, then installed)
 

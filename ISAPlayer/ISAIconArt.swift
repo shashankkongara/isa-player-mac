@@ -73,7 +73,7 @@ enum ISAIconMove: String, CaseIterable {
 final class ISAIconArt {
   private let gradients: [(id: String, text: String)]
   private let otherDefs: String
-  private let glow, shape, light: String
+  private let glow, shape, light, veil: String
   private let outline: [Double]
   let glowStrength, lightStrength, spot: Double
   let accent: String
@@ -93,7 +93,11 @@ final class ISAIconArt {
       let q = t.firstIndex(of: "\"") ?? t.startIndex
       return (Double(t[..<q]) ?? 1, String(t[t.index(q, offsetBy: 2)...]))
     }
-    (glowStrength, glow) = split(glowAll)
+    let g = split(glowAll), cover = "<rect width=\"1024\" height=\"1024\" fill=\"url(#vl)\"/>"
+    glowStrength = g.0
+    // The veil hides part of a glow (Crescent). It is cut out of the glow, not painted over it, so it goes with any background.
+    veil = g.1.contains(cover) ? cover : ""
+    glow = g.1.replacingOccurrences(of: cover, with: "")
     let l = split(lightAll)
     lightStrength = l.0
     // Without the <g id="spot" transform="…"> it starts with: the place is worked out here.
@@ -110,12 +114,15 @@ final class ISAIconArt {
     (gradients, otherDefs) = (kept, rest)
   }
 
-  /// The icon as SVG text, `phase` (0…1) into its animation.
-  func svg(_ s: ISAIconStyle, phase p: Double? = nil) -> String {
+  /// The icon in layers from back to front, as SVG text, `phase` (0…1) into its animation. The glow is most of the work and has no
+  /// sharp edge, so ISAAppIcon draws it small; `veil` is cut out of it.
+  struct Layers { let back: String; let glow, veil: String?; let front: String }
+
+  func layers(_ s: ISAIconStyle, phase p: Double? = nil) -> Layers {
     let moves = p == nil ? [] : Set(s.moves.compactMap(ISAIconMove.init)), p = p ?? 0, wave = sin(2 * .pi * p), swell = (1 - cos(2 * .pi * p)) / 2
     let hue = s.hue + (moves.contains(.colours) ? 360 * p : 0)
     var glowNow = s.glow ?? glowStrength, lightNow = s.light ?? lightStrength, spotNow = s.spot ?? spot, tilt = s.tilt, size = s.size
-    if moves.contains(.breathe) { glowNow = max(glowNow, 0.35) * (0.45 + 1.15 * swell); size *= 1 + 0.02 * swell }
+    if moves.contains(.breathe) { glowNow = max(glowNow, 0.8) * (0.3 + 1.3 * swell); size *= 1 + 0.02 * swell }
     if moves.contains(.circle) { lightNow = max(lightNow, 0.9); spotNow += p }
     if moves.contains(.sway) { tilt += 9 * wave }
 
@@ -128,37 +135,42 @@ final class ISAIconArt {
         if let own = s.background.flatMap({ ISABarPalette.hex($0) }) {
           let hex = { (c: NSColor) in "#" + ISABarPalette.hexString(c) }
           defs += "<radialGradient id=\"bg\" cx=\"0.5\" cy=\"0.42\" r=\"0.75\"><stop offset=\"0\" stop-color=\"\(hex(ISABarPalette.mix(own, .white, 0.16)))\"/>"
-            + "<stop offset=\"0.5\" stop-color=\"\(hex(own))\"/><stop offset=\"1\" stop-color=\"\(hex(ISABarPalette.mix(own, .black, 0.38)))\"/></radialGradient>"
+            + "<stop offset=\"0.5\" stop-color=\"\(hex(own))\"/><stop offset=\"1\" stop-color=\"\(hex(ISABarPalette.mix(own, .black, 0.38 - 0.28 * ISABarPalette.luminance(own))))\"/></radialGradient>"
         } else { defs += ISAIconColour.turn(g.text, hue: hue, vivid: s.vivid, bright: 0) }
       case "c": defs += glowing(g.text)
       default: defs += main(g.text)
       }
     }
-    var art = ""
+    var halo: String?
     if glowNow > 0.005 {
       let g = glowing(glow)
-      art += "<g opacity=\"\(f(min(1, glowNow)))\">\(g)</g>"
-      if glowNow > 1.01 { art += "<g opacity=\"\(f(min(1, glowNow - 1)))\">\(g)</g>" }
+      halo = "<g opacity=\"\(f(min(1, glowNow)))\">\(g)</g>" + (glowNow > 1.01 ? "<g opacity=\"\(f(min(1, glowNow - 1)))\">\(g)</g>" : "")
     }
-    art += main(shape)
+    var art = main(shape), top = ""
     if moves.contains(.shine), p < 0.5 {
       let x = -140 + 1240 * p * 2
-      for (w, o) in [(230.0, 0.14), (150, 0.2), (70, 0.3)] {
-        art += "<g clip-path=\"url(#oc)\"><path d=\"M\(f(x - w / 2 + 170)),100H\(f(x + w / 2 + 170))L\(f(x + w / 2 - 170)),924H\(f(x - w / 2 - 170))Z\" fill=\"#fff\" opacity=\"\(o)\"/></g>"
-      }
+      // One soft band, leaning like a reflection: the gradient runs across it.
+      defs += "<linearGradient id=\"sh\" gradientUnits=\"userSpaceOnUse\" x1=\"\(f(x - 130))\" y1=\"458\" x2=\"\(f(x + 130))\" y2=\"566\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/>"
+        + "<stop offset=\"0.5\" stop-color=\"#fff\" stop-opacity=\"0.6\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient>"
+      art += "<g clip-path=\"url(#oc)\"><rect width=\"1024\" height=\"1024\" fill=\"url(#sh)\"/></g>"
     }
     if lightNow > 0.005 {
-      art += "<g opacity=\"\(f(min(1, lightNow)))\"><g transform=\"\(place(spotNow, scale: lightNow > 1 ? lightNow : 1, turned: light.contains("<rect")))\">\(main(light))</g></g>"
+      let streak = "id=\"streak\" transform=\"rotate(\(f(level(edge(spotNow).angle + tilt))))"
+      top += "<g opacity=\"\(f(min(1, lightNow)))\"><g transform=\"\(place(spotNow, scale: size * max(1, lightNow), size: size, tilt: tilt))\">"
+        + main(light).replacingOccurrences(of: "id=\"streak\" transform=\"rotate\\([-0-9.]+\\)", with: streak, options: .regularExpression) + "</g></g>"
     }
     if moves.contains(.twinkle) {
       for (i, at) in [0.07, 0.62, 0.3, 0.85].enumerated() {
         let q = (p + Double(i) * 0.25).truncatingRemainder(dividingBy: 1), k = q < 0.34 ? sin(.pi * q / 0.34) : 0
-        if k > 0.02 { art += "<g transform=\"\(place(at, scale: 0.35 + 0.65 * k))\" opacity=\"\(f(k))\"><path d=\"\(ISAIconArt.star(130))\" fill=\"#fff\"/><circle r=\"15\" fill=\"#fff\"/></g>" }
+        if k > 0.02 { top += "<g transform=\"\(place(at, scale: size * (0.35 + 0.65 * k), size: size, tilt: tilt))\" opacity=\"\(f(k))\"><path d=\"\(ISAIconArt.star(130))\" fill=\"#fff\"/><circle r=\"15\" fill=\"#fff\"/></g>" }
       }
     }
     let (cx, cy) = (outline[0], outline[1])
     let move = "translate(\(f(cx)),\(f(cy))) rotate(\(f(tilt))) scale(\(f(size))) translate(\(f(-cx)),\(f(-cy)))"
-    return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1024 1024\" width=\"1024\" height=\"1024\"><defs>\(defs)</defs><rect width=\"1024\" height=\"1024\" fill=\"url(#bg)\"/><g transform=\"\(move)\">\(art)</g></svg>"
+    let file = { (t: String) in "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1024 1024\" width=\"1024\" height=\"1024\"><defs>\(defs)</defs>\(t)</svg>" }
+    let moved = { (t: String) in "<g transform=\"\(move)\">\(t)</g>" }
+    return Layers(back: file("<rect width=\"1024\" height=\"1024\" fill=\"url(#bg)\"/>"), glow: halo.map { file(moved($0)) },
+                  veil: halo == nil || veil.isEmpty ? nil : file(moved(veil)), front: file(moved(art) + top))
   }
 
   private func f(_ v: Double) -> String { String(format: "%.3f", v) }
@@ -168,14 +180,17 @@ final class ISAIconArt {
     return "M0,\(-r)C\(k),\(-k) \(k),\(-k) \(r),0C\(k),\(k) \(k),\(k) 0,\(r)C\(-k),\(k) \(-k),\(k) \(-r),0C\(-k),\(-k) \(-k),\(-k) 0,\(-r)Z"
   }
 
-  /// `turned`: along the edge, for a light with a streak; stars stay upright.
-  private func place(_ t: Double, scale: Double, turned: Bool = false) -> String {
-    let e = edge(t)
-    guard turned else { return "translate(\(f(e.x)),\(f(e.y))) scale(\(f(scale)))" }
-    // Never upside down; the light looks the same both ways round.
-    var a = (e.angle + 90).truncatingRemainder(dividingBy: 180)
-    if a < 0 { a += 180 }
-    return "translate(\(f(e.x)),\(f(e.y))) rotate(\(f(a - 90))) scale(\(f(scale)))"
+  /// The place t on the edge, for things drawn over the shape: it goes with the size and tilt of the shape, but what is drawn there isn't
+  /// turned. macOS draws a round gradient that is turned with a hard edge.
+  private func place(_ t: Double, scale: Double, size: Double, tilt: Double) -> String {
+    let e = edge(t), (dx, dy) = ((e.x - outline[0]) * size, (e.y - outline[1]) * size), a = tilt * .pi / 180
+    return "translate(\(f(outline[0] + dx * cos(a) - dy * sin(a))),\(f(outline[1] + dx * sin(a) + dy * cos(a)))) scale(\(f(scale)))"
+  }
+
+  /// A direction as -90…90°: the streak looks the same both ways round.
+  private func level(_ angle: Double) -> Double {
+    let a = (angle + 90).truncatingRemainder(dividingBy: 180)
+    return (a < 0 ? a + 180 : a) - 90
   }
 
   /// The point t (0…1) round the shape, from its right corner over the top edge, and the direction there (`along` in make.py).

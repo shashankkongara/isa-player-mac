@@ -66,8 +66,9 @@ def along(G,t):
     if s<arc: n=a+60-math.degrees(s/cr); p=c(a); return p[0]+cr*math.cos(math.radians(n)),p[1]+cr*math.sin(math.radians(n)),n-90
     n=a-60; p,q=c(a),c(a-120); f=(s-arc)/side
     return p[0]+(q[0]-p[0])*f+cr*math.cos(math.radians(n)),p[1]+(q[1]-p[1])*f+cr*math.sin(math.radians(n)),n-90
-def place(G,t): x,y,a=along(G,t); return f'translate({x:.1f},{y:.1f}) rotate({(a+90)%180-90:.1f})'
-def light(G,t,b,turn=True): return f'<g id="spot" transform="{place(G,t) if turn else place(G,t).split(" ")[0]}">{b}</g>'
+def light(G,t,b):
+    """Only the streak turns with the edge: macOS draws a round gradient that is turned with a hard edge."""
+    x,y,a=along(G,t); return f'<g id="spot" transform="translate({x:.1f},{y:.1f})">{b.replace("TURN",f"{(a+90)%180-90:.1f}")}</g>'
 def star(r): k=round(r*.035,1); return f'M0,{-r}C{k},{-k} {k},{-k} {r},0C{k},{k} {k},{k} 0,{r}C{-k},{k} {-k},{k} {-r},0C{-k},{-k} {-k},{-k} 0,{-r}Z'
 GLINT=rg('fl',[(0,'#fff',.9),(.25,'#fff',.4),(1,'#fff',0)])
 SPARKLE=f'<circle r="88" fill="url(#fl)"/><path d="{star(150)}" fill="#fff"/><path d="{star(80)}" transform="rotate(45)" fill="#fff" opacity=".8"/><circle r="16" fill="#fff"/>'
@@ -152,7 +153,7 @@ def ic(stops,bg,glow,shadow,cut='step',tint=None):
         P='M'+'L'.join('%.1f,%.1f'%q for v in ring(438,92)[1] for q in v)+'Z'; d=d.replace(O,P); b=b.replace(O,P); O=P
     d+=(rg('bg',bg,.46,.48,.72) if len(bg)>2 else lg('bg',bg))+EG
     G=(*C0,438,58)
-    return Art(d+GLINT,part('glow',1,halo(G,64,glow,.275,dy=14)),halo(G,26,shadow,.225,n=40,dy=32)+b+edge(O),part('light',0,light(G,SPOT,SPARKLE,False)),G,SPOT,glow)
+    return Art(d+GLINT,part('glow',1,halo(G,64,glow,.275,dy=14)),halo(G,26,shadow,.225,n=40,dy=32)+b+edge(O),part('light',0,light(G,SPOT,SPARKLE)),G,SPOT,glow)
 tp={2:('#ff9a5a',.35),1:('#5a2bff',.35),0:('#c01aa8',.25),6:('#ff8ad0',.15)}
 GEMS={}
 L=[(0,'#fdf5ff'),(1,'#d8c6f8')]
@@ -184,7 +185,7 @@ def first():
     d=lg('bg',FIRST_BG)+lg('t',[(0,'#ffe3f2'),(1,'#ff6fb8')])+f'<clipPath id="oc"><path d="{O}"/></clipPath>'+EG+GLINT
     b=''.join(f'<path d="{p}" fill="{c}"'+(f' opacity="{o}"' if o<1 else '')+'/>' for p,c,o in FIRST)
     # Drawn without a glow; the app can turn one on.
-    return Art(d,part('glow',0,halo(G,64,'#ff6fc0',.275,dy=14)),halo(G,26,'#4a1070',.2,n=40,dy=24)+f'<g clip-path="url(#oc)">{b}</g>'+edge(O),part('light',0,light(G,SPOT,SPARKLE,False)),G,SPOT,'#ff5fa8')
+    return Art(d,part('glow',0,halo(G,64,'#ff6fc0',.275,dy=14)),halo(G,26,'#4a1070',.2,n=40,dy=24)+f'<g clip-path="url(#oc)">{b}</g>'+edge(O),part('light',0,light(G,SPOT,SPARKLE)),G,SPOT,'#ff5fa8')
 FIRST_BG=[(0,'#f3f0ff'),(1,'#cfc6f5')]
 
 # ---- eclipses
@@ -197,7 +198,7 @@ def eclipse(bg,rim,line,face,wide,flare=None,far=(95,.5),near=(36,.85),tight=(9,
     shape=f'<path d="{T}" fill="none" stroke="{line}" stroke-width="{lw}"/><path d="{T}" fill="url(#k)"/>'+front
     f0,f1=flare or (rim[0][1],rim[1][1])
     d+=rg('fl',[(0,'#fff'),(.18,'#fff',.95),(.4,f0,.45),(.7,f1,.2),(1,f1,0)])+lg('st',[(0,'#fff',0),(.5,'#fff',.95),(1,'#fff',0)],0,0,1,0)
-    l=f'<circle r="{fr}" fill="url(#fl)"/>'+('<rect x="-250" y="-4" width="500" height="8" rx="4" fill="url(#st)"/>' if streak else '')
+    l=f'<circle r="{fr}" fill="url(#fl)"/>'+('<g id="streak" transform="rotate(TURN)"><rect x="-250" y="-4" width="500" height="8" rx="4" fill="url(#st)"/></g>' if streak else '')
     return Art(d,part('glow',1,b),shape,part('light',1 if flare else 0,light(TG,SUN,l)),TG,SUN,rim[1][1])
 SUN=min((i/2000 for i in range(700)),key=lambda t:math.dist(along(TG,t)[:2],(662,405)))   # where the light breaks through
 BK=[(0,'#17131c'),(1,'#050408')]

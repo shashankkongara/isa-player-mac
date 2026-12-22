@@ -29,6 +29,18 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 22 Dec 2026 – app icons: 18 to choose from, customising, Dock animations (test copy)
+
+| Check | Result | How |
+|---|---|---|
+| Each icon in the Dock and Finder; back after an update; the unchanged Gem leaves no custom icon | pass | screenshots, the `Icon\r` file; ~0.3 s per change |
+| Settings page at 760, 1240 and 3000 px, no theme, Ghost Rider, Doom | pass | `ISASnaps` pictures looked at |
+| 4K Dolby Vision and 4K60, window, animation always on, 40 s each; icon changed during a film; Ghost Rider on | pass, 0 drops once playing | frame-drop-count |
+| Longest hold of the main thread | 35 to 55 ms, once per settled change | `isa-ui appiconreport`; was 2.3 s before `setIcon` moved to its own queue |
+| regress.py | 21 passed, 2 failed, neither from this change | B on a 16:9 film (known); drops in the first 3 s of a 1080p clip in a window, the build before does the same (22 to 31, and 31 to 33 now) |
+| titletest.py | titles right; "B via Open With, Isa open" fails with this clip | the build before fails it too, 2 of 2 |
+| brandscan.sh | pass | no new names |
+
 ### 22 Dec 2026 – the character themes become part of the main app (test copy of the same source, Ghost Rider on, then installed)
 
 | Check | Result | How |

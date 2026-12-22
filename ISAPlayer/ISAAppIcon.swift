@@ -70,8 +70,11 @@ struct ISAAppIcon: Equatable {
 
   // MARK: Setting it
 
+  /// Set while a change is not on the app yet: after a quit in that moment the next launch does it.
+  private static let unsaved = "isaAppIconUnsaved"
   private static var later: Timer?
   private static func changed() {
+    UserDefaults.standard.set(true, forKey: unsaved)
     NotificationCenter.default.post(name: .isaAppIconChanged, object: nil)
     // A slider sends many changes: the Dock and Finder get the last one.
     later?.invalidate()
@@ -88,7 +91,7 @@ struct ISAAppIcon: Equatable {
 
   /// After the launch: puts the chosen icon back if an update took it away, and starts its animation.
   static func applySaved() {
-    if isBuiltIn == hasCustomIcon { apply() }
+    if isBuiltIn == hasCustomIcon || UserDefaults.standard.bool(forKey: unsaved) { apply() }
     ISAIconMotion.shared.update()
     ISAIconMotion.shared.moment()
   }
@@ -96,14 +99,62 @@ struct ISAAppIcon: Equatable {
   /// A custom icon is a hidden file with this name inside the app.
   private static var hasCustomIcon: Bool { FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Icon\r") }
 
+  /// Tests: the longest the main thread was held by one step of setting the icon, in ms.
+  static var slowest = 0.0
+  private static func timed<T>(_ work: () -> T) -> T {
+    let began = CACurrentMediaTime()
+    defer { slowest = max(slowest, (CACurrentMediaTime() - began) * 1000) }
+    return work()
+  }
+
+  private static var applying = 0
+  /// In steps with pauses, so a film never waits for more than one of them.
   private static func apply() {
-    let icon = current, image = isBuiltIn ? nil : icon.image(size: 512, style: icon.style.still)
-    if !isBuiltIn, image == nil { Logger.log("App icon \(icon.id) could not be drawn", level: .error); return }
-    if !NSWorkspace.shared.setIcon(image, forFile: Bundle.main.bundlePath, options: []) {
-      Logger.log("The app icon could not be saved on the app; it shows until ISA Player quits", level: .warning)
+    applying += 1
+    let run = applying, icon = current, style = icon.style.still
+    guard !isBuiltIn else { return set(nil, run) }
+    guard let drawing = ISAIconArt(id: icon.id).flatMap({ Drawing($0.layers(style)) }) else { return Logger.log("App icon \(icon.id) could not be drawn", level: .error) }
+    let image = NSImage(size: NSSize(width: 512, height: 512))
+    func step(_ sizes: [Int]) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+        guard run == applying else { return }   // a newer change is on its way
+        timed {
+          guard let px = sizes.first else { return set(image, run) }
+          guard let rep = bitmap(drawing, pixels: px) else { return Logger.log("App icon \(icon.id) could not be drawn", level: .error) }
+          rep.size = image.size
+          image.addRepresentation(rep)
+          step(Array(sizes.dropFirst()))
+        }
+      }
     }
-    // The Dock keeps the picture it has for an open app, so it is told as well.
-    NSApp.applicationIconImage = image
+    step([1024, 512])
+  }
+
+  /// macOS takes 0.1 s to save an icon and up to 2 s the first time, so not on the main thread. The pictures are finished by now.
+  private static let saving = DispatchQueue(label: "isa.appicon", qos: .utility)
+
+  private static var shown: NSImage?
+  /// The Dock keeps the picture it has for an open app, so it is told about a change, and again after an animation: then it goes
+  /// back to the icon the app was built with.
+  static func showInDock() {
+    if shown == nil, hasCustomIcon {
+      shown = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+      shown?.size = NSSize(width: 512, height: 512)   // it comes as a small one
+    }
+    NSApp.applicationIconImage = shown
+  }
+
+  private static func set(_ image: NSImage?, _ run: Int) {
+    saving.async {
+      let done = NSWorkspace.shared.setIcon(image, forFile: Bundle.main.bundlePath, options: [])
+      DispatchQueue.main.async {
+        if !done { Logger.log("The app icon could not be saved on the app; it shows until ISA Player quits", level: .warning) }
+        guard run == applying else { return }
+        UserDefaults.standard.removeObject(forKey: unsaved)
+        shown = image
+        timed(showInDock)
+      }
+    }
   }
 
   // MARK: Drawing
@@ -113,14 +164,14 @@ struct ISAAppIcon: Equatable {
   /// Draws a picture for the Settings page a moment later, so the page itself opens at once.
   func thumbnail(size: CGFloat, done: @escaping (NSImage?) -> Void) {
     let s = style.still
-    DispatchQueue.main.async { done(image(size: size, style: s)) }
+    DispatchQueue.main.async { done(image(size: size, style: s, scales: [2])) }
   }
 
   /// The finished icon at 1x and 2x, on the grid Mac icons use (the shape fills 824 of 1024).
-  func image(size: CGFloat, style: ISAIconStyle) -> NSImage? {
-    guard let art = ISAIconArt(id: id), let drawing = NSImage(data: Data(art.svg(style).utf8)) else { return nil }
+  func image(size: CGFloat, style: ISAIconStyle, scales: [CGFloat] = [2, 1]) -> NSImage? {
+    guard let art = ISAIconArt(id: id), let drawing = Drawing(art.layers(style)) else { return nil }
     let out = NSImage(size: NSSize(width: size, height: size))
-    for px in [Int(size * 2), Int(size)] {
+    for px in scales.map({ Int(size * $0) }) {
       guard let rep = ISAAppIcon.bitmap(drawing, pixels: px) else { return nil }
       rep.size = out.size
       out.addRepresentation(rep)
@@ -130,26 +181,52 @@ struct ISAAppIcon: Equatable {
 
   /// One step of an animation.
   static func picture(_ art: ISAIconArt, _ style: ISAIconStyle, phase: Double, pixels: Int) -> NSImage? {
-    guard let drawing = NSImage(data: Data(art.svg(style, phase: phase).utf8)), let rep = bitmap(drawing, pixels: pixels) else { return nil }
+    guard let drawing = Drawing(art.layers(style, phase: phase)), let rep = bitmap(drawing, pixels: pixels) else { return nil }
     let out = NSImage(size: NSSize(width: pixels / 2, height: pixels / 2))
     rep.size = out.size
     out.addRepresentation(rep)
     return out
   }
 
-  private static func bitmap(_ drawing: NSImage, pixels px: Int) -> NSBitmapImageRep? {
+  /// The layers of one picture, ready to draw. The glow is drawn once for all sizes, small: it is soft everywhere.
+  private struct Drawing {
+    let back, front: NSImage
+    let glow, veil: NSImage?
+
+    init?(_ l: ISAIconArt.Layers) {
+      func image(_ t: String?) -> NSImage? { t.flatMap { NSImage(data: Data($0.utf8)) } }
+      guard let back = image(l.back), let front = image(l.front) else { return nil }
+      (self.back, self.front, glow, veil) = (back, front, image(l.glow), image(l.veil))
+    }
+
+    func draw(in r: CGRect) {
+      back.draw(in: r)
+      let px = r.width > 256 ? 256 : 128
+      if let glow, let soft = ISAAppIcon.canvas(px, { q in
+        glow.draw(in: q)
+        veil?.draw(in: q, from: .zero, operation: .destinationOut, fraction: 1)
+      }) { soft.draw(in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
+      front.draw(in: r)
+    }
+  }
+
+  private static func canvas(_ px: Int, _ paint: (CGRect) -> Void) -> NSBitmapImageRep? {
     guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                      isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB),
           let g = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = g
-    draw(drawing, in: g.cgContext, k: CGFloat(px) / 1024)
+    paint(CGRect(x: 0, y: 0, width: px, height: px))
     NSGraphicsContext.restoreGraphicsState()
     return rep
   }
 
+  private static func bitmap(_ drawing: Drawing, pixels px: Int) -> NSBitmapImageRep? {
+    canvas(px) { _ in NSGraphicsContext.current.map { draw(drawing, in: $0.cgContext, k: CGFloat(px) / 1024) } }
+  }
+
   /// `k`: pixels for each of the 1024 units.
-  private static func draw(_ art: NSImage, in c: CGContext, k: CGFloat) {
+  private static func draw(_ art: Drawing, in c: CGContext, k: CGFloat) {
     let r = CGRect(x: 100 * k, y: 100 * k, width: 824 * k, height: 824 * k), shape = shape(in: r)
     c.interpolationQuality = .high
     c.saveGState()

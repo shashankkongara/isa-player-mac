@@ -386,7 +386,8 @@ private final class ISAIconEditor: NSView {
     list.widthAnchor.constraint(equalTo: options.widthAnchor).isActive = true
   }
 
-  private func row(_ name: String, detail: String? = nil, _ controls: [NSView]) -> NSView {
+  /// `labelWidth`: keeps the sliders in one line where the page is narrow.
+  private func row(_ name: String, detail: String? = nil, labelWidth: CGFloat = 0, _ controls: [NSView]) -> NSView {
     let v = NSView(), t = NSTextField(labelWithString: name), text = NSStackView(views: [t]), right = NSStackView(views: controls)
     v.translatesAutoresizingMaskIntoConstraints = false
     t.lineBreakMode = .byTruncatingTail
@@ -406,6 +407,7 @@ private final class ISAIconEditor: NSView {
     for s in [text, right] { s.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(s) }
     NSLayoutConstraint.activate([
       v.heightAnchor.constraint(greaterThanOrEqualToConstant: detail == nil ? 38 : 46),
+      text.widthAnchor.constraint(greaterThanOrEqualToConstant: labelWidth),
       text.leadingAnchor.constraint(equalTo: v.leadingAnchor), text.centerYAnchor.constraint(equalTo: v.centerYAnchor),
       right.trailingAnchor.constraint(equalTo: v.trailingAnchor), right.centerYAnchor.constraint(equalTo: v.centerYAnchor),
       right.leadingAnchor.constraint(greaterThanOrEqualTo: text.trailingAnchor, constant: 10),
@@ -453,7 +455,7 @@ private final class ISAIconEditor: NSView {
       }
       control = both
     }
-    return row(name, [control, value])
+    return row(name, labelWidth: 112, [control, value])
   }
 
   private func toggle(_ m: ISAIconMove) -> NSView {
@@ -475,10 +477,11 @@ private final class ISAIconEditor: NSView {
     own.addItems(withTitles: choices.map(\.0))
     own.setAccessibilityLabel("Background")
     well.setAccessibilityLabel("Background colour")
-    well.supportsAlpha = false
+    if #available(macOS 14.0, *) { well.supportsAlpha = false }
     own.changed = { i in ISAAppIcon.current.edit { $0.background = choices[i].1 == "" ? ISABarPalette.hexString(well.color) : choices[i].1 } }
     well.changed = { c in ISAAppIcon.current.edit { $0.background = ISABarPalette.hexString(c) } }
     updaters.append { style in
+      well.isHidden = style.background == nil
       own.selectItem(at: style.background == nil ? 0 : choices.firstIndex { $0.1 == style.background } ?? choices.count - 1)
       if let c = style.background.flatMap({ ISABarPalette.hex($0) }), ISABarPalette.hexString(well.color) != style.background { well.color = c }
     }

@@ -379,6 +379,25 @@ Captures: `isa-build/tools/stylecap.py <window-id> <sec> <out> "Netflix" "Prime"
   plugins are upstream's GitHub releases.
 - Dock shows an old icon: remove from Dock and add again.
 
+### The app icon (Settings → App Icon)
+
+- 18 icons: nine Gems (`gem` is the one the app is built with, `ISAPlayer.icon`) and nine Eclipses. The artwork is SVG text in
+  `ISAPlayer/AppIcons/`, made by `python3 isa-lab/app-icons/make.py` (it also writes `ISAPlayer.icon`'s layer and
+  `docs/images/icon.svg`). Change the script, never the SVGs.
+- `ISAAppIcon.swift` draws and sets the icon, `ISAIconArt.swift` applies the user's changes (`ISAIconStyle`: hue, glow, light,
+  background, size, tilt, animations) to the SVG text, `ISAIconMotion.swift` animates the Dock tile, `SettingsPageIcon.swift` is the page.
+  Saved as `isaAppIcon` and, per icon, `isaAppIconStyle.<id>`; both are absent for the unchanged Gem.
+- The icon is set on the app bundle (`NSWorkspace.setIcon`, a hidden `Icon\r` file), so it also shows while the app is closed. An
+  update removes it and `applySaved` puts it back 2 s after the next launch. While a custom icon is set, `codesign --strict` complains
+  and the normal check passes. `build.sh` clears it before building: a rebuild over it once left an app with a blank folder icon.
+- The animation only runs while the app is open, and stops in full screen, with Reduce Motion and with the screens asleep. One turn is
+  drawn ahead (256 px, 15 pictures a second); after that it costs about 4 % of one core.
+- Lessons about macOS and SVG: it ignores filters, so glows are many grown shapes on top of each other; a round gradient inside a
+  rotated group gets a hard edge, so only the streak of a light turns; draw on the main thread only (stray lines and bands otherwise)
+  in short steps; `setIcon` can take 2 s, so it runs on its own queue; after a Dock animation the Dock falls back to the built-in icon
+  unless it is told the chosen one again.
+- Tests: `script-message isa-ui appicon <id>`, `appiconstyle <json>|reset`, `appiconreport <file>`.
+
 ## Default video player
 
 - **Only one ISA Player in Finder's Open With.** Launching or building any .app registers it with Launch

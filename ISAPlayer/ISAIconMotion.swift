@@ -22,6 +22,7 @@ final class ISAIconMotion {
   private var timer: Timer?
   private var started = 0.0
   private var momentEnds = 0.0
+  private var momentWaits = false   // for the pictures
   private var asleep = false
   private var inDock = false
   private let tile = NSImageView()
@@ -68,7 +69,7 @@ final class ISAIconMotion {
       t.invalidate()
       self.frames = out
       self.started = CACurrentMediaTime()
-      self.wake()
+      if self.momentWaits { self.moment() } else { self.wake() }
     }
     RunLoop.main.add(t, forMode: .common)
     maker = t
@@ -77,6 +78,7 @@ final class ISAIconMotion {
   /// The player opened, or a film was started or paused.
   func moment() {
     guard let job else { return }
+    momentWaits = frames.isEmpty
     momentEnds = CACurrentMediaTime() + 2 * ISAIconMotion.seconds(job.style.speed)
     if !job.style.always { started = CACurrentMediaTime() }
     wake()
@@ -125,12 +127,13 @@ final class ISAIconMotion {
     guard inDock else { return }
     inDock = false
     NSApp.dockTile.contentView = nil
+    ISAAppIcon.showInDock()
     NSApp.dockTile.display()
   }
 
   /// For tests; reading it starts the counts again.
   var report: String {
-    defer { steps = 0; longest = 0; slowest = 0 }
-    return "steps \(steps) longest \(String(format: "%.2f", longest)) ms slowest drawing \(String(format: "%.2f", slowest)) ms frames \(frames.count) dock \(inDock)"
+    defer { steps = 0; longest = 0; slowest = 0; ISAAppIcon.slowest = 0 }
+    return "steps \(steps) longest \(String(format: "%.2f", longest)) ms slowest drawing \(String(format: "%.2f", slowest)) ms frames \(frames.count) setting \(String(format: "%.1f", ISAAppIcon.slowest)) ms dock \(inDock)"
   }
 }

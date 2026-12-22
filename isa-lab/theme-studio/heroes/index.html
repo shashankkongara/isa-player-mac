@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero themes for the playback bar</title>
+<meta name="claude:search" content="An interactive studio with four original hero themes for a video player's playback bar: Titanwright, Silkstrider, Riot & Ruin and Nightbell. Press any button or drag the timeline to see its effect, then change effects, colours, presets and dials in four bar layouts. Dark, cinematic page with a film scene behind a live bar.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><h1>Hero themes</h1><p>Press anything on the bar. Drag the timeline. Then make it yours below.</p></header>
+<nav id="themes" aria-label="Theme"></nav>
+<section id="wrap"><div id="stage"><div id="fit"><canvas id="film" aria-hidden="true"></canvas><div id="under" class="lay" inert aria-hidden="true"></div><canvas id="gl" aria-hidden="true"></canvas><div id="bar" class="lay"></div></div></div></section>
+<div class="tools"><p id="hint">Swipe the bar sideways to reach every button.</p><div id="lays" class="seg" role="group" aria-label="Layout"></div><div class="seg" role="group" aria-label="Scene"><button data-scene="0">Dusk</button><button data-scene="1">Daylight</button><button data-scene="2">Night</button></div><button id="tour" class="go">Play every effect</button><button id="mix">Shuffle effects</button><p id="say" role="status"></p></div>
+<main><section><h2><span id="selname"></span><em id="fxname"></em></h2><div id="ctl" class="seg wrap" role="group" aria-label="Control"></div><div id="fxs"></div>
+<div class="line"><button id="again" class="go">Play it again</button><button id="everywhere">Use on every button</button></div><div id="own" class="dials"></div>
+<div id="more" class="line"><div id="curves" class="seg wrap" role="group" aria-label="Motion"></div><button id="mirror">Mirror</button></div></section>
+<section><h2>Whole theme</h2><div id="presets"></div><h3>Light</h3><div id="lights" class="sws"></div><h3>Body</h3><div id="bodies" class="sws"></div><div id="wide" class="dials"></div>
+<div class="line"><button id="copy">Copy my settings</button><button id="reset">Reset this theme</button></div></section></main>
+<script src="common.js"></script><script src="titan.js"></script><script src="silk.js"></script><script src="riot.js"></script><script src="bell.js"></script><script src="data.js"></script><script src="studio.js"></script></body></html>

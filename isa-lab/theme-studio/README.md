@@ -21,3 +21,10 @@ W=1100 H=200 port/render.sh bar out/bar.png 2 gr:info:play:0.35 dd:capsules:isa:
 ```
 
 Needs a Mac with Google Chrome (pictures) and Xcode (`render.sh`). Nothing to install.
+
+## heroes/: four original hero themes (design stage, not in the app)
+
+Titanwright, Silkstrider, Riot & Ruin and Nightbell: own names, shapes and colours, not any known character. Open `heroes/index.html` in a
+browser. One shader per theme (`titan.js`, `silk.js`, `riot.js`, `bell.js`), shared helpers in `common.js`, effects and dials in `data.js`,
+the page in `studio.js`. `BRIEF.md` has the rules, `RESEARCH.md` the findings with their sources. Pictures and the dial test: `shot.js`
+(needs Node and Playwright). Each control is one small quad, so the shaders can move to Metal control by control.

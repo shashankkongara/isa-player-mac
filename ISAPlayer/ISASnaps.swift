@@ -2,7 +2,7 @@
 //  ISASnaps.swift
 //  ISA Player
 //
-//  Test tool: `ISA_SNAPS=<folder> [ISA_SNAPS_THEMES=gr,dd] [ISA_SNAPS_ONLY=name,…] "ISA Player Beta"` draws every
+//  Test tool: `ISA_SNAPS=<folder> [ISA_SNAPS_THEMES=gr,dd] [ISA_SNAPS_ONLY=name,…] "<test copy>/Contents/MacOS/ISA Player"` draws every
 //  Settings page, window, side panel and menu into PNG files and quits. No window comes on screen.
 //
 

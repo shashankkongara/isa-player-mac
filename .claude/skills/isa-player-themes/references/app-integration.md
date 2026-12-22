@@ -86,11 +86,11 @@ screen (`isaDress`), so no page had to be rewritten.
 ## Build and test
 
 ```
-zsh isa-build/build.sh --beta [--install]                 # ISA Player Beta, about a minute, own settings, never touches ISA Player
-ISA_DERIVED=build-test.noindex zsh isa-build/build.sh     # test copy (com.isaplayer.app.test)
+ISA_DERIVED=build-test.noindex zsh isa-build/build.sh     # test copy (com.isaplayer.app.test), about a minute, own settings
+zsh isa-build/build.sh --install                          # ISA Player itself, after the tests; an open one keeps running
 ```
 
-**Test with the test copy**: the Beta's build copy shares its settings with the Beta he uses. Never quit his player or his Beta; ask before
+**Test with the test copy**: the main build copy shares his settings. Never quit his player; ask before
 taking over a screen, and check what is on it first.
 
 | Check | How |
@@ -115,5 +115,5 @@ Pitfalls:
 
 ## Handing over
 
-The Mac can't push. Commit on the Mac, make a patch, and have it pushed from a cloud session to the branch above. Text only: no pictures in the repo
+The Mac can't push. Commit on the Mac, make a patch, and have it pushed from a cloud session. Text only: no pictures in the repo
 (`src/thumbs.js` and `out/` are ignored for that reason).

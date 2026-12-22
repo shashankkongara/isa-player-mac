@@ -20,7 +20,7 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 | `titletest.py` | titles follow the file, one window per file |
 | `round5test.py`, `round6test.py`, `agenttest.py`, `isa-assistant selftest` | Isa: chats, history, voice, tools, providers (stub servers) |
 | `barperf.py [full] [s] [layout…]` | dropped frames with the playback bar up, and coming and going over subtitles, per layout |
-| `themeperf.py <socket> [full] [s] [theme:layout…]` | dropped frames with the character themes firing effects (Beta) |
+| `themeperf.py <socket> [full] [s] [theme:layout…]` | dropped frames with the character themes firing effects |
 | `brandscan.sh` | no upstream name in any text a user can read |
 | `zoommoves.py <r.txt>` | separate moves of the picture edges in a zoomrec recording (a second zoom shows as a second move) |
 | `unregister.sh <app>\|--all` | keeps build/test copies out of Finder's Open With; build.sh, uitest.sh --quit, perftest.sh and subtest.sh call it |
@@ -29,7 +29,22 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
-### 21 Dec 2026 – character themes (Beta and test copy; the main app is unchanged)
+### 22 Dec 2026 – the character themes become part of the main app (test copy of the same source, Ghost Rider on, then installed)
+
+| Check | Result | How |
+|---|---|---|
+| titletest.py (two Suits episodes) | pass | 0 failures |
+| agenttest.py, round6test.py | pass | 45/0, 19/0 |
+| round5test.py | 25 passed, 2 failed, both pass or are explained on a second look | "Film turned down while Isa speaks" failed once, then passed 5 times in a row (cause of the one miss not found; that code is unchanged). The long dictation came through whole and was sent once; the recording made for this run is 33 s, not 41 |
+| subcheck.py | 8 passed, 2 failed, both pass on their own | the preset it picks was already the saved one; Clear Saved Subtitles left 2 files while a job was running, 0 on its own (as on 20 Dec) |
+| subtest.sh, Sense and Sensibility from ISA Mount, full screen on the LG | pass | screenshots looked at |
+| zoomsuite.sh, letterbox clip, window | pass, 4 of 4 | one move each |
+| zoomsuite.sh, letterbox clip, full screen on the LG | one smooth move each, picture fills the screen | it says "black rows 4" when filled: the window's title strip above the screen (64 px), checked in a screenshot |
+| 4K Dolby Vision, full screen, Isa speaking, theme on | pass, 0 drops | round5test.py |
+
+Not run: full screen on the laptop since the change of 21 Dec evening (it was in use); zoomsuite.sh on the laptop.
+
+### 21 Dec 2026 – character themes, while they were in a separate Beta
 
 `themeperf.py` steps are 5 to 7 s each: bar hidden, each theme with an effect every 0.7 s, then switching theme and layout.
 
@@ -69,8 +84,6 @@ After the fix for clicks on the timeline, drawing off the main thread and the qu
 | regress.py on Suits | 21 passed, 2 failed | B on a film without bars, as before; the window title check found no window on screen, though the title was right when looked at by itself |
 
 Not run after this change: full screen on the laptop, all four layouts on a film (info, pill and capsules were).
-
-Not run: round5test.py, round6test.py, agenttest.py, subcheck.py, zoomsuite.sh, subtest.sh, titletest.py. Run them before a merge into main.
 
 ### 20 Dec 2026 – the new playback bar becomes the main app (test copy of the same source, then installed)
 

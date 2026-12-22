@@ -15,7 +15,7 @@ in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before ever
 |---|---|
 | Repo | `https://github.com/shashankkongara/isa-player-mac`, branch `main` (public), upstream history + ISA commits. |
 | Mac working copy | `~/Documents/Projects/ISAPlayer`, a git checkout tracking `origin/main`. |
-| Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. The new playback bar (four layouts) is part of it since 20 Dec; the Beta it was tried in is gone. |
+| Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. The new playback bar (four layouts) is part of it since 20 Dec, the character themes since 22 Dec; the Betas they were tried in are gone. |
 | Base | Upstream (github.com/iina/iina, GPLv3) tag `v1.5.1` + commit `171334e`. Licence and copyright headers of upstream code stay. |
 | Engine | libmpv from mpv master `isa-build/MPV_COMMIT` + `mpv-subtitle-crop-fix.patch` + `mpv-subtitle-upload-fix.patch`; libplacebo `v7.387.0` + `libplacebo-rect-texture-fix.patch`. Everything else (FFmpeg 9.0.1, libass 0.17.5, …) is built from source too, by `isa-build/build-libs.sh`, at the versions upstream shipped in Nov 2026. |
 | Machine | MacBook Pro M5 Pro (built-in 3024×1964 XDR, 120 Hz) + LG ULTRAGEAR+ 6016×3384 monitor. macOS 27.3, Xcode 27.3. |
@@ -511,10 +511,10 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   frame 0.6–1.1 s after a seek.
 - Hardware decoding must stay on: his prefs once had `hardwareDecoder = 0` (set back to 1 with his OK).
 
-## Character themes (GitHub branch `claude/project-thread-trtq2s`, app "ISA Player Beta")
+## Character themes
 
-Ghost Rider and Doom for the playback bar, and one look for every window, list and menu. **Not in main**: only the Beta has it
-(`zsh isa-build/build.sh --beta`, bundle id `com.isaplayer.beta`, own settings) until he says to merge.
+Ghost Rider and Doom for the playback bar, and one look for every window, list and menu. In the main app since 22 Dec 2026.
+Off by default; choose one in Quick settings, ISA Player > Character Theme (⌥⌘T for the next) or Settings > Character Themes.
 
 **Everything about them is in its own skill, `.claude/skills/isa-player-themes/`**: research, design rounds and his feedback, the look, briefs,
 how they are built into the app, tests and pitfalls. The design's source is `isa-lab/theme-studio/`. `ISAThemeShader.swift` and

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dropped frames with the character themes on the playback bar, in a running Beta.
+"""Dropped frames with the character themes on the playback bar, in a running test copy.
 
   themeperf.py <mpv socket> [full] [seconds per step] [step ...]     step = theme:layout, e.g. gr:info dd:pill none:info
 

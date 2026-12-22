@@ -3,8 +3,6 @@
 #   zsh isa-build/build.sh                    build.noindex/Build/Products/Release/ISA Player.app
 #   zsh isa-build/build.sh --install          also copy it to /Applications. An open ISA Player keeps
 #                                             running the old version; the new one starts next launch.
-#   zsh isa-build/build.sh --beta [--install]  "ISA Player Beta" (com.isaplayer.beta) in build-beta.noindex,
-#                                             with its own settings; never touches ISA Player.
 #   ISA_DERIVED=build-test.noindex zsh isa-build/build.sh
 #                                             a test copy in another folder, leaving build.noindex
 #                                             (the copy that may be playing) alone.
@@ -17,15 +15,13 @@ NAME="ISA Player"; BUNDLE_ID=com.isaplayer.app; DERIVED=${ISA_DERIVED:-build.noi
 # A test copy (ISA_DERIVED set to anything but build.noindex) gets its own bundle id, so it keeps its own
 # settings, caches, history and Keychain items and can never change the user's real preferences.
 [[ $DERIVED != build.noindex ]] && BUNDLE_ID=com.isaplayer.app.test
-BETA=0
 for arg in "$@"; do
   case $arg in
     --install) INSTALL=1 ;;
-    --beta) BETA=1; NAME="ISA Player Beta"; BUNDLE_ID=com.isaplayer.beta; DERIVED=build-beta.noindex ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
-if [[ $INSTALL == 1 && $BETA == 0 && $BUNDLE_ID != com.isaplayer.app ]]; then
+if [[ $INSTALL == 1 && $BUNDLE_ID != com.isaplayer.app ]]; then
   echo "A test copy (ISA_DERIVED=$DERIVED) can't be installed; build without ISA_DERIVED." >&2; exit 2
 fi
 
@@ -51,8 +47,6 @@ zsh "${0:A:h}/tools/unregister.sh" "$APP"
 if (( INSTALL )); then
   rm -rf "/Applications/$NAME.app"
   ditto "$APP" "/Applications/$NAME.app"
-  # The Beta never takes over a film type: Open With lists the main app only.
-  (( BETA )) && zsh "${0:A:h}/tools/unregister.sh" --beta
   echo "==> Installed to /Applications/$NAME.app"
   if pgrep -f "/Applications/$NAME.app/Contents/MacOS" > /dev/null; then
     echo "    $NAME is open: the new version starts the next time you open it."

@@ -9,8 +9,7 @@ Two themes for the playback bar, **Ghost Rider** and **Doom**, in all four bar l
 customise them, and one look for every window, list and menu. This skill is enough to continue, or start again, without
 any memory of how they were made. For the player itself (engine, build, rules) read the `isa-player` skill too.
 
-**Where it stands (21 Dec 2026):** in the separate app "ISA Player Beta" only. GitHub branch `claude/project-thread-trtq2s`
-(on the Mac: `beta/character-themes`). **Not in `main`.** It goes there only when Shashank says so.
+**Where it stands:** part of the main app and of `main` since 22 Dec 2026. The Beta it was tried in is gone.
 
 ## Read next
 
@@ -28,7 +27,7 @@ any memory of how they were made. For the player itself (engine, build, rules) r
 research → brief → web design (isa-lab/theme-studio/src) ⇄ reviewer, until every item is 8/10
   → he approves → tomsl.py + tables.py → ISAThemeShader.swift + ISAThemeTables.swift (generated)
   → ISAThemeEngine (time, presses) + ISAThemeCanvas (drawn layer) + ISAThemeView (Metal)
-  → ISABarFace feeds it → Beta app → tests on real films → he approves → main
+  → ISABarFace feeds it → test copy, or a Beta for a big change → tests on real films → he approves → main
 ```
 
 The web design comes first because a change there shows in seconds. The app's shader and tables are **made from it**: never
@@ -49,7 +48,7 @@ hand in Swift after `lc.js` and `ld.js`: a change to those in the web version mu
 8. **He sees only finished work.** A designer makes it, a separate reviewer scores it, and every item needs 8/10 first.
 9. **No dropped film frames**, in 4K HDR and Dolby Vision, on the laptop and the LG. Sharp at the LG's full resolution.
 10. Reduced motion means a still picture of the lit state, not a frozen flame.
-11. Experiments go in the Beta app, never the main one.
+11. Experiments go in a separate Beta app first, never straight into the main one (how: `isa-player` skill, Rules).
 
 ## Do this
 
@@ -91,11 +90,9 @@ right, then the play button and the timeline, then more effects, then dials, the
 - [ ] Real films, full screen and window, laptop and LG, `themeperf.py`: 0 dropped frames once playing
 - [ ] A click, a drag there and back, and every option button with `themetrace`: no step the wrong way, no pause over 45 ms
 - [ ] Reduced motion, a theme change while windows are open, theme off
-- [ ] Beta built from the commit, main app untouched, film types still open in ISA Player
+- [ ] The app is built from the commit, his settings untouched, film types still open in ISA Player
 - [ ] This skill, the README and ACCEPTANCE.md say what is true now
 
 ## Not done
 
-- Before a merge into `main`: `round5test.py`, `round6test.py`, `agenttest.py`, `subcheck.py`, `zoomsuite.sh`, `subtest.sh` and `titletest.py`
-  haven't been run on this branch. After the merge, remove every trace of the Beta.
 - `regress.py` fails one check (B on a film without black bars) with and without themes.

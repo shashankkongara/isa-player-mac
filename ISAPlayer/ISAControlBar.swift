@@ -1040,6 +1040,8 @@ final class ISAControlBar: NSView {
       let n = args.dropFirst().prefix(3).map { CGFloat(Double($0) ?? 0) }
       SettingsPageBar.open(test: (NSSize(width: n[0], height: n[1]), n[2]))
       try? "\(SettingsWindow.default.windowNumber)".write(toFile: args[4], atomically: true, encoding: .utf8)
+    case "appicon" where args.count > 1:
+      if let i = ISAAppIcon.all.first(where: { $0.id == args[1] }) { ISAAppIcon.choose(i) }
     case "theme" where args.count > 1: ISATheme.character = ISACharacter(rawValue: args[1])
     case "themepress" where args.count > 1: _ = ISAThemeStudio.current?.press(args[1].replacingOccurrences(of: "_", with: " "))
     case "themefx" where args.count > 1: ISAThemeKey(rawValue: args[1]).map(face.previewTheme)

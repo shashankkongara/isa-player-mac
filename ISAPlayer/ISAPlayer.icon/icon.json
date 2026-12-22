@@ -1,72 +1,44 @@
 {
-  "fill-specializations" : [
+  "fill-specializations": [
     {
-      "value" : {
-        "linear-gradient" : [
-          "display-p3:0.07000,0.05500,0.20000,1.00000",
-          "display-p3:0.01000,0.01500,0.06000,1.00000"
+      "value": {
+        "linear-gradient": [
+          "srgb:0.95294,0.94118,1.00000,1.00000",
+          "srgb:0.81176,0.77647,0.96078,1.00000"
         ]
       }
     },
     {
-      "appearance" : "dark",
-      "value" : {
-        "linear-gradient" : [
-          "display-p3:0.07000,0.05500,0.20000,1.00000",
-          "display-p3:0.01000,0.01500,0.06000,1.00000"
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.95294,0.94118,1.00000,1.00000",
+          "srgb:0.81176,0.77647,0.96078,1.00000"
         ]
       }
     }
   ],
-  "groups" : [
+  "groups": [
     {
-      "hidden" : false,
-      "layers" : [
+      "layers": [
         {
-          "fill" : { "solid" : "display-p3:1.00000,1.00000,1.00000,1.00000" },
-          "image-name" : "spark.svg",
-          "name" : "Spark",
-          "opacity" : 1
-        },
-        {
-          "fill" : {
-            "linear-gradient" : [
-              "display-p3:1.00000,1.00000,1.00000,1.00000",
-              "display-p3:0.55000,0.92000,1.00000,1.00000"
-            ]
-          },
-          "image-name" : "play.svg",
-          "name" : "Play",
-          "opacity" : 1
-        },
-        {
-          "fill" : {
-            "linear-gradient" : [
-              "display-p3:1.00000,0.30000,0.85000,1.00000",
-              "display-p3:0.25000,0.85000,1.00000,1.00000"
-            ]
-          },
-          "image-name" : "orbit.svg",
-          "name" : "Orbit",
-          "opacity" : 0.75
-        },
-        {
-          "fill" : {
-            "linear-gradient" : [
-              "display-p3:0.20000,0.92000,1.00000,1.00000",
-              "display-p3:0.52000,0.28000,1.00000,1.00000"
-            ]
-          },
-          "image-name" : "ring.svg",
-          "name" : "Halo",
-          "opacity" : 1
+          "image-name": "gem.svg",
+          "name": "Gem",
+          "glass": false
         }
       ],
-      "lighting" : "individual",
-      "shadow" : { "kind" : "layer-color", "opacity" : 0.6 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.35 }
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
     }
   ],
-  "supported-platforms" : { "squares" : "shared" }
+  "supported-platforms": {
+    "squares": "shared"
+  }
 }

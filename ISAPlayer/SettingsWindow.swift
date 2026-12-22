@@ -33,6 +33,7 @@ class SettingsWindow: CommonWindow {
   static let `default`: SettingsWindow = SettingsWindow([
     SettingsPageGeneral(),
     SettingsPageUI(),
+    SettingsPageIcon(),
     SettingsPageTheme(),
     SettingsPageBar(),
     SettingsPageVideo(),

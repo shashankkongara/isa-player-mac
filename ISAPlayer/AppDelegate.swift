@@ -349,6 +349,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ aNotification: Notification) {
     Logger.log("App launched")
     ISAStatusMenu.shared.install()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { ISAAppIcon.applySaved() }
 
     if !isReady {
       getReady()

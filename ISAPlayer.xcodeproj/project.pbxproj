@@ -154,6 +154,8 @@
 		7388623DF7358FA61054095F /* SettingsPageBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB4C271EEBDF4681BE472CD /* SettingsPageBar.swift */; };
 		79A6B4A61BDC2077B66BEFC2 /* ISABarParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1FFF141E352D3428E64F0E1 /* ISABarParts.swift */; };
 		81BA5EBA461D760DA515F0DC /* ISABarSlider.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6A72D05D82151653B80465A /* ISABarSlider.swift */; };
+		A1C0A0010000000000000002 /* SettingsPageIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0A0010000000000000001 /* SettingsPageIcon.swift */; };
+		A1C0A0010000000000000004 /* ISAAppIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0A0010000000000000003 /* ISAAppIcon.swift */; };
 		827B478E2597664F812F14B3 /* SettingsPageTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 631FEE29AB338598CF5E2CC8 /* SettingsPageTheme.swift */; };
 		8284A22864580072F75DA697 /* ISAAutoSubtitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 059BBC7A4516B44552DB8E78 /* ISAAutoSubtitles.swift */; };
 		82A849C6DE031AF4EDD7C71D /* ISABarInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A851C48EB6E90E0D8A703A /* ISABarInfo.swift */; };
@@ -330,6 +332,7 @@
 		E34BC28F2C27A68100A94680 /* SettingsItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E34BC28E2C27A68100A94680 /* SettingsItem.swift */; };
 		E34BC2A82C27C01800A94680 /* SettingsLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = E34BC2A72C27C01800A94680 /* SettingsLocalization.swift */; };
 		E34BC2AC2C27DAE900A94680 /* SettingsHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = E34BC2AB2C27DAE900A94680 /* SettingsHelper.swift */; };
+		A1C0A0010000000000000006 /* AppIcons in Resources */ = {isa = PBXBuildFile; fileRef = A1C0A0010000000000000005 /* AppIcons */; };
 		E34C13F23064ECCB00096D56 /* ISAPlayer.icon in Resources */ = {isa = PBXBuildFile; fileRef = E34C13F13064ECCB00096D56 /* ISAPlayer.icon */; };
 		E34C13F43064F7B400096D56 /* ISAPlayer_beta.icon in Resources */ = {isa = PBXBuildFile; fileRef = E34C13F33064F7B400096D56 /* ISAPlayer_beta.icon */; };
 		E34E909A24F821280073BF04 /* GuideWindowController.xib in Resources */ = {isa = PBXBuildFile; fileRef = E34E909C24F821280073BF04 /* GuideWindowController.xib */; };
@@ -1068,6 +1071,8 @@
 		5EF9F80321FB43EA00748374 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/FilterPresets.strings"; sourceTree = "<group>"; };
 		5EF9F80421FB448700748374 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/KeyBinding.strings"; sourceTree = "<group>"; };
 		6100FF2A1EDF9806002CF0FB /* dsa_pub.pem */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = dsa_pub.pem; sourceTree = "<group>"; };
+		A1C0A0010000000000000001 /* SettingsPageIcon.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsPageIcon.swift; sourceTree = "<group>"; };
+		A1C0A0010000000000000003 /* ISAAppIcon.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAAppIcon.swift; sourceTree = "<group>"; };
 		631FEE29AB338598CF5E2CC8 /* SettingsPageTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsPageTheme.swift; sourceTree = "<group>"; };
 		63561F759089B31409F6DC98 /* ISAAssistantSpeech.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ISAAssistantSpeech.swift; sourceTree = "<group>"; };
 		649AD3111F11B06D00244738 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/MainMenu.strings; sourceTree = "<group>"; };
@@ -1637,6 +1642,7 @@
 		E34BC28E2C27A68100A94680 /* SettingsItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsItem.swift; sourceTree = "<group>"; };
 		E34BC2A72C27C01800A94680 /* SettingsLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsLocalization.swift; sourceTree = "<group>"; };
 		E34BC2AB2C27DAE900A94680 /* SettingsHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHelper.swift; sourceTree = "<group>"; };
+		A1C0A0010000000000000005 /* AppIcons */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AppIcons; sourceTree = "<group>"; };
 		E34C13F13064ECCB00096D56 /* ISAPlayer.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = ISAPlayer.icon; sourceTree = "<group>"; };
 		E34C13F33064F7B400096D56 /* ISAPlayer_beta.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = ISAPlayer_beta.icon; sourceTree = "<group>"; };
 		E34E909B24F821280073BF04 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/GuideWindowController.xib; sourceTree = "<group>"; };
@@ -2069,6 +2075,7 @@
 		84A0BAA21D2FAE8200BC8DA1 /* Assets */ = {
 			isa = PBXGroup;
 			children = (
+				A1C0A0010000000000000005 /* AppIcons */,
 				E34C13F13064ECCB00096D56 /* ISAPlayer.icon */,
 				E34C13F33064F7B400096D56 /* ISAPlayer_beta.icon */,
 				348F33C930650FDA0091E0C1 /* ISAPlayer_nightly.icon */,
@@ -2226,6 +2233,8 @@
 				00464FA7AEEF87DC453A625C /* ISASkin.swift */,
 				4F774E10368C752F22C467D4 /* ISABarPicture.swift */,
 				F0B98EC5C4703C86A6A8E562 /* ISAThemeStudio.swift */,
+				A1C0A0010000000000000001 /* SettingsPageIcon.swift */,
+				A1C0A0010000000000000003 /* ISAAppIcon.swift */,
 				631FEE29AB338598CF5E2CC8 /* SettingsPageTheme.swift */,
 				811AA74C92AF757A4FF30A75 /* ISASnaps.swift */,
 			);
@@ -2741,6 +2750,7 @@
 				8400D5ED1E1AB33F006785F5 /* PrefAdvancedViewController.xib in Resources */,
 				6100FF2B1EDF9806002CF0FB /* dsa_pub.pem in Resources */,
 				849581F31F03D55A00D3B359 /* InitialWindowController.strings in Resources */,
+				A1C0A0010000000000000006 /* AppIcons in Resources */,
 				E34C13F23064ECCB00096D56 /* ISAPlayer.icon in Resources */,
 				845AC09C1E1AE6C10080B614 /* Localizable.strings in Resources */,
 				8400D5F61E1AB34D006785F5 /* PrefNetworkViewController.xib in Resources */,
@@ -3083,6 +3093,8 @@
 				BFD375395367773013DC631C /* ISASkin.swift in Sources */,
 				241E78FC2B0F78A33D0364E8 /* ISABarPicture.swift in Sources */,
 				B3449DB1C8CBFE714A68C083 /* ISAThemeStudio.swift in Sources */,
+				A1C0A0010000000000000002 /* SettingsPageIcon.swift in Sources */,
+				A1C0A0010000000000000004 /* ISAAppIcon.swift in Sources */,
 				827B478E2597664F812F14B3 /* SettingsPageTheme.swift in Sources */,
 				FCC83022173DDC6894B81DBA /* ISASnaps.swift in Sources */,
 			);

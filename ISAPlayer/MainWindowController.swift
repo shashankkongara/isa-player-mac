@@ -245,6 +245,7 @@ class MainWindowController: PlayerWindowController {
 
   var fsState: FullScreenState = .windowed {
     didSet {
+      if fsState.isFullscreen != oldValue.isFullscreen { ISAIconMotion.shared.fullScreenChanged() }
       // Must not access mpv while it is asynchronously processing stop and quit commands.
       guard player.info.state.active else { return }
       switch fsState {

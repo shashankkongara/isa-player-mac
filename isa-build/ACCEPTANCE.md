@@ -41,9 +41,15 @@ The table below is filled in by the latest full pass (date at the top of each se
 | titletest.py | titles right; "B via Open With, Isa open" fails with this clip | the build before fails it too, 2 of 2 |
 | brandscan.sh | pass | no new names |
 | Sense and Sensibility 4K DV P5 from ISA Mount, background window, animation always on, 40 s | pass, 0 dropped, 0 delayed | with other jobs running; longest Dock step 3.6 ms |
+| 4K Dolby Vision, full screen on the LG and on the laptop; Sense and Sensibility from ISA Mount, full screen on the LG | pass, 0 drops | animation always on |
+| Dock animation stops in full screen and goes on afterwards | pass | 0 Dock steps in full screen |
+| Black bar zoom in full screen | pass, 3 of 3 | zoomsuite.sh |
+| Real mouse clicks on the App Icon page | pass | a tile, two sliders, the background, two moves, Back to the original; each saved |
+| BKD-322 4K60, full screen on the LG, while the Mac was busy with video encoding and app builds | not settled | animation on 17, 72, 343 drops; off 0 (quietest moment) and 66. Laptop, on: 3 |
 
-No full screen result is recorded for this change: the user chose to skip the last test before the install. The Dock animation is
-written to stop in full screen (`ISAIconMotion.step`).
+The 4K60 runs followed the load of the Mac, not clearly the animation. The animation's timer still ticked in full screen then, without
+drawing. After these runs it was changed to stop completely while a film is in full screen, so nothing of the icon runs there.
+The user chose to skip a repeat of the 4K60 run on a quiet Mac.
 
 ### 22 Dec 2026 – the character themes become part of the main app (test copy of the same source, Ghost Rider on, then installed)
 

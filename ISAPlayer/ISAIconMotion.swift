@@ -3,8 +3,8 @@
 //  ISA Player
 //
 //  Moves the icon in the Dock while ISA Player is open (macOS shows a closed app's icon still). One turn of the animation is drawn
-//  ahead, a picture at a time with pauses (on the main thread, see ISAAppIcon); after that a step only shows the next finished one. Nothing runs in
-//  full screen (no Dock there), with Reduce Motion, or with the screen asleep.
+//  ahead, a picture at a time with pauses (on the main thread, see ISAAppIcon); after that a step only shows the next finished one. Nothing runs,
+//  not even the timer, while a film is in full screen, with Reduce Motion, or with the screen asleep.
 //
 
 import Cocoa
@@ -25,6 +25,7 @@ final class ISAIconMotion {
   private var momentWaits = false   // for the pictures
   private var asleep = false
   private var inDock = false
+  private var redo = false   // the turn waits for the end of full screen to be drawn
   private let tile = NSImageView()
   /// The Settings page's picture, while it is on screen.
   weak var preview: ISAIconPreview? { didSet { wake() } }
@@ -39,6 +40,18 @@ final class ISAIconMotion {
     n.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.update() }
   }
 
+  /// A film in full screen, on any screen, has the Mac to itself. The Settings page still moves its picture.
+  private var filmFillsScreen: Bool {
+    PlayerCore.playerCores.contains { p in p.mainWindow.map { $0.fsState.isFullscreen && $0.isWindowLoaded && $0.window?.isVisible == true } ?? false }
+  }
+  private var mustRest: Bool { filmFillsScreen && preview?.isOnScreen != true }
+
+  /// A window went into full screen or out of it.
+  func fullScreenChanged() {
+    guard job != nil || redo || inDock else { return }
+    DispatchQueue.main.async { self.wake() }
+  }
+
   /// Call after a change to the icon or its style, and after the launch.
   func update() {
     let icon = ISAAppIcon.current, style = icon.style
@@ -50,6 +63,7 @@ final class ISAIconMotion {
     }
     let new = Job(icon: icon, style: style)
     guard new != job else { return wake() }
+    if mustRest { redo = true; return wake() }
     let sameTurn = job.map { var a = $0.style; a.always = style.always; return $0.icon == icon && a == style } ?? false
     job = new
     if sameTurn { return wake() }
@@ -60,6 +74,10 @@ final class ISAIconMotion {
     // Until it is ready the old turn goes on, if there is one.
     let t = Timer(timeInterval: 0.025, repeats: true) { [weak self] t in
       guard let self, self.job == new else { return t.invalidate() }
+      if self.mustRest {
+        (self.job, self.redo) = (nil, true)
+        return t.invalidate()
+      }
       autoreleasepool {
         let began = CACurrentMediaTime()
         if let f = ISAAppIcon.picture(art, style, phase: Double(out.count) / Double(count), pixels: ISAIconMotion.pixels) { out.append(f) } else { t.invalidate() }
@@ -90,6 +108,16 @@ final class ISAIconMotion {
   }
 
   private func wake() {
+    // The Dock keeps its last picture meanwhile; changing it could disturb the move into full screen.
+    if mustRest {
+      timer?.invalidate()
+      timer = nil
+      return
+    }
+    if redo {
+      redo = false
+      return update()
+    }
     let on = !frames.isEmpty && !asleep && (wantsDock || preview?.isOnScreen == true)
     if on, timer == nil {
       let t = Timer(timeInterval: 1 / ISAIconMotion.rate, repeats: true) { [weak self] _ in self?.step() }
@@ -106,11 +134,11 @@ final class ISAIconMotion {
 
   private func step() {
     let now = CACurrentMediaTime()
-    guard !frames.isEmpty, let job else { return wake() }
+    guard !mustRest, !frames.isEmpty, let job else { return wake() }
     let turn = ISAIconMotion.seconds(job.style.speed), f = frames[Int((now - started) / turn * Double(frames.count)) % frames.count]
     if let preview, preview.isOnScreen { preview.show(f) }
     if wantsDock {
-      guard !PlayerCore.active.mainWindow.fsState.isFullscreen || !NSApp.isActive else { return }
+      guard !filmFillsScreen else { return }   // only the Settings page moves
       let dock = NSApp.dockTile
       if !inDock { dock.contentView = tile; inDock = true }
       tile.image = f

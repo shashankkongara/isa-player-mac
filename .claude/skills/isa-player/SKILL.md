@@ -390,7 +390,7 @@ Captures: `isa-build/tools/stylecap.py <window-id> <sec> <out> "Netflix" "Prime"
 - The icon is set on the app bundle (`NSWorkspace.setIcon`, a hidden `Icon\r` file), so it also shows while the app is closed. An
   update removes it and `applySaved` puts it back 2 s after the next launch. While a custom icon is set, `codesign --strict` complains
   and the normal check passes. `build.sh` clears it before building: a rebuild over it once left an app with a blank folder icon.
-- The animation only runs while the app is open, and stops in full screen, with Reduce Motion and with the screens asleep. One turn is
+- The animation only runs while the app is open, and stops (timer too, `mustRest`) while a film is in full screen on any screen, with Reduce Motion and with the screens asleep. One turn is
   drawn ahead (256 px, 15 pictures a second); after that it costs about 4 % of one core.
 - Lessons about macOS and SVG: it ignores filters, so glows are many grown shapes on top of each other; a round gradient inside a
   rotated group gets a hard edge, so only the streak of a light turns; draw on the main thread only (stray lines and bands otherwise)

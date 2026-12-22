@@ -38,9 +38,10 @@ def rg(id,stops,cx=.5,cy=.5,r=.5,u=False):
     return f'<radialGradient id="{id}" cx="{cx}" cy="{cy}" r="{r}"'+(' gradientUnits="userSpaceOnUse"' if u else '')+f'>{s}</radialGradient>'
 def halo(G,sigma,paint,op,n=60,dy=0,reach=3.0):
     """A soft glow or shadow without a blur filter: the shape grown step by step, each step a little see-through."""
-    # Steps of equal strength: very faint ones would be rounded to nothing and only darken the picture.
+    # Steps of equal strength: very faint ones would be rounded to nothing and only
+    # darken the picture, and a gradient painted too many times over itself shows its dithering.
     cx,cy,R,cr=G; f=lambda r: math.erfc(r/(math.sqrt(2)*sigma)); end=f(reach*sigma); prev=0; out=''
-    n=max(8,min(n,round(op/.012)))
+    n=max(8,min(n,round(op/(.018 if 'url' in paint else .012))))
     for i in range(1,n+1):
         want=(i-.5)/n; lo,hi=0,reach*sigma
         for _ in range(40):
@@ -167,10 +168,11 @@ FIRST_BG=[(0,'#f3f0ff'),(1,'#cfc6f5')]
 # ---- eclipses
 TG=(486,512,356,72)
 T=play(486,512,356,72)
-def eclipse(bg,rim,line,face,wide,flare=None,far=(95,.5),near=(36,.85),tight=(9,.95),streak=True,front='',fl=(662,405),fr=150,lw=9,rimv=(.9,0,.1,1)):
+def eclipse(bg,rim,line,face,wide,flare=None,far=(95,.5),near=(36,.85),tight=(9,.95),streak=True,front='',veil='',fl=(662,405),fr=150,lw=9,rimv=(.9,0,.1,1)):
     d=rg('bg',bg,.56,.45,.72) if len(bg)>2 else lg('bg',bg)
     d+=lg('c',rim,*rimv)+lg('k',face)
     b=BG+halo(TG,far[0],wide,far[1])+halo(TG,near[0],'url(#c)',near[1]*.8)+halo(TG,tight[0]*1.3,'url(#c)',tight[1]*.8,n=40)
+    b+=veil
     b+=f'<path d="{T}" fill="none" stroke="{line}" stroke-width="{lw}"/><path d="{T}" fill="url(#k)"/>'+front
     if flare:
         d+=rg('fl',[(0,'#fff'),(.18,'#fff',.95),(.4,flare[0],.45),(.7,flare[1],.2),(1,flare[1],0)])+lg('st',[(0,'#fff',0),(.5,'#fff',.95),(1,'#fff',0)],0,0,1,0)
@@ -182,8 +184,9 @@ ECLIPSES['Eclipse']=eclipse([(0,'#2a1310'),(.55,'#0d080f'),(1,'#050409')],[(0,'#
 # A: cold white light, no colour at all
 ECLIPSES['Silver']=eclipse([(0,'#232a3c'),(.55,'#0b0e18'),(1,'#04050a')],[(0,'#ffffff'),(.45,'#dbe4f7'),(1,'#7f93bf')],'#ffffff',[(0,'#141822'),(1,'#040509')],'#8094c4',('#eef3ff','#a9bbe6'))
 # B: only the edge facing the sun is lit
-d,b=eclipse([(0,'#1b1420'),(.6,'#0a0810'),(1,'#040307')],[(0,'#fff4d6',1),(.34,'#ffc45a',1),(.62,'#ff7a2a',.25),(.8,'#ff5a1c',0)],'url(#ln)',[(0,'#19141f'),(1,'#060509')],'url(#wd)',('#ffe9b8','#ffae4a'),far=(96,.55),near=(40,1),rimv=(.85,.02,.25,.95),streak=False,fr=165)
-ECLIPSES['Crescent']=(d+lg('ln',[(0,'#fff',1),(.45,'#ffe2a0',1),(.8,'#ffb055',.3),(1,'#ffb055',.22)],.85,.02,.25,.95)+lg('wd',[(0,'#ff9a3c',1),(.6,'#ff5a1f',.15),(.85,'#ff5a1f',0)],.85,.02,.25,.95),b)
+d,b=eclipse([(0,'#1b1420'),(.6,'#0a0810'),(1,'#040307')],[(0,'#fff4d6'),(.4,'#ffc45a'),(1,'#ff7a2a')],'url(#ln)',[(0,'#19141f'),(1,'#060509')],'#ff8a34',('#ffe9b8','#ffae4a'),far=(96,.5),near=(40,1),rimv=(.85,.02,.25,.95),streak=False,fr=165,
+   veil='<rect width="1024" height="1024" fill="url(#vl)"/>')
+ECLIPSES['Crescent']=(d+lg('ln',[(0,'#fff',1),(.45,'#ffe2a0',1),(.8,'#ffb055',.3),(1,'#ffb055',.22)],.85,.02,.25,.95)+lg('vl',[(.36,'#0a0810',0),(.54,'#0a0810',.5),(.7,'#0a0810',.95),(1,'#08060d',1)],.8,.1,.25,.85),b)
 # C: a thick band of molten light, no flare
 ECLIPSES['Ring of fire']=eclipse([(0,'#3a0d08'),(.55,'#150508'),(1,'#070205')],[(0,'#ffd24a'),(.5,'#ff8a1f'),(1,'#ff2a12')],'url(#c)',[(0,'#1a0a0c'),(1,'#070305')],'#ff3a10',None,far=(90,.6),near=(36,1),lw=64,
    front=f'<path d="{play(486,512,374,80)}" fill="none" stroke="#fff3c0" stroke-width="13" opacity=".92"/>')

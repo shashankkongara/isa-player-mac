@@ -2428,6 +2428,7 @@ class PlayerCore: NSObject {
     guard mainWindow.loaded, info.state.loaded else { return }
     if (info.state == .paused) != paused {
       sendOSD(paused ? .pause : .resume)
+      ISAIconMotion.shared.moment()
       // The NowPlayingInfoManager is notified when playback is paused or resumed. The video
       // position must be updated before notifying the manager.
       syncUI(.time)

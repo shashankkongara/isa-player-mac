@@ -2,7 +2,7 @@
 //  ISASnaps.swift
 //  ISA Player
 //
-//  Test tool: `ISA_SNAPS=<folder> [ISA_SNAPS_THEMES=gr,dd] [ISA_SNAPS_ONLY=name,…] "<test copy>/Contents/MacOS/ISA Player"` draws every
+//  Test tool: `ISA_SNAPS=<folder> [ISA_SNAPS_THEMES=gr,dd] [ISA_SNAPS_ONLY=name,…] [ISA_SNAPS_WIDTHS=760,1240] "<test copy>/Contents/MacOS/ISA Player"` draws every
 //  Settings page, window, side panel and menu into PNG files and quits. No window comes on screen.
 //
 
@@ -41,19 +41,22 @@ enum ISASnaps {
     let was = ISATheme.character, only = env["ISA_SNAPS_ONLY"]?.split(separator: ",").map(String.init)
     func wants(_ n: String) -> Bool { only?.contains(n) ?? true }
     let app = AppDelegate.shared
+    let widths = env["ISA_SNAPS_WIDTHS"]?.split(separator: ",").compactMap { Double($0).map { CGFloat($0) } } ?? [1240]
     for t in (env["ISA_SNAPS_THEMES"] ?? "gr").split(separator: ",") {
       ISATheme.character = ISACharacter(rawValue: String(t))
       let s = SettingsWindow.default
       for p in s.pages where wants(p.identifier) {
         s.navigateTo(page: p.identifier)
-        s.setFrame(NSRect(x: 0, y: 0, width: 1240, height: 900), display: false)
-        ISASkin.paint(s)
-        wait(0.25)
-        s.layoutIfNeeded()
-        let tall = min(2600, max(700, (s.isaContentScroll?.documentView?.frame.height ?? 800) + 70))
-        s.setFrame(NSRect(x: 0, y: 0, width: 1240, height: tall), display: false)
-        wait(p.identifier == "theme" ? 1 : 0.15)
-        save(s.contentView!.superview ?? s.contentView!, "\(t)-settings-\(p.identifier)")
+        for wide in widths {
+          s.setFrame(NSRect(x: 0, y: 0, width: wide, height: 900), display: false)
+          ISASkin.paint(s)
+          wait(0.25)
+          s.layoutIfNeeded()
+          let tall = min(2600, max(700, (s.isaContentScroll?.documentView?.frame.height ?? 800) + 70))
+          s.setFrame(NSRect(x: 0, y: 0, width: wide, height: tall), display: false)
+          wait(p.identifier == "theme" || p.identifier == "appicon" ? 1 : 0.15)
+          save(s.contentView!.superview ?? s.contentView!, "\(t)-settings-\(p.identifier)" + (widths.count > 1 ? "-\(Int(wide))" : ""))
+        }
       }
       let windows: [(String, () -> NSWindow?)] = [("welcome", { let c = PlayerCore.first.initialWindow!; if !c.loaded { c.createWindow() }; return c.window }), ("history", { app.historyWindow.window }), ("inspector", { app.inspector.window }), ("log", { app.logWindow.window }),
         ("url", { app.openURLWindow.window }), ("filters", { app.vfWindow.window }), ("about", { app.aboutWindow.window }), ("font", { app.fontPicker.window })]

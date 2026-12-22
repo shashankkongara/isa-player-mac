@@ -3,9 +3,10 @@
 //  ISA Player
 //
 //  The app icons the user can choose from (Settings > App Icon). The artwork is ISAPlayer/AppIcons/<id>.svg, a full square made by
-//  isa-lab/app-icons/make.py; the shape, edge light and shadow of a Mac icon are added here.
+//  isa-lab/app-icons/make.py; the shape, edge light and shadow of a Mac icon are added here. Each icon keeps the user's own changes
+//  to it (ISAIconStyle, `isaAppIconStyle.<id>`); ISAIconArt applies them and ISAIconMotion moves the icon in the Dock.
 //
-//  The Gem is the icon the app is built with, so choosing it only takes the custom icon away. Any other choice is set on the
+//  The Gem is the icon the app is built with, so choosing it unchanged only takes the custom icon away. Any other choice is set on the
 //  app itself, like pasting a picture in Finder's Get Info: it shows in the Dock (open or not), Finder and Spotlight. An update
 //  replaces the app and with it the custom icon; `applySaved` puts it back at the next launch.
 //
@@ -34,9 +35,6 @@ struct ISAAppIcon: Equatable {
   static let standard = gems[0]
 
   private static let key = "isaAppIcon"
-  private static let queue = DispatchQueue(label: "com.isaplayer.app.icon", qos: .userInitiated)
-  /// Counts choices, so of several quick ones only the last is set.
-  private static var turn = 0
 
   static var current: ISAAppIcon {
     let id = UserDefaults.standard.string(forKey: key)
@@ -45,72 +43,117 @@ struct ISAAppIcon: Equatable {
 
   static func choose(_ icon: ISAAppIcon) {
     if icon == standard { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set(icon.id, forKey: key) }
-    NotificationCenter.default.post(name: .isaAppIconChanged, object: nil)
-    apply(icon)
+    changed()
   }
 
-  /// After the launch: puts the chosen icon back if an update took it away.
+  // MARK: The user's changes
+
+  private static var styles: [String: ISAIconStyle] = [:]
+  private var styleKey: String { "isaAppIconStyle.\(id)" }
+
+  var style: ISAIconStyle {
+    if let s = ISAAppIcon.styles[id] { return s }
+    let s = UserDefaults.standard.string(forKey: styleKey).flatMap { try? JSONDecoder().decode(ISAIconStyle.self, from: Data($0.utf8)) } ?? ISAIconStyle()
+    ISAAppIcon.styles[id] = s
+    return s
+  }
+
+  func edit(_ change: (inout ISAIconStyle) -> Void) {
+    var s = style
+    change(&s)
+    guard s != style else { return }
+    ISAAppIcon.styles[id] = s
+    if s == ISAIconStyle() { UserDefaults.standard.removeObject(forKey: styleKey) }
+    else if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(String(decoding: d, as: UTF8.self), forKey: styleKey) }
+    ISAAppIcon.changed()
+  }
+
+  // MARK: Setting it
+
+  private static var later: Timer?
+  private static func changed() {
+    NotificationCenter.default.post(name: .isaAppIconChanged, object: nil)
+    // A slider sends many changes: the Dock and Finder get the last one.
+    later?.invalidate()
+    let t = Timer(timeInterval: 0.35, repeats: false) { _ in
+      apply()
+      ISAIconMotion.shared.update()
+    }
+    RunLoop.main.add(t, forMode: .common)
+    later = t
+  }
+
+  /// Nothing to set: the app was built with this icon.
+  private static var isBuiltIn: Bool { current == standard && current.style.still == ISAIconStyle() }
+
+  /// After the launch: puts the chosen icon back if an update took it away, and starts its animation.
   static func applySaved() {
-    let icon = current
-    if (icon != standard) != hasCustomIcon { apply(icon) }
+    if isBuiltIn == hasCustomIcon { apply() }
+    ISAIconMotion.shared.update()
+    ISAIconMotion.shared.moment()
   }
 
   /// A custom icon is a hidden file with this name inside the app.
   private static var hasCustomIcon: Bool { FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Icon\r") }
 
-  private static func apply(_ icon: ISAAppIcon) {
-    turn += 1
-    let mine = turn
-    queue.async {
-      let image = icon == standard ? nil : icon.image(size: 512)
-      DispatchQueue.main.async {
-        guard mine == turn else { return }
-        if icon != standard, image == nil { Logger.log("App icon \(icon.id) could not be drawn", level: .error); return }
-        if !NSWorkspace.shared.setIcon(image, forFile: Bundle.main.bundlePath, options: []) {
-          Logger.log("The app icon could not be saved on the app; it shows until ISA Player quits", level: .warning)
-        }
-        // The Dock keeps the picture it has for an open app, so it is told as well.
-        NSApp.applicationIconImage = image
-      }
+  private static func apply() {
+    let icon = current, image = isBuiltIn ? nil : icon.image(size: 512, style: icon.style.still)
+    if !isBuiltIn, image == nil { Logger.log("App icon \(icon.id) could not be drawn", level: .error); return }
+    if !NSWorkspace.shared.setIcon(image, forFile: Bundle.main.bundlePath, options: []) {
+      Logger.log("The app icon could not be saved on the app; it shows until ISA Player quits", level: .warning)
     }
+    // The Dock keeps the picture it has for an open app, so it is told as well.
+    NSApp.applicationIconImage = image
   }
 
   // MARK: Drawing
 
-  /// Draws the pictures for the Settings page away from the main thread.
+  // Main thread only: drawn on another thread while the playback bar was on screen, icons got stray pixels and bands in them.
+
+  /// Draws a picture for the Settings page a moment later, so the page itself opens at once.
   func thumbnail(size: CGFloat, done: @escaping (NSImage?) -> Void) {
-    ISAAppIcon.queue.async {
-      let i = image(size: size)
-      DispatchQueue.main.async { done(i) }
-    }
+    let s = style.still
+    DispatchQueue.main.async { done(image(size: size, style: s)) }
   }
 
   /// The finished icon at 1x and 2x, on the grid Mac icons use (the shape fills 824 of 1024).
-  func image(size: CGFloat) -> NSImage? {
-    guard let url = Bundle.main.url(forResource: id, withExtension: "svg", subdirectory: "AppIcons"), let art = NSImage(contentsOf: url) else { return nil }
+  func image(size: CGFloat, style: ISAIconStyle) -> NSImage? {
+    guard let art = ISAIconArt(id: id), let drawing = NSImage(data: Data(art.svg(style).utf8)) else { return nil }
     let out = NSImage(size: NSSize(width: size, height: size))
-    for scale in [2, 1] as [CGFloat] {
-      let px = Int(size * scale)
-      guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                       isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB),
-            let g = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+    for px in [Int(size * 2), Int(size)] {
+      guard let rep = ISAAppIcon.bitmap(drawing, pixels: px) else { return nil }
       rep.size = out.size
-      NSGraphicsContext.saveGraphicsState()
-      NSGraphicsContext.current = g
-      draw(art, in: g.cgContext, k: size / 1024)
-      NSGraphicsContext.restoreGraphicsState()
       out.addRepresentation(rep)
     }
     return out
   }
 
-  private func draw(_ art: NSImage, in c: CGContext, k: CGFloat) {
-    let r = CGRect(x: 100 * k, y: 100 * k, width: 824 * k, height: 824 * k), shape = ISAAppIcon.shape(in: r)
+  /// One step of an animation.
+  static func picture(_ art: ISAIconArt, _ style: ISAIconStyle, phase: Double, pixels: Int) -> NSImage? {
+    guard let drawing = NSImage(data: Data(art.svg(style, phase: phase).utf8)), let rep = bitmap(drawing, pixels: pixels) else { return nil }
+    let out = NSImage(size: NSSize(width: pixels / 2, height: pixels / 2))
+    rep.size = out.size
+    out.addRepresentation(rep)
+    return out
+  }
+
+  private static func bitmap(_ drawing: NSImage, pixels px: Int) -> NSBitmapImageRep? {
+    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                     isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB),
+          let g = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = g
+    draw(drawing, in: g.cgContext, k: CGFloat(px) / 1024)
+    NSGraphicsContext.restoreGraphicsState()
+    return rep
+  }
+
+  /// `k`: pixels for each of the 1024 units.
+  private static func draw(_ art: NSImage, in c: CGContext, k: CGFloat) {
+    let r = CGRect(x: 100 * k, y: 100 * k, width: 824 * k, height: 824 * k), shape = shape(in: r)
     c.interpolationQuality = .high
     c.saveGState()
-    // Shadows are measured in pixels, not points.
-    let px = abs(c.userSpaceToDeviceSpaceTransform.d)
-    c.setShadow(offset: CGSize(width: 0, height: -10 * k * px), blur: 24 * k * px, color: CGColor(gray: 0, alpha: 0.3))
+    c.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 24 * k, color: CGColor(gray: 0, alpha: 0.3))
     c.addPath(shape)
     c.setFillColor(CGColor(gray: 0, alpha: 1))
     c.fillPath()

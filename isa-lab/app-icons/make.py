@@ -52,6 +52,26 @@ def halo(G,sigma,paint,op,n=60,dy=0,reach=3.0):
         out+=f'<path d="{play(cx,cy,R+2*lo,cr+lo)}" opacity="{k:.4f}"/>'
     return f'<g transform="translate(0,{dy})" fill="{paint}">{out}</g>'
 
+# ---- the parts the app can change (Settings > App Icon > Customise; read by ISAIconArt.swift)
+class Art:
+    def __init__(self,defs,glow,shape,light,outline,spot,accent): self.__dict__.update(locals())
+    def body(self,bg=True): return (BG if bg else '')+f'<g id="art">{self.glow}<g id="shape">{self.shape}</g>{self.light}</g>'
+def part(id,strength,b): return f'<g id="{id}" opacity="{strength}">{b}</g>'
+def along(G,t):
+    """The point t (0 to 1) round a rounded triangle, from its right corner over the top edge, and the direction there.
+    ISAIconArt.edge does the same."""
+    cx,cy,R,cr=G; h=R-2*cr; side=h*math.sqrt(3); arc=cr*math.radians(120); s=(t%1)*3*(side+arc)+arc/2
+    i=int(s//(side+arc))%3; s-=(s//(side+arc))*(side+arc); a=(0,240,120)[i]
+    c=lambda a:(cx+h*math.cos(math.radians(a)),cy+h*math.sin(math.radians(a)))
+    if s<arc: n=a+60-math.degrees(s/cr); p=c(a); return p[0]+cr*math.cos(math.radians(n)),p[1]+cr*math.sin(math.radians(n)),n-90
+    n=a-60; p,q=c(a),c(a-120); f=(s-arc)/side
+    return p[0]+(q[0]-p[0])*f+cr*math.cos(math.radians(n)),p[1]+(q[1]-p[1])*f+cr*math.sin(math.radians(n)),n-90
+def place(G,t): x,y,a=along(G,t); return f'translate({x:.1f},{y:.1f}) rotate({(a+90)%180-90:.1f})'
+def light(G,t,b,turn=True): return f'<g id="spot" transform="{place(G,t) if turn else place(G,t).split(" ")[0]}">{b}</g>'
+def star(r): k=round(r*.035,1); return f'M0,{-r}C{k},{-k} {k},{-k} {r},0C{k},{k} {k},{k} 0,{r}C{-k},{k} {-k},{k} {-r},0C{-k},{-k} {-k},{-k} 0,{-r}Z'
+GLINT=rg('fl',[(0,'#fff',.9),(.25,'#fff',.4),(1,'#fff',0)])
+SPARKLE=f'<circle r="88" fill="url(#fl)"/><path d="{star(150)}" fill="#fff"/><path d="{star(80)}" transform="rotate(45)" fill="#fff" opacity=".8"/><circle r="16" fill="#fff"/>'
+
 # ---- gems
 def mix(a,b,t): return tuple(a[i]+(b[i]-a[i])*t for i in range(3))
 def hx(c): c=c.lstrip('#'); return tuple(int(c[i:i+2],16) for i in (0,2,4))
@@ -125,13 +145,14 @@ def edge(O):
     return f'<g clip-path="url(#oc)"><path d="{O}" fill="none" stroke="url(#eg)" stroke-width="15" opacity=".5"/><path d="{O}" fill="none" stroke="url(#eg)" stroke-width="7"/></g>'
 EG=lg('eg',[(0,'#fff',.95),(.45,'#fff',.35),(.6,'#000',.05),(1,'#000',.3)])
 BG='<rect width="1024" height="1024" fill="url(#bg)"/>'
+SPOT=.105
 def ic(stops,bg,glow,shadow,cut='step',tint=None):
     d,O,b=stone(stops,cut,tint)
     if cut=='step':   # its corners are cut straight, not round
         P='M'+'L'.join('%.1f,%.1f'%q for v in ring(438,92)[1] for q in v)+'Z'; d=d.replace(O,P); b=b.replace(O,P); O=P
     d+=(rg('bg',bg,.46,.48,.72) if len(bg)>2 else lg('bg',bg))+EG
     G=(*C0,438,58)
-    return d,BG+halo(G,64,glow,.275,dy=14)+halo(G,26,shadow,.225,n=40,dy=32)+b+edge(O)
+    return Art(d+GLINT,part('glow',1,halo(G,64,glow,.275,dy=14)),halo(G,26,shadow,.225,n=40,dy=32)+b+edge(O),part('light',0,light(G,SPOT,SPARKLE,False)),G,SPOT,glow)
 tp={2:('#ff9a5a',.35),1:('#5a2bff',.35),0:('#c01aa8',.25),6:('#ff8ad0',.15)}
 GEMS={}
 L=[(0,'#fdf5ff'),(1,'#d8c6f8')]
@@ -159,34 +180,35 @@ FIRST=[
     ('M379.1,340.7L527.4,426.4L379.1,512Z', '#fff', 0.55),
 ]
 def first():
-    O=play(478,512,430,54)
-    d=lg('bg',FIRST_BG)+lg('t',[(0,'#ffe3f2'),(1,'#ff6fb8')])+f'<clipPath id="oc"><path d="{O}"/></clipPath>'+EG
+    G=(478,512,430,54); O=play(*G)
+    d=lg('bg',FIRST_BG)+lg('t',[(0,'#ffe3f2'),(1,'#ff6fb8')])+f'<clipPath id="oc"><path d="{O}"/></clipPath>'+EG+GLINT
     b=''.join(f'<path d="{p}" fill="{c}"'+(f' opacity="{o}"' if o<1 else '')+'/>' for p,c,o in FIRST)
-    return d,halo((478,512,430,54),26,'#4a1070',.2,n=40,dy=24)+f'<g clip-path="url(#oc)">{b}</g>'+edge(O)
+    # Drawn without a glow; the app can turn one on.
+    return Art(d,part('glow',0,halo(G,64,'#ff6fc0',.275,dy=14)),halo(G,26,'#4a1070',.2,n=40,dy=24)+f'<g clip-path="url(#oc)">{b}</g>'+edge(O),part('light',0,light(G,SPOT,SPARKLE,False)),G,SPOT,'#ff5fa8')
 FIRST_BG=[(0,'#f3f0ff'),(1,'#cfc6f5')]
 
 # ---- eclipses
 TG=(486,512,356,72)
 T=play(486,512,356,72)
-def eclipse(bg,rim,line,face,wide,flare=None,far=(95,.5),near=(36,.85),tight=(9,.95),streak=True,front='',veil='',fl=(662,405),fr=150,lw=9,rimv=(.9,0,.1,1)):
-    d=rg('bg',bg,.56,.45,.72) if len(bg)>2 else lg('bg',bg)
+def eclipse(bg,rim,line,face,wide,flare=None,far=(95,.5),near=(36,.85),tight=(9,.95),streak=True,front='',veil='',more='',fr=150,lw=9,rimv=(.9,0,.1,1)):
+    d=(rg('bg',bg,.56,.45,.72) if len(bg)>2 else lg('bg',bg))+f'<clipPath id="oc"><path d="{T}"/></clipPath>'+more
     d+=lg('c',rim,*rimv)+lg('k',face)
-    b=BG+halo(TG,far[0],wide,far[1])+halo(TG,near[0],'url(#c)',near[1]*.8)+halo(TG,tight[0]*1.3,'url(#c)',tight[1]*.8,n=40)
-    b+=veil
-    b+=f'<path d="{T}" fill="none" stroke="{line}" stroke-width="{lw}"/><path d="{T}" fill="url(#k)"/>'+front
-    if flare:
-        d+=rg('fl',[(0,'#fff'),(.18,'#fff',.95),(.4,flare[0],.45),(.7,flare[1],.2),(1,flare[1],0)])+lg('st',[(0,'#fff',0),(.5,'#fff',.95),(1,'#fff',0)],0,0,1,0)
-        b+=f'<g transform="translate({fl[0]},{fl[1]})"><circle r="{fr}" fill="url(#fl)"/>'+('<g transform="rotate(30)"><rect x="-250" y="-4" width="500" height="8" rx="4" fill="url(#st)"/></g>' if streak else '')+'</g>'
-    return d,b
+    b=halo(TG,far[0],wide,far[1])+halo(TG,near[0],'url(#c)',near[1]*.8)+halo(TG,tight[0]*1.3,'url(#c)',tight[1]*.8,n=40)+veil
+    shape=f'<path d="{T}" fill="none" stroke="{line}" stroke-width="{lw}"/><path d="{T}" fill="url(#k)"/>'+front
+    f0,f1=flare or (rim[0][1],rim[1][1])
+    d+=rg('fl',[(0,'#fff'),(.18,'#fff',.95),(.4,f0,.45),(.7,f1,.2),(1,f1,0)])+lg('st',[(0,'#fff',0),(.5,'#fff',.95),(1,'#fff',0)],0,0,1,0)
+    l=f'<circle r="{fr}" fill="url(#fl)"/>'+('<rect x="-250" y="-4" width="500" height="8" rx="4" fill="url(#st)"/>' if streak else '')
+    return Art(d,part('glow',1,b),shape,part('light',1 if flare else 0,light(TG,SUN,l)),TG,SUN,rim[1][1])
+SUN=min((i/2000 for i in range(700)),key=lambda t:math.dist(along(TG,t)[:2],(662,405)))   # where the light breaks through
 BK=[(0,'#17131c'),(1,'#050408')]
 ECLIPSES={}
 ECLIPSES['Eclipse']=eclipse([(0,'#2a1310'),(.55,'#0d080f'),(1,'#050409')],[(0,'#fff6e0'),(.45,'#ffb347'),(1,'#ff4a1c')],'#fff3da',BK,'#ff5a1f',('#ffe2a8','#ff9a3c'))
 # A: cold white light, no colour at all
 ECLIPSES['Silver']=eclipse([(0,'#232a3c'),(.55,'#0b0e18'),(1,'#04050a')],[(0,'#ffffff'),(.45,'#dbe4f7'),(1,'#7f93bf')],'#ffffff',[(0,'#141822'),(1,'#040509')],'#8094c4',('#eef3ff','#a9bbe6'))
 # B: only the edge facing the sun is lit
-d,b=eclipse([(0,'#1b1420'),(.6,'#0a0810'),(1,'#040307')],[(0,'#fff4d6'),(.4,'#ffc45a'),(1,'#ff7a2a')],'url(#ln)',[(0,'#19141f'),(1,'#060509')],'#ff8a34',('#ffe9b8','#ffae4a'),far=(96,.5),near=(40,1),rimv=(.85,.02,.25,.95),streak=False,fr=165,
-   veil='<rect width="1024" height="1024" fill="url(#vl)"/>')
-ECLIPSES['Crescent']=(d+lg('ln',[(0,'#fff',1),(.45,'#ffe2a0',1),(.8,'#ffb055',.3),(1,'#ffb055',.22)],.85,.02,.25,.95)+lg('vl',[(.36,'#0a0810',0),(.54,'#0a0810',.5),(.7,'#0a0810',.95),(1,'#08060d',1)],.8,.1,.25,.85),b)
+ECLIPSES['Crescent']=eclipse([(0,'#1b1420'),(.6,'#0a0810'),(1,'#040307')],[(0,'#fff4d6'),(.4,'#ffc45a'),(1,'#ff7a2a')],'url(#ln)',[(0,'#19141f'),(1,'#060509')],'#ff8a34',('#ffe9b8','#ffae4a'),far=(96,.5),near=(40,1),rimv=(.85,.02,.25,.95),streak=False,fr=165,
+   veil='<rect width="1024" height="1024" fill="url(#vl)"/>',
+   more=lg('ln',[(0,'#fff',1),(.45,'#ffe2a0',1),(.8,'#ffb055',.3),(1,'#ffb055',.22)],.85,.02,.25,.95)+lg('vl',[(.36,'#0a0810',0),(.54,'#0a0810',.5),(.7,'#0a0810',.95),(1,'#08060d',1)],.8,.1,.25,.85))
 # C: a thick band of molten light, no flare
 ECLIPSES['Ring of fire']=eclipse([(0,'#3a0d08'),(.55,'#150508'),(1,'#070205')],[(0,'#ffd24a'),(.5,'#ff8a1f'),(1,'#ff2a12')],'url(#c)',[(0,'#1a0a0c'),(1,'#070305')],'#ff3a10',None,far=(90,.6),near=(36,1),lw=64,
    front=f'<path d="{play(486,512,374,80)}" fill="none" stroke="#fff3c0" stroke-width="13" opacity=".92"/>')
@@ -200,19 +222,21 @@ ECLIPSES['Daybreak']=eclipse([(0,'#ffe9c2'),(.5,'#ffb98a'),(1,'#f0789a')],[(0,'#
 
 # ---- files
 def slug(family,name): return family if name==family.capitalize() else family+'-'+name.lower().replace(' ','-')
-def svg(d,b): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs>{d}</defs>{b}</svg>\n'
+def svg(d,b,data=''): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"{data}><defs>{d}</defs>{b}</svg>\n'
+def file(a):
+    return svg(a.defs,a.body(),f' data-outline="{",".join(map(str,a.outline))}" data-spot="{a.spot}" data-accent="{a.accent}"')
 def p3(c): return 'srgb:'+','.join('%.5f'%(v/255) for v in hx(c))+',1.00000'
 def main():
     folder=ROOT/'ISAPlayer/AppIcons'; folder.mkdir(exist_ok=True)
     for f in folder.glob('*.svg'): f.unlink()
-    d,b=first()
-    (folder/'gem.svg').write_text(svg(d,BG+b))
+    gem=first()
+    (folder/'gem.svg').write_text(file(gem))
     for family,icons in (('gem',GEMS),('eclipse',ECLIPSES)):
-        for name,(dd,bb) in icons.items(): (folder/(slug(family,name)+'.svg')).write_text(svg(dd,bb))
+        for name,a in icons.items(): (folder/(slug(family,name)+'.svg')).write_text(file(a))
     # The bundle's own icon: macOS adds the shape and its edge light, so the artwork keeps its own light and shade.
     icon=ROOT/'ISAPlayer/ISAPlayer.icon'; (icon/'Assets').mkdir(exist_ok=True)
     for f in (icon/'Assets').glob('*.svg'): f.unlink()
-    (icon/'Assets/gem.svg').write_text(svg(d,b))
+    (icon/'Assets/gem.svg').write_text(svg(gem.defs,gem.shape))
     fill={'linear-gradient':[p3(FIRST_BG[0][1]),p3(FIRST_BG[1][1])]}
     (icon/'icon.json').write_text(json.dumps({
         'fill-specializations':[{'value':fill},{'appearance':'dark','value':fill}],
@@ -220,5 +244,5 @@ def main():
                    'specular':False,'translucency':{'enabled':False,'value':0.5}}],
         'supported-platforms':{'squares':'shared'}},indent=2)+'\n')
     S=squircle()
-    (ROOT/'docs/images/icon.svg').write_text(svg(d+f'<clipPath id="sq"><path d="{S}"/></clipPath>',f'<g transform="translate(100,100) scale(.8047)" clip-path="url(#sq)">{BG+b}</g>'))
+    (ROOT/'docs/images/icon.svg').write_text(svg(gem.defs+f'<clipPath id="sq"><path d="{S}"/></clipPath>',f'<g transform="translate(100,100) scale(.8047)" clip-path="url(#sq)">{BG+gem.shape}</g>'))
 if __name__=='__main__': main()

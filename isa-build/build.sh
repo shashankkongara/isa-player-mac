@@ -30,8 +30,10 @@ if [[ ! -f deps/lib/libplacebo.387.dylib ]]; then
   exit 1
 fi
 
-# A test of Settings > App Icon leaves a custom icon on the build copy, and a bundle with one can't be signed.
+# A test of Settings > App Icon leaves a custom icon on the build copy, and a bundle with one can't be signed. The mark that says
+# "has a custom icon" goes as well: without the file it makes the app look like a plain folder.
 rm -f "$DERIVED/Build/Products/Release/$NAME.app/"$'Icon\r'
+xattr -d com.apple.FinderInfo "$DERIVED/Build/Products/Release/$NAME.app" 2>/dev/null || true
 echo "==> Building $NAME (log: build.log)"
 if ! xcodebuild -project ISAPlayer.xcodeproj -scheme ISAPlayer -configuration Release \
     -derivedDataPath "$DERIVED" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \

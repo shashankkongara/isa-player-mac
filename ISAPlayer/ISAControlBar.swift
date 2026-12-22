@@ -1042,6 +1042,10 @@ final class ISAControlBar: NSView {
       try? "\(SettingsWindow.default.windowNumber)".write(toFile: args[4], atomically: true, encoding: .utf8)
     case "appicon" where args.count > 1:
       if let i = ISAAppIcon.all.first(where: { $0.id == args[1] }) { ISAAppIcon.choose(i) }
+    case "appiconstyle" where args.count > 1:
+      // appiconstyle <the style as JSON, no spaces>|reset
+      ISAAppIcon.current.edit { $0 = (try? JSONDecoder().decode(ISAIconStyle.self, from: Data(args[1].utf8))) ?? ISAIconStyle() }
+    case "appiconreport" where args.count > 1: try? ISAIconMotion.shared.report.write(toFile: args[1], atomically: true, encoding: .utf8)
     case "theme" where args.count > 1: ISATheme.character = ISACharacter(rawValue: args[1])
     case "themepress" where args.count > 1: _ = ISAThemeStudio.current?.press(args[1].replacingOccurrences(of: "_", with: " "))
     case "themefx" where args.count > 1: ISAThemeKey(rawValue: args[1]).map(face.previewTheme)

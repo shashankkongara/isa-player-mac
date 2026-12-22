@@ -1468,6 +1468,8 @@ class MainWindowController: PlayerWindowController {
       cameraHousingWindow?.orderOut(self)
       cameraHousingWindow = nil
     }
+    // Closed in full screen, the window keeps that state, so the Dock's icon would not hear that the film is gone.
+    ISAIconMotion.shared.fullScreenChanged()
     player.stop()
     // stop tracking mouse event
     guard let w = self.window, let cv = w.contentView else { return }

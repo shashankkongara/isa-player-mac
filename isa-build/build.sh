@@ -51,6 +51,9 @@ zsh "${0:A:h}/tools/unregister.sh" "$APP"
 if (( INSTALL )); then
   rm -rf "/Applications/$NAME.app"
   ditto "$APP" "/Applications/$NAME.app"
+  # The copy keeps the build folder's old date, and with that Finder keeps showing the icon it has cached.
+  touch "/Applications/$NAME.app"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/$NAME.app" || true
   echo "==> Installed to /Applications/$NAME.app"
   if pgrep -f "/Applications/$NAME.app/Contents/MacOS" > /dev/null; then
     echo "    $NAME is open: the new version starts the next time you open it."

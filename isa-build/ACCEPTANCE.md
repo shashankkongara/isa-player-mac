@@ -54,6 +54,9 @@ The user chose to skip a repeat of the 4K60 run on a quiet Mac.
 With that change, in a window: 4K DV P5, 25 s, 0 drops, animation runs; with the unchanged Gem no timer runs. Going in and out of full
 screen was not run again with it.
 
+All of these runs used a test copy with freshly built engine libraries. The installed app keeps the libraries it had before, so the
+drop counts were not measured on exactly the installed engine.
+
 ### 22 Dec 2026 – the character themes become part of the main app (test copy of the same source, Ghost Rider on, then installed)
 
 | Check | Result | How |

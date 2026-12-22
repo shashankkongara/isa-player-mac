@@ -40,9 +40,10 @@ The table below is filled in by the latest full pass (date at the top of each se
 | subtest.sh, Sense and Sensibility from ISA Mount, full screen on the LG | pass | screenshots looked at |
 | zoomsuite.sh, letterbox clip, window | pass, 4 of 4 | one move each |
 | zoomsuite.sh, letterbox clip, full screen on the LG | one smooth move each, picture fills the screen | it says "black rows 4" when filled: the window's title strip above the screen (64 px), checked in a screenshot |
+| Sense and Sensibility 4K DV P5 from ISA Mount, full screen on the laptop, both themes, info and pill | pass, 0 drops once playing; clicks on the timeline make one glide, no pause over 45 ms | `themeperf.py`, `isa-ui themetrace`; theme 4 to 5 ms GPU |
 | 4K Dolby Vision, full screen, Isa speaking, theme on | pass, 0 drops | round5test.py |
 
-Not run: full screen on the laptop since the change of 21 Dec evening (it was in use); zoomsuite.sh on the laptop.
+Not run: zoomsuite.sh on the laptop.
 
 ### 21 Dec 2026 – character themes, while they were in a separate Beta
 

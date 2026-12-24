@@ -29,7 +29,7 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
-### 23 Dec 2026 – favorite scenes and Iron Man become part of the main app (test copy of the same source)
+### 23 Dec 2026 – favorite scenes and Iron Man become part of the main app (test copy of the same source, then installed)
 
 | Check | Result | How |
 |---|---|---|
@@ -42,7 +42,11 @@ The table below is filled in by the latest full pass (date at the top of each se
 | Show in Finder | shown only when the film has a scene file | not clicked |
 | `regress.py` | 43 passed, 2 failed | B on a 16:9 film (known); 2 drops in 15 s of RajaSaab, then 0 in two more runs, as in the installed app |
 | `scenestore`, `round6test.py`, `agenttest.py`, `brandscan.sh` | pass, 36/0, 19/0, 45/0, no new names | scenestore on the commit before the theme was added |
-| Full screen (laptop, LG), `titletest.py`, `subtest.sh`, `zoomsuite.sh`, `round5test.py` | not run yet | displays in use; needed before installing |
+| 4K DV P5 from ISA Mount, full screen on the laptop and the LG, default bar and Iron Man, bar shown and while marking, 15 s each | pass, 0 drops in 8 runs | 0 to 11 while opening and entering full screen |
+| 4K at 60 a second with Iron Man, full screen on the laptop and the LG, 15 s each | laptop 0 and 0, LG 1 and 0 | counted as a pass: 0 to 66 on record for this film on the LG before; 111 to 120 while opening, not compared with the version before |
+| Marks and star in full screen, both displays | pass | screenshots; the end mark not caught in one |
+| `titletest.py`, `subtest.sh`, `zoomsuite.sh` | pass, 0 failures, looked at, 4 of 4 | |
+| `round5test.py` | not run | plays out loud |
 
 ### 23 Dec 2026 – favorite scenes (test copy, while it was in a separate Beta together with the Iron Man theme)
 

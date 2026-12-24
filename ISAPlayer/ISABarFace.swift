@@ -497,7 +497,8 @@ final class ISABarFace: NSView {
     seekBar.skin = seek
     if let o = ISATheme.current {
       // Clear of the theme's rail, 9 of its units half high.
-      seekBar.sceneLook = .init(art: ISASceneArt(o), unit: themeUnit, knob: 10 * themeUnit)
+      let art = ISASceneArt(o)
+      seekBar.sceneLook = .init(art: art, unit: themeUnit, knob: art.knob * themeUnit)
     } else {
       // Clear of the track at its thickest and of the knob.
       let unit = max(seek.knob / 18, (seekBar.trackHeight * 0.75 + 2 * s) / 9)

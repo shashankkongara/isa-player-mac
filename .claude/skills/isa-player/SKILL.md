@@ -560,9 +560,10 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   size with nearly the same length, is offered in the list, never taken silently. Two windows with the same video share one `ISASceneList`.
 - **Another film**: `PlayerCore.fileStarted` and `stop()` close the list before the next film has a position, so a mark can't land on the wrong one.
 - **The marks** (`ISASceneArt`, placed by `ISABarSlider.layoutScenes`): a head pointing at the exact time from *outside* the scene, a post into
-  the track, a thin line above the track that joins the two. The user (23 Dec 2026): a mark stays smaller than the knob, so that it never dominates it. SVG drawn once per colour and size; no filters, the app's SVG reader has none. One design in the bar's own
-  colours (dark post on the light panel, slate instead of white there) and one per theme: barbed iron with a hot point, riveted plate with an engraved
-  arrow, lacquered plate with a reactor. Layers lie outside `art`, so they show with a theme too. Under the knob only the head is drawn; marks too close
+  the track, a thin line above the track that joins the two. The user (23 Dec 2026): a mark stays smaller than the knob, so that it never dominates it. SVG drawn once per colour and size; no filters, the app's SVG reader has none. With more than four scenes
+  each is only a line, and the one playing has marks. One design in the bar's own
+  colours (dark post on the light panel, slate instead of white there) and one per theme: glowing blade, iron plate with an engraved
+  arrow, lacquered plate with a lit arrow. Layers lie outside `art`, so they show with a theme too. Under the knob only the head is drawn; marks too close
   to each other lose a head. They are laid out again only when something changed, not with every step of the playhead.
   Look at a change without a build: `python3 isa-build/tools/scenemarks.py out.html`.
 - **Theme key**: `ISAThemeKey.scene` is number 16, the last one the shader's arrays have room for.

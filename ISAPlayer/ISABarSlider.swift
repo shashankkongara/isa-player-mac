@@ -379,7 +379,7 @@ final class ISABarSlider: NSView {
 
   private struct SceneMark { var x: CGFloat, end: Bool, first: Bool, part = ISASceneArt.Part.whole }
   private struct ScenesDrawn: Equatable {
-    var scenes: [ClosedRange<Double>], open: Double?, covered: [Bool], look: SceneLook, size: NSSize
+    var scenes: [ClosedRange<Double>], open: Double?, marks: [String], look: SceneLook, size: NSSize
   }
   private var scenesDrawn: ScenesDrawn?
   /// What is on the bar now, by kind and time, so that a mark that stays is not drawn or moved again.
@@ -398,14 +398,17 @@ final class ISABarSlider: NSView {
     var pairs: [(key: String, a: CGFloat, b: CGFloat)] = []
     var marks: [(key: String, mark: SceneMark)] = []
     if let open = openScene { marks.append(("s\(open)", SceneMark(x: x(for: open), end: false, first: true))) }
+    // Many scenes: a line for each, and marks only on the one that is playing. A row of posts would look like a fence.
+    let full = scenes.count <= 4
     for s in Set(scenes).sorted(by: { ($0.lowerBound, $0.upperBound) < ($1.lowerBound, $1.upperBound) }) {
       let a = min(x(for: s.lowerBound), t.maxX - Self.shortestScene * u), b = max(x(for: s.upperBound), a + Self.shortestScene * u)
       pairs.append(("\(s.lowerBound) \(s.upperBound)", a, b))
+      guard full || s.contains(shown) else { continue }
       marks.append(("s\(s.lowerBound)", SceneMark(x: a, end: false, first: s == scenes.last)))
       marks.append(("e\(s.upperBound)", SceneMark(x: b, end: true, first: s == scenes.last)))
     }
     // Runs with every step of the playhead: nothing to do unless the knob came to a mark or left it.
-    let now = ScenesDrawn(scenes: scenes, open: openScene, covered: marks.map { under($0.mark.x) }, look: look, size: bounds.size)
+    let now = ScenesDrawn(scenes: scenes, open: openScene, marks: marks.map { $0.key + (under($0.mark.x) ? "-" : "") }, look: look, size: bounds.size)
     guard now != scenesDrawn else { return }
     let sameBar = scenesDrawn.map { $0.look == look && $0.size == bounds.size } ?? false
     scenesDrawn = now
@@ -429,7 +432,7 @@ final class ISABarSlider: NSView {
     sceneMarks.frame = bounds
     drop(&lineLayers, except: Set(pairs.map(\.key)), lively: lively)
     drop(&markLayers, except: Set(marks.map(\.key)), lively: lively)
-    let y = bounds.midY + 9.1 * u, thick = 1.6 * u
+    let y = bounds.midY + (9.3 + look.art.lift) * u, thick = 1.8 * u
     for p in pairs {
       let isNew = lineLayers[p.key] == nil
       let l = lineLayers[p.key] ?? CALayer()

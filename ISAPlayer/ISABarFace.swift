@@ -39,6 +39,8 @@ final class ISABarFace: NSView {
     var badges: [String] = []
     var endsAt = ""
     var skip = 15
+    /// The scenes were asked for with the star; otherwise the next two stay empty.
+    var showsScenes = false
     /// Favorite scenes, and the start of one being marked: 0…1.
     var scenes: [ClosedRange<Double>] = []
     var openScene: Double?
@@ -101,7 +103,7 @@ final class ISABarFace: NSView {
     b[.pip] = ISABarButton(.pip, tip: "Mini player")
     b[.next] = ISABarButton(.next, tip: "Next")
     b[.settings] = ISABarButton(.settings, tag: Preference.ToolBarButton.settings.rawValue, tip: "Quick settings")
-    b[.scenes] = ISABarButton(.scene(on: false), tip: "Start a favorite scene")
+    b[.scenes] = ISABarButton(.scene(on: false), tip: "Show favorite scenes")
     items = b
     super.init(frame: .zero)
     wantsLayer = true
@@ -204,9 +206,9 @@ final class ISABarFace: NSView {
     b(.next).isEnabled = n.hasNext
     b(.settings).label = "Settings"
     b(.scenes).glyph = .scene(on: n.marking)
-    b(.scenes).label = n.marking ? "End scene" : "Scenes"
-    b(.scenes).tip = n.marking ? "End the scene here" : "Start a favorite scene"
-    b(.scenes).isOn = n.marking
+    b(.scenes).label = "Scenes"
+    b(.scenes).tip = n.showsScenes ? "Hide favorite scenes" : "Show favorite scenes"
+    b(.scenes).isOn = n.showsScenes
     titleLabel.stringValue = n.title
     subtitleLabel.stringValue = n.subtitle
     endsLabel.stringValue = n.endsAt

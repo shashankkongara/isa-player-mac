@@ -322,13 +322,13 @@ final class ISAControlBar: NSView {
       guard let self, self.panel === p else { return }
       self.panel = nil
       self.panelItem = nil
-      b.isOn = item == .scenes && self.face.state.marking
+      b.isOn = item == .scenes && self.face.state.showsScenes
       self.face.panelCovers(nil)
       self.refresh()
     }
     panel = p
     panelItem = item
-    // The star is lit while a scene is being marked, and only then.
+    // The star is lit while the scenes show on the seek bar, and only then.
     if item != .scenes { b.isOn = true }
     hidePreview()
     face.hideTip()
@@ -424,7 +424,7 @@ final class ISAControlBar: NSView {
 
   // MARK: Favorite scenes
 
-  @objc private func toggleScene() { player.isaScenes.toggle() }
+  @objc private func toggleScene() { player.isaScenes.toggleOnBar() }
 
   /// The scenes of this film changed, here or in another window with the same film.
   func scenesChanged() {
@@ -470,7 +470,9 @@ final class ISAControlBar: NSView {
               button: ("pencil", "Edit", { [weak self] in self?.editedScene = s.id; self?.panel?.startsAtTop = true })) { marks.go(to: s) }
       }))
     }
-    var more: [ISAMenuPanel.Item] = []
+    var more: [ISAMenuPanel.Item] = [
+      .init(title: "Show on the seek bar", detail: "Also a click on the star; off again with the next film", checked: marks.shownOnBar, symbol: "eye", staysOpen: true) { marks.shownOnBar.toggle() },
+    ]
     if let d = list.deleted.last {
       more.append(.init(title: "Undo delete", detail: "\(d.title.isEmpty ? "Scene" : d.title) · \(M.range(d))", symbol: "arrow.uturn.backward", staysOpen: true) { list.undoDelete() })
     }
@@ -700,9 +702,10 @@ final class ISAControlBar: NSView {
     s.buffered = duration > 0 && info.cacheTime > 0 ? min(1, Double(info.cacheTime) / duration) : 0
     s.chapters = duration > 0 ? info.chapters.map { $0.time.second / duration } : []
     let scenes = player.isaScenes.list
-    s.scenes = duration > 0 ? (scenes?.scenes ?? []).map { min(1, $0.start / duration)...min(1, max($0.start, $0.end) / duration) } : []
+    s.showsScenes = player.isaScenes.shownOnBar
+    s.scenes = duration > 0 && s.showsScenes ? (scenes?.scenes ?? []).map { min(1, $0.start / duration)...min(1, max($0.start, $0.end) / duration) } : []
     s.marking = scenes?.openStart != nil
-    s.openScene = duration > 0 ? scenes?.openStart.map { min(1, $0 / duration) } : nil
+    s.openScene = duration > 0 && s.showsScenes ? scenes?.openStart.map { min(1, $0 / duration) } : nil
     s.volume = min(1, info.volume / maxVolume)
     s.muted = info.isMuted || info.volume == 0
     s.hasAudio = info.aid != 0
@@ -1281,7 +1284,9 @@ final class ISAControlBar: NSView {
        player.info.chapters.count > 1 {
       text = chapter.title + "\n" + text
     }
-    if let s = scene(at: f, duration: duration), let list = player.isaScenes.list {
+    if !player.isaScenes.shownOnBar {
+      // Not a word about scenes unless they were asked for.
+    } else if let s = scene(at: f, duration: duration), let list = player.isaScenes.list {
       let name = list.title(of: s)
       text = "★ \(name.count > 26 ? name.prefix(25) + "…" : name)  \(ISASceneMarks.range(s))\n" + VideoTime(time).stringRepresentation
     } else if let a = player.isaScenes.list?.openStart, abs(a - time) < 5 / Double(max(1, seekBar.band.width)) * duration {

@@ -83,6 +83,9 @@ final class ISASceneMarks {
   private unowned let player: PlayerCore
   /// The scenes of the open file; nil for web links and while nothing is open.
   private(set) var list: ISASceneList?
+  /// The scenes are drawn on the seek bar. Never by itself, that would distract from the film: only after a click
+  /// on the star, and only for this film.
+  var shownOnBar = false { didSet { if shownOnBar != oldValue { bar?.scenesChanged() } } }
   /// Counts openings, so that a late answer for an earlier film is left out.
   private var opening = 0
   private var observer: NSObjectProtocol?
@@ -129,6 +132,7 @@ final class ISASceneMarks {
   /// Another film comes, or none: its marks must not land here. (Everything marked is already saved, or waits in the store.)
   func close() {
     opening += 1
+    shownOnBar = false
     guard list != nil else { return }
     list = nil
     bar?.scenesChanged()
@@ -182,7 +186,7 @@ final class ISASceneMarks {
   }
 
   static var howTo: String {
-    guard let a = ISASceneAction.start.shownKey, let b = ISASceneAction.end.shownKey else { return "Mark them with the star on the playback bar" }
+    guard let a = ISASceneAction.start.shownKey, let b = ISASceneAction.end.shownKey else { return "Right-click the seek bar to mark them" }
     return "Press \(a) where one starts and \(b) where it ends"
   }
 
@@ -200,8 +204,12 @@ final class ISASceneMarks {
     else { say("No scene was started", Self.howTo) }
   }
 
-  /// The button on the bar: one press starts, the next one ends.
-  func toggle() { perform(list?.openStart == nil ? .start : .end) }
+  /// The star on the bar: shows the scenes on the seek bar, and hides them again.
+  func toggleOnBar() {
+    guard let list = open() else { return }
+    shownOnBar.toggle()
+    if shownOnBar, list.scenes.isEmpty, list.openStart == nil { say("No favorite scenes yet", Self.howTo) }
+  }
 
   func go(to s: ISAScene) {
     jump(to: s.start)
@@ -215,7 +223,7 @@ final class ISASceneMarks {
   // MARK: Tests
 
   /// `script-message isa-scenes start|end|quick|next|previous|list`, `at start|end <s>`, `mark <from> <to>`, `edit <n>`, `rename <n> <text>`,
-  /// `adjust <n> start|end <±s>`, `delete <n>`, `undo`, `discard`, `accept`, `decline`, `dump <file>`. n counts from 1.
+  /// `adjust <n> start|end <±s>`, `delete <n>`, `show [off]`, `undo`, `discard`, `accept`, `decline`, `dump <file>`. n counts from 1.
   func handleMessage(_ args: [String]) {
     let n = args.count > 1 ? Int(args[1]) : nil
     let scene = n.flatMap { n in list.flatMap { $0.scenes.indices.contains(n - 1) ? $0.scenes[n - 1] : nil } }
@@ -227,13 +235,14 @@ final class ISASceneMarks {
     case "adjust" where args.count > 3:
       if let scene, let by = Double(args[3]) { args[2] == "end" ? list?.setEnd(scene.id, scene.end + by) : list?.setStart(scene.id, scene.start + by) }
     case "delete": if let scene { list?.delete(scene.id) }
+    case "show": shownOnBar = args.count < 2 || args[1] != "off"
     case "undo": list?.undoDelete()
     case "discard": list?.cancelStart()
     case "accept": list?.acceptSuggestion()
     case "decline": list?.declineSuggestion()
     case "dump" where args.count > 1:
       var out = ["file=\(player.info.currentURL?.lastPathComponent ?? "")", "now=\(now)", "ready=\(list?.isReady ?? false)", "open=\(list?.openStart.map { "\($0)" } ?? "")",
-                 "suggested=\(list?.suggestion?.scenes.count ?? 0)", "paused=\(player.info.state == .paused)"]
+                 "shown=\(shownOnBar)", "suggested=\(list?.suggestion?.scenes.count ?? 0)", "paused=\(player.info.state == .paused)"]
       out += (list?.scenes ?? []).map { "scene=\($0.start) \($0.end) \(list!.title(of: $0))" }
       try? (out.joined(separator: "\n") + "\n").write(toFile: args[1], atomically: true, encoding: .utf8)
     default: ISASceneAction(rawValue: args.first ?? "").map(perform)

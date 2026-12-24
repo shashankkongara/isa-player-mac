@@ -533,8 +533,11 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
 ## Favorite scenes (`ISASceneStore.swift`, `ISAFavoriteScenes.swift`)
 
 - **What it does**: `[` starts a scene, `]` ends it, `K` marks the last 60 s, `⌥]`/`⌥[` next and previous, `⌥K` the list. The star on
-  the bar does start and end (right click: the list); a right click on the seek bar marks at that spot (elsewhere on the bar it still
+  the bar shows and hides the scenes on the seek bar (right click: the list); a right click on the seek bar marks at that spot (elsewhere on the bar it still
   opens Quick settings). Marking never pauses or moves the film. Not the A-B loop, and it exports nothing.
+- **Hidden by default** (the user, 23 Dec 2026: no distractions while watching, most of all with a theme): strips, the open start and the scene line in the seek
+  preview appear only after a click on the star (`ISASceneMarks.shownOnBar`) and are hidden again with every film. While a scene is being marked only
+  the star's icon is filled. Never show them unasked.
 - **Keys** (`ISASceneAction`) are read before key bindings, like the zoom keys. A standard key steps aside when the user's own key bindings use
   it; a key chosen in Quick settings always wins. They are also key-binding commands (`#@iina scene-start` …). The Playback menu shows them as
   text, not as shortcuts: a menu shortcut would fire while a name is typed. `MainWindow.isaPanelHasTextFocus` covers the name field too.

@@ -23,14 +23,15 @@ final class ISABarSlider: NSView {
   var secondary: Double = 0 { didSet { if secondary != oldValue { layoutBar(duration: 0) } } }
   /// Tick marks (chapters), 0...1.
   var marks: [Double] = [] { didSet { if marks != oldValue { layoutBar(duration: 0) } } }
-  /// Favorite scenes: strips under the track, 0...1. `openScene`: start of one that has no end yet.
+  /// Favorite scenes, 0...1: a start mark, an end mark and a thin line that joins them. `openScene`: start of one that has no end yet.
   var scenes: [ClosedRange<Double>] = [] { didSet { if scenes != oldValue { layoutScenes() } } }
   var openScene: Double? { didSet { if openScene != oldValue { layoutScenes() } } }
   struct SceneLook: Equatable {
-    var color = ISABarPalette.hex(0xFFC83D)
-    var height: CGFloat = 4
-    /// From the middle of the track to the top of the strips.
-    var drop: CGFloat = 7
+    var art = ISASceneArt()
+    /// Points per unit of the marks' drawings.
+    var unit: CGFloat = 1
+    /// Half the width of the knob: a mark under it shows only its head.
+    var knob: CGFloat = 10
   }
   var sceneLook = SceneLook() { didSet { if sceneLook != oldValue { layoutScenes() } } }
   var trackHeight: CGFloat = 4 { didSet { if trackHeight != oldValue { styleLayers(); layoutBar(duration: 0) } } }
@@ -102,11 +103,9 @@ final class ISABarSlider: NSView {
   private let core = CALayer()
   private let ring = CAShapeLayer()
 
-  /// Under `art`, and shown with a character theme too.
-  private let stripEdge = CAShapeLayer()
-  private let sceneStrips = CAShapeLayer()
-  private let openStrip = CAShapeLayer()
-  private let openMark = CAShapeLayer()
+  /// Outside `art`: also shown with a character theme. The marks stand in front of the knob.
+  private let sceneLines = CALayer()
+  private let sceneMarks = CALayer()
 
   /// Where the knob is drawn (it lags `value` only while gliding).
   private var shown: Double = 0
@@ -121,18 +120,9 @@ final class ISABarSlider: NSView {
     wantsLayer = true
     layer?.masksToBounds = false
     for l in [track, buffered, hoverFill, played] { lane.addSublayer(l) }
-    for l in [stripEdge, openStrip, sceneStrips, openMark] {
-      l.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "fillColor": NSNull()]
-      l.isHidden = true
-      if l !== openMark { layer?.addSublayer(l) }
-    }
-    // A dark edge around the strips, not over them, for a bright film.
-    for l in [stripEdge, openMark] { l.strokeColor = NSColor(white: 0, alpha: 0.6).cgColor }
-    stripEdge.fillColor = nil
-    stripEdge.lineWidth = 2
-    openMark.lineWidth = 1
     layer?.addSublayer(art)
-    layer?.addSublayer(openMark)
+    layer?.addSublayer(sceneLines)
+    layer?.addSublayer(sceneMarks)
     for l in [barGlow, lane, ring, glow, knobGlow, knob] { art.addSublayer(l) }
     played.masksToBounds = true
     played.addSublayer(paint)
@@ -251,7 +241,9 @@ final class ISABarSlider: NSView {
   override func viewDidChangeBackingProperties() {
     super.viewDidChangeBackingProperties()
     let s = window?.backingScaleFactor ?? 2
-    for l in [lane, track, buffered, hoverFill, played, knob, glow, core, ring, chapterMask, stripEdge, sceneStrips, openStrip, openMark] as [CALayer] { l.contentsScale = s }
+    for l in [lane, track, buffered, hoverFill, played, knob, glow, core, ring, chapterMask] as [CALayer] { l.contentsScale = s }
+    scenesDrawn = nil
+    layoutScenes()
   }
 
   override func layout() {
@@ -385,58 +377,137 @@ final class ISABarSlider: NSView {
 
   // MARK: Favorite scenes
 
+  private struct SceneMark { var x: CGFloat, end: Bool, first: Bool, part = ISASceneArt.Part.whole }
   private struct ScenesDrawn: Equatable {
-    var scenes: [ClosedRange<Double>], open: CGFloat?, playhead: CGFloat, look: SceneLook, size: NSSize
+    var scenes: [ClosedRange<Double>], open: Double?, covered: [Bool], look: SceneLook, size: NSSize
   }
   private var scenesDrawn: ScenesDrawn?
+  /// What is on the bar now, by kind and time, so that a mark that stays is not drawn or moved again.
+  private var markLayers: [String: CALayer] = [:]
+  private var lineLayers: [String: CALayer] = [:]
 
-  /// A strip is at least this wide, so that a short scene of a long film can be seen and pointed at.
-  static let shortestScene: CGFloat = 6
+  /// A scene is drawn at least this wide (units), so that both marks of a short scene of a long film can be told apart.
+  private static let shortestScene: CGFloat = 5
+  /// Width of a head (units).
+  private static let headWidth: CGFloat = 15
 
   private func layoutScenes() {
-    // Drawn again only when something moved by half a point: this runs with every step of the playhead.
-    let open = openScene.map(x(for:)), playhead = open == nil ? 0 : (x(for: shown) * 2).rounded() / 2
-    let now = ScenesDrawn(scenes: scenes, open: open, playhead: playhead, look: sceneLook, size: bounds.size)
-    guard now != scenesDrawn, bounds.width > 1 else { return }
-    scenesDrawn = now
-    let h = sceneLook.height, y = bounds.midY - sceneLook.drop - h, t = trackRect
-    func strip(_ a: CGFloat, _ b: CGFloat) -> CGPath {
-      var r = CGRect(x: min(a, b), y: y, width: abs(b - a), height: h)
-      if r.width < Self.shortestScene { r = r.insetBy(dx: (r.width - Self.shortestScene) / 2, dy: 0) }
-      r.origin.x = min(max(r.minX, t.minX), max(t.minX, t.maxX - r.width))
-      let c = min(r.width, r.height) / 2
-      return CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil)
+    guard bounds.width > 1 else { return }
+    let look = sceneLook, u = look.unit, t = trackRect, knobX = x(for: shown)
+    func under(_ x: CGFloat) -> Bool { abs(x - knobX) < look.knob + 1.5 * u }
+    var pairs: [(key: String, a: CGFloat, b: CGFloat)] = []
+    var marks: [(key: String, mark: SceneMark)] = []
+    if let open = openScene { marks.append(("s\(open)", SceneMark(x: x(for: open), end: false, first: true))) }
+    for s in Set(scenes).sorted(by: { ($0.lowerBound, $0.upperBound) < ($1.lowerBound, $1.upperBound) }) {
+      let a = min(x(for: s.lowerBound), t.maxX - Self.shortestScene * u), b = max(x(for: s.upperBound), a + Self.shortestScene * u)
+      pairs.append(("\(s.lowerBound) \(s.upperBound)", a, b))
+      marks.append(("s\(s.lowerBound)", SceneMark(x: a, end: false, first: s == scenes.last)))
+      marks.append(("e\(s.upperBound)", SceneMark(x: b, end: true, first: s == scenes.last)))
     }
-    // Scenes that overlap: one strip with a small gap where the next one starts.
-    var parts: [(a: CGFloat, b: CGFloat)] = []
-    for s in scenes.sorted(by: { $0.lowerBound < $1.lowerBound }) {
-      let a = x(for: s.lowerBound), b = max(x(for: s.upperBound), a + Self.shortestScene)
-      guard let last = parts.last, a < last.b + 1.5 else { parts.append((a, b)); continue }
-      if a - last.a >= Self.shortestScene + 1.5 {
-        parts[parts.count - 1].b = a - 1.5
-        parts.append((a, max(b, last.b)))
-      } else {
-        parts[parts.count - 1].b = max(b, last.b)
+    // Runs with every step of the playhead: nothing to do unless the knob came to a mark or left it.
+    let now = ScenesDrawn(scenes: scenes, open: openScene, covered: marks.map { under($0.mark.x) }, look: look, size: bounds.size)
+    guard now != scenesDrawn else { return }
+    let sameBar = scenesDrawn.map { $0.look == look && $0.size == bounds.size } ?? false
+    scenesDrawn = now
+
+    // Two scenes with the same start or end share its mark.
+    var seen: Set<String> = []
+    marks = marks.filter { seen.insert($0.key).inserted }
+    // Marks close together: one keeps its head, the other is only a post. The open scene and the one named last come first.
+    var heads: [ClosedRange<CGFloat>] = []
+    for i in marks.indices.sorted(by: { marks[$0].mark.first && !marks[$1].mark.first }) {
+      let m = marks[i].mark, w = Self.headWidth * u, head = m.end ? m.x...(m.x + w) : (m.x - w)...m.x
+      let free = !heads.contains { $0.lowerBound < head.upperBound - 0.5 && head.lowerBound < $0.upperBound - 0.5 }
+      if free { heads.append(head) }
+      marks[i].mark.part = !free ? .post : under(m.x) ? .head : .whole
+    }
+
+    let lively = ISABarButton.effectsOn && window != nil && sameBar
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    sceneLines.frame = bounds
+    sceneMarks.frame = bounds
+    drop(&lineLayers, except: Set(pairs.map(\.key)), lively: lively)
+    drop(&markLayers, except: Set(marks.map(\.key)), lively: lively)
+    let y = bounds.midY - 11.4 * u, thick = 2.4 * u
+    for p in pairs {
+      let isNew = lineLayers[p.key] == nil
+      let l = lineLayers[p.key] ?? CALayer()
+      if isNew { sceneLines.addSublayer(l); lineLayers[p.key] = l }
+      l.anchorPoint = CGPoint(x: 0, y: 0)
+      l.position = CGPoint(x: p.a, y: y)
+      l.bounds = CGRect(x: 0, y: 0, width: p.b - p.a, height: thick)
+      l.backgroundColor = look.art.line.cgColor
+      l.borderColor = look.art.edge.cgColor
+      l.borderWidth = 0.5 * u
+      l.cornerRadius = thick / 2
+      if isNew, lively {
+        // Runs from the start to the end.
+        let run = CABasicAnimation(keyPath: "bounds.size.width")
+        run.fromValue = 0
+        run.duration = 0.4
+        run.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        l.add(run, forKey: "run")
       }
     }
-    let all = CGMutablePath()
-    for p in parts { all.addPath(strip(p.a, p.b)) }
-    sceneStrips.path = all
-    sceneStrips.isHidden = scenes.isEmpty
-    stripEdge.path = all
-    stripEdge.isHidden = scenes.isEmpty
-    sceneStrips.fillColor = sceneLook.color.cgColor
-    openStrip.isHidden = open == nil
-    openMark.isHidden = open == nil
-    guard let open else { return }
-    // A flag at the start, and a paler strip that grows with the film.
-    openStrip.fillColor = sceneLook.color.withAlphaComponent(0.5).cgColor
-    openStrip.path = strip(open, playhead)
-    openMark.fillColor = sceneLook.color.cgColor
-    let w = max(2, h * 0.7), top = bounds.midY + sceneLook.drop + h
-    let mark = CGMutablePath()
-    mark.addRoundedRect(in: CGRect(x: open - w / 2, y: y, width: w, height: top - y), cornerWidth: w / 2, cornerHeight: w / 2)
-    openMark.path = mark
+    let pixels = window?.backingScaleFactor ?? 2, size = ISASceneArt.size, origin = ISASceneArt.origin
+    for (key, m) in marks {
+      let isNew = markLayers[key] == nil
+      let l = markLayers[key] ?? CALayer()
+      if isNew { sceneMarks.addSublayer(l); markLayers[key] = l }
+      l.contentsScale = pixels
+      l.contents = look.art.image(m.part, end: m.end, scale: u * pixels)
+      l.anchorPoint = CGPoint(x: (m.end ? size.width - origin.x : origin.x) / size.width, y: (size.height - origin.y) / size.height)
+      l.bounds = CGRect(x: 0, y: 0, width: size.width * u, height: size.height * u)
+      l.position = CGPoint(x: m.x, y: bounds.midY)
+      if isNew, lively { land(l, m, look) }
+    }
+    CATransaction.commit()
+  }
+
+  private func drop(_ layers: inout [String: CALayer], except keep: Set<String>, lively: Bool) {
+    for (key, l) in layers where !keep.contains(key) {
+      layers[key] = nil
+      guard lively else { l.removeFromSuperlayer(); continue }
+      l.opacity = 0
+      let fade = CABasicAnimation(keyPath: "opacity")
+      fade.fromValue = 1
+      fade.duration = 0.5
+      CATransaction.begin()
+      CATransaction.setCompletionBlock { l.removeFromSuperlayer() }
+      l.add(fade, forKey: "fade")
+      CATransaction.commit()
+    }
+  }
+
+  /// A new mark: the normal one springs up, a theme's is driven into the track and glows for a moment.
+  private func land(_ l: CALayer, _ m: SceneMark, _ look: SceneLook) {
+    let u = look.unit
+    let move: CASpringAnimation
+    if look.art.kind == .plain {
+      move = CASpringAnimation(keyPath: "transform.scale")
+      move.fromValue = 0.3
+      move.damping = 13
+    } else {
+      move = CASpringAnimation(keyPath: "transform.translation.y")
+      move.fromValue = 9 * u
+      move.damping = 17
+    }
+    move.stiffness = 320
+    move.duration = min(0.7, move.settlingDuration)
+    let show = CABasicAnimation(keyPath: "opacity")
+    show.fromValue = 0
+    show.duration = 0.1
+    l.add(move, forKey: "land")
+    l.add(show, forKey: "show")
+    l.shadowColor = look.art.line.cgColor
+    l.shadowRadius = 4 * u
+    l.shadowOffset = .zero
+    let glow = CAKeyframeAnimation(keyPath: "shadowOpacity")
+    glow.values = [0, 0.9, 0]
+    glow.keyTimes = [0, 0.2, 1]
+    glow.duration = 0.9
+    l.add(glow, forKey: "glow")
   }
 
   // MARK: Changes

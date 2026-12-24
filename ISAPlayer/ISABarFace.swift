@@ -39,9 +39,7 @@ final class ISABarFace: NSView {
     var badges: [String] = []
     var endsAt = ""
     var skip = 15
-    /// The scenes were asked for with the star; otherwise the next two stay empty.
-    var showsScenes = false
-    /// Favorite scenes, and the start of one being marked: 0…1.
+    /// Favorite scenes to show, and the start of one being marked: 0…1.
     var scenes: [ClosedRange<Double>] = []
     var openScene: Double?
     /// A scene has a start and no end yet.
@@ -103,7 +101,7 @@ final class ISABarFace: NSView {
     b[.pip] = ISABarButton(.pip, tip: "Mini player")
     b[.next] = ISABarButton(.next, tip: "Next")
     b[.settings] = ISABarButton(.settings, tag: Preference.ToolBarButton.settings.rawValue, tip: "Quick settings")
-    b[.scenes] = ISABarButton(.scene(on: false), tip: "Show favorite scenes")
+    b[.scenes] = ISABarButton(.scene(on: false), tip: "Start a favorite scene")
     items = b
     super.init(frame: .zero)
     wantsLayer = true
@@ -207,8 +205,8 @@ final class ISABarFace: NSView {
     b(.settings).label = "Settings"
     b(.scenes).glyph = .scene(on: n.marking)
     b(.scenes).label = "Scenes"
-    b(.scenes).tip = n.showsScenes ? "Hide favorite scenes" : "Show favorite scenes"
-    b(.scenes).isOn = n.showsScenes
+    b(.scenes).tip = (n.marking ? "End the scene and save it" : "Start a favorite scene") + " · right-click for the list"
+    b(.scenes).isOn = n.marking
     titleLabel.stringValue = n.title
     subtitleLabel.stringValue = n.subtitle
     endsLabel.stringValue = n.endsAt
@@ -497,10 +495,14 @@ final class ISABarFace: NSView {
     seek.chapterGap = style.chapters ? 4 * s : 0
     seekBar.trackHeight = max(2, height * s * thick)
     seekBar.skin = seek
-    // Clear of the track at its thickest and of a character theme's rail (9 of its units half high).
-    let themed = ISATheme.current != nil
-    seekBar.sceneLook = .init(color: p.scene(onLight: !themed && design == .panel && theme == .light), height: max(4, 5 * s),
-                              drop: themed ? 9 * themeUnit : seekBar.trackHeight * 0.75 + max(2, 2.5 * s))
+    if let o = ISATheme.current {
+      // Clear of the theme's rail, 9 of its units half high.
+      seekBar.sceneLook = .init(art: ISASceneArt(o), unit: themeUnit, knob: 10 * themeUnit)
+    } else {
+      // Clear of the track at its thickest and of the knob.
+      let unit = max(seek.knob / 18, (seekBar.trackHeight * 0.75 + 2 * s) / 9)
+      seekBar.sceneLook = .init(art: ISASceneArt(p, onLight: design == .panel && theme == .light), unit: unit, knob: seek.knob / 2)
+    }
 
     var vol = seek
     vol.moving = false
@@ -1104,8 +1106,8 @@ final class ISABarFace: NSView {
       let n = v.engine.now[k.index]
       // Steps too small to see are left out, so the text isn't drawn again for nothing.
       let heat = (n.heat * 50).rounded() / 50
-      // The star has the scenes' own colour while they show on the seek bar.
-      let ink = k == .scene && b.isOn ? seekBar.sceneLook.color : n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(lab, hot, CGFloat(heat))
+      // The star has the marks' own light while a scene is being marked.
+      let ink = k == .scene && b.isOn ? seekBar.sceneLook.art.line : n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(lab, hot, CGFloat(heat))
       b.theme = .init(heat: heat, ink: ink, glow: accent, down: CGFloat(n.press + n.dip) * u)
     }
   }

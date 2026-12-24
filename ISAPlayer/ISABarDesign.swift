@@ -152,16 +152,6 @@ struct ISABarPalette: Equatable {
   var onAccent: NSColor {
     ISABarPalette.luminance(ISABarPalette.mix(mid, deep, 0.35)) > 0.72 ? ISABarPalette.hex(0x10131A) : .white
   }
-  /// Favorite scenes on the seek bar: gold, or pink when the bar itself is orange or yellow; darker on a light panel.
-  func scene(onLight: Bool) -> NSColor {
-    var close = false
-    if let c = mid.usingColorSpace(.sRGB), c.saturationComponent > 0.25 {
-      let d = abs(c.hueComponent * 360 - 43)
-      close = min(d, 360 - d) < 40
-    }
-    let c = ISABarPalette.hex(close ? 0xFF4FA3 : 0xFFC83D)
-    return onLight ? ISABarPalette.mix(c, .black, 0.25) : c
-  }
   /// Solid accent for ticks and switches.
   var solid: NSColor { ISABarPalette.mix(mid, deep, 0.25) }
 

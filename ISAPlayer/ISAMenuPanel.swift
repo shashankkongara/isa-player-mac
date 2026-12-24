@@ -218,7 +218,9 @@ final class ISAMenuPanel: NSView, ISASkinned {
     layoutContent()
     host.addSubview(self, positioned: .above, relativeTo: nil)
     // Bring the checked row into view.
-    if let checked = rows.first(where: { $0.item.checked }) {
+    if startsAtTop {
+      startsAtTop = false
+    } else if let checked = rows.first(where: { $0.item.checked }) {
       content.scrollToVisible(checked.frame.insetBy(dx: 0, dy: -20 * scale))
     }
     appear(from: buttonRect.midX - x)
@@ -331,6 +333,8 @@ final class ISAMenuRow: NSView, NSTextFieldDelegate {
   private var stepButtons: [ISAStepButton] = []
   private var slider: NSSlider?
   private var field: NSTextField?
+  /// What was saved from the field since the row was built.
+  private var savedText: String?
   private let fieldBox = NSView()
   private var keyMonitor: Any?
   private let onStep: () -> Void
@@ -447,14 +451,15 @@ final class ISAMenuRow: NSView, NSTextFieldDelegate {
   override var isFlipped: Bool { true }
 
   func controlTextDidEndEditing(_ note: Notification) {
-    guard let field, let f = item.field, field.stringValue != f.text else { return }
+    guard let field, let f = item.field, field.stringValue != savedText ?? f.text else { return }
+    savedText = field.stringValue
     f.save(field.stringValue)
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
     switch command {
     case #selector(NSResponder.insertNewline(_:)): break
-    case #selector(NSResponder.cancelOperation(_:)): textView.string = item.field?.text ?? ""
+    case #selector(NSResponder.cancelOperation(_:)): textView.string = savedText ?? item.field?.text ?? ""
     default: return false
     }
     window?.makeFirstResponder(nil)

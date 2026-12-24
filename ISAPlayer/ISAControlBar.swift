@@ -317,19 +317,20 @@ final class ISAControlBar: NSView {
     let p = ISAMenuPanel(title: title, sections: sections, scale: scale)
     p.rebuild = rebuild
     p.fitsRows = item == .scenes
+    p.startsAtTop = item == .scenes
     let b = button(item)
     p.onClose = { [weak self, weak p] in
       guard let self, self.panel === p else { return }
       self.panel = nil
       self.panelItem = nil
-      b.isOn = item == .scenes && self.face.state.showsScenes
+      b.isOn = item == .scenes && self.face.state.marking
       self.face.panelCovers(nil)
       self.refresh()
     }
     panel = p
     panelItem = item
-    // The star is lit while the scenes show on the seek bar, and only then.
-    if item != .scenes { b.isOn = true }
+    // The star is lit while a scene is being marked, and only then.
+    if item != .scenes { b.isOn = true } else { refresh() }
     hidePreview()
     face.hideTip()
     if let spot { pointerAnchor.setFrameOrigin(spot) }
@@ -424,7 +425,10 @@ final class ISAControlBar: NSView {
 
   // MARK: Favorite scenes
 
-  @objc private func toggleScene() { player.isaScenes.toggleOnBar() }
+  /// The star: starts a scene, and ends it.
+  @objc private func toggleScene() { player.isaScenes.star() }
+  /// The scenes show on the seek bar when that was switched on in the list, and while the list is open.
+  private var showsScenes: Bool { player.isaScenes.shownOnBar || panelItem == .scenes && isPanelOpen }
 
   /// The scenes of this film changed, here or in another window with the same film.
   func scenesChanged() {
@@ -472,7 +476,7 @@ final class ISAControlBar: NSView {
       }))
     }
     var more: [ISAMenuPanel.Item] = [
-      .init(title: "Show on the seek bar", detail: "Also a click on the star; off again with the next film", checked: marks.shownOnBar, symbol: "eye", staysOpen: true) { marks.shownOnBar.toggle() },
+      .init(title: "Show on the seek bar", detail: "Until this film is closed", checked: marks.shownOnBar, symbol: "eye", staysOpen: true) { marks.shownOnBar.toggle() },
     ]
     if let d = list.deleted.last {
       more.append(.init(title: "Undo delete", detail: "\(d.title.isEmpty ? "Scene" : d.title) · \(M.range(d))", symbol: "arrow.uturn.backward", staysOpen: true) { list.undoDelete() })
@@ -703,10 +707,10 @@ final class ISAControlBar: NSView {
     s.buffered = duration > 0 && info.cacheTime > 0 ? min(1, Double(info.cacheTime) / duration) : 0
     s.chapters = duration > 0 ? info.chapters.map { $0.time.second / duration } : []
     let scenes = player.isaScenes.list
-    s.showsScenes = player.isaScenes.shownOnBar
-    s.scenes = duration > 0 && s.showsScenes ? (scenes?.scenes ?? []).map { min(1, $0.start / duration)...min(1, max($0.start, $0.end) / duration) } : []
+    let shown = showsScenes ? scenes?.scenes ?? [] : player.isaScenes.justSaved.flatMap { scenes?.scene($0.id) }.map { [$0] } ?? []
+    s.scenes = duration > 0 ? shown.map { min(1, $0.start / duration)...min(1, max($0.start, $0.end) / duration) } : []
     s.marking = scenes?.openStart != nil
-    s.openScene = duration > 0 && s.showsScenes ? scenes?.openStart.map { min(1, $0 / duration) } : nil
+    s.openScene = duration > 0 ? scenes?.openStart.map { min(1, $0 / duration) } : nil
     s.volume = min(1, info.volume / maxVolume)
     s.muted = info.isMuted || info.volume == 0
     s.hasAudio = info.aid != 0
@@ -1285,7 +1289,7 @@ final class ISAControlBar: NSView {
        player.info.chapters.count > 1 {
       text = chapter.title + "\n" + text
     }
-    if !player.isaScenes.shownOnBar {
+    if !showsScenes {
       // Not a word about scenes unless they were asked for.
     } else if let s = scene(at: f, duration: duration), let list = player.isaScenes.list {
       let name = list.title(of: s)

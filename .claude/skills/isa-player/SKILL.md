@@ -532,12 +532,12 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
 
 ## Favorite scenes (`ISASceneStore.swift`, `ISAFavoriteScenes.swift`)
 
-- **What it does**: `[` starts a scene, `]` ends it, `K` marks the last 60 s, `⌥]`/`⌥[` next and previous, `⌥K` the list. The star on
-  the bar shows and hides the scenes on the seek bar (right click: the list); a right click on the seek bar marks at that spot (elsewhere on the bar it still
-  opens Quick settings). Marking never pauses or moves the film. Not the A-B loop, and it exports nothing.
-- **Hidden by default** (the user, 23 Dec 2026: no distractions while watching, most of all with a theme): strips, the open start and the scene line in the seek
-  preview appear only after a click on the star (`ISASceneMarks.shownOnBar`) and are hidden again with every film. While a scene is being marked only
-  the star's icon is filled. Never show them unasked.
+- **What it does**: a click on the star starts a scene and the next click ends and saves it; `[` and `]` do the same, `K` marks the last 60 s,
+  `⌥]`/`⌥[` next and previous, `⌥K` or a right click on the star the list. A right click on the seek bar marks at that spot (elsewhere on the bar it
+  still opens Quick settings). Marking never pauses or moves the film. Not the A-B loop, and it exports nothing.
+- **The bar stays clean** (the user, 23 Dec 2026: no distractions while watching, most of all with a theme). On the seek bar are only: the start mark
+  of an open scene; both marks and their line for 4 s after saving (`ISASceneMarks.justSaved`), as the sign that it was saved; all scenes while the
+  list is open, or until the film is closed when "Show on the seek bar" was switched on there (`shownOnBar`). Never show them otherwise.
 - **Keys** (`ISASceneAction`) are read before key bindings, like the zoom keys. A standard key steps aside when the user's own key bindings use
   it; a key chosen in Quick settings always wins. They are also key-binding commands (`#@iina scene-start` …). The Playback menu shows them as
   text, not as shortcuts: a menu shortcut would fire while a name is typed. `MainWindow.isaPanelHasTextFocus` covers the name field too.
@@ -559,11 +559,15 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   (`….json.damaged-<date>`) and what is sound in it is kept; if it can't be moved, it is never written over. The same name with another size, or the same
   size with nearly the same length, is offered in the list, never taken silently. Two windows with the same video share one `ISASceneList`.
 - **Another film**: `PlayerCore.fileStarted` and `stop()` close the list before the next film has a position, so a mark can't land on the wrong one.
-- **On the seek bar** (`ISABarSlider.layoutScenes`): strips *under* the track, outside `art`, so they also show with a character theme; they are drawn again only when
-  something moved. Gold, or pink when the bar is orange or yellow (`ISABarPalette.scene`).
+- **The marks** (`ISASceneArt`, placed by `ISABarSlider.layoutScenes`): a head pointing at the exact time from *outside* the scene, a post through
+  the track, a thin line that joins the two. SVG drawn once per colour and size; no filters, the app's SVG reader has none. One design in the bar's own
+  colours (dark post on the light panel, slate instead of white there) and one per theme: barbed iron with a hot point, riveted plate with an engraved
+  arrow, lacquered plate with a reactor. Layers lie outside `art`, so they show with a theme too. Under the knob only the head is drawn; marks too close
+  to each other lose a head. They are laid out again only when something changed, not with every step of the playhead.
+  Look at a change without a build: `python3 isa-build/tools/scenemarks.py out.html`.
 - **Theme key**: `ISAThemeKey.scene` is number 16, the last one the shader's arrays have room for.
 - **Tests**: `isa-build/tools/scenestore` (the store alone, also on Linux); in the app `script-message isa-scenes …` (listed at
-  `ISASceneMarks.handleMessage`), `isa-ui panel scenes`, `isa-ui rtap seek 0.5`.
+  `ISASceneMarks.handleMessage`), `isa-ui panel scenes`, `isa-ui tap scene`, `isa-ui rtap seek 0.5`.
 
 ## Character themes
 

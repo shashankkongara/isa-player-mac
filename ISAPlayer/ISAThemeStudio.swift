@@ -472,7 +472,7 @@ enum ISAThemeThumbs {
     if let n = waiting.firstIndex(where: { $0.key == key }) { waiting[n].done.append(done); return }
     waiting.append((key, {
       let size = CGSize(width: 440, height: 88), w = Double(size.width), m = w / 2, y = 58.0
-      var places = [ISAThemePlace?](repeating: nil, count: 15)
+      var places = [ISAThemePlace?](repeating: nil, count: ISAThemeKey.allCases.count)
       places[ISAThemeKey.seek.index] = ISAThemePlace(kind: 4, x: 22, y: 15, w: w - 44, h: 26)
       places[ISAThemeKey.play.index] = ISAThemePlace(kind: 2, x: m - 19, y: y - 19, w: 38, h: 38)
       for (k, s) in [(ISAThemeKey.back, -1.0), (.fwd, 1)] { places[k.index] = ISAThemePlace(kind: 1, x: m + s * 50 - 15, y: y - 15, w: 30, h: 30) }
@@ -522,7 +522,7 @@ enum ISAThemeThumbs {
     o.controls[k] = x
     let f = c.effect(k, fx), size = CGSize(width: 112, height: 50), unit: CGFloat = k.isButton ? 0.8 : 0.9
     let w = Double(size.width / unit), h = Double(size.height / unit)
-    var places = [ISAThemePlace?](repeating: nil, count: 15)
+    var places = [ISAThemePlace?](repeating: nil, count: ISAThemeKey.allCases.count)
     places[k.index] = k.isButton ? ISAThemePlace(kind: 0, x: 6, y: (h - 48) / 2 + 2, w: w - 12, h: 48, corner: 11, icon: 30)
       : ISAThemePlace(kind: k == .seek ? 4 : 5, x: 8, y: h / 2 - 8, w: w - 16, h: 26)
     let t = f.still > 0 ? f.still : min(0.62, f.window * 0.42)

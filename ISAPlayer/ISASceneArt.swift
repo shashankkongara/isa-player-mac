@@ -7,7 +7,7 @@
 //  an engraved arrow (Doom), a lacquered plate with a small reactor (Iron Man).
 //
 //  A start mark: the head points right, at the exact time, with a post through the track; an end mark is its mirror
-//  image. The heads stand outside the scene, so that the marks of a short scene don't cover each other.
+//  image. A mark is smaller than the knob (18 units), so that it never outshines it (the user, 23 Dec 2026). The heads stand outside the scene, so that the marks of a short scene don't cover each other.
 //  See them without building: python3 isa-build/tools/scenemarks.py <out.html>
 //
 
@@ -63,8 +63,8 @@ struct ISASceneArt: Equatable {
 
   /// The mark's picture in units (its own points): this size, with the exact time and the middle of the track at `origin`,
   /// counted from the top left corner of a start mark.
-  static let size = CGSize(width: 21, height: 39)
-  static let origin = CGPoint(x: 17, y: 25)
+  static let size = CGSize(width: 16, height: 27)
+  static let origin = CGPoint(x: 13, y: 20)
 
   private struct Key: Hashable { let svg: String; let end: Bool; let width: Int }
   private static var cache: [Key: CGImage] = [:]
@@ -95,9 +95,10 @@ struct ISASceneArt: Equatable {
     case .iron: (Self.ironPaints, Self.ironRim, Self.ironHead, Self.ironPost)
     case .armour: (Self.armourPaints, Self.armourRim, Self.armourHead, Self.armourPost)
     }
-    let body = switch part { case .whole: rim + stem + head; case .head: rim + head; case .post: stem }
-    var s = #"<svg xmlns="http://www.w3.org/2000/svg" width="210" height="390" viewBox="0 0 21 39"><defs>"# + paints
-      + #"</defs><g transform="translate(17 25)">"# + body + "</g></svg>"
+    func small(_ s: String) -> String { Self.headPlace + s + "</g>" }
+    let body = switch part { case .whole: small(rim) + stem + small(head); case .head: small(rim) + small(head); case .post: stem }
+    var s = #"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="270" viewBox="0 0 16 27"><defs>"# + paints
+      + #"</defs><g transform="translate(13 20)">"# + body + "</g></svg>"
     func shade(_ hex: String, _ f: CGFloat, _ add: CGFloat = 0) -> String {
       guard let c = ISABarPalette.hex(hex)?.usingColorSpace(.sRGB) else { return hex }
       func m(_ v: CGFloat) -> CGFloat { min(1, v * f + add) }
@@ -109,6 +110,9 @@ struct ISASceneArt: Equatable {
     }
     return s
   }
+
+  /// The heads below are drawn larger than they show: brought to size here, around their tips.
+  private static let headPlace = #"<g transform="translate(0 -13.2) scale(.68) translate(0 14.8)">"#
 
   // MARK: Shapes (x 0: the exact time, y 0: the middle of the track, y down)
 
@@ -125,8 +129,8 @@ struct ISASceneArt: Equatable {
     <path d="M-11.8 -20L-1.9 -14.4 -11.8 -8.8 -8.9 -14.4Z" fill="url(#n)" stroke="url(#n)" stroke-width="1.9" stroke-linejoin="round"/>
     """#
   private static let plainPost = #"""
-    <path d="M0 -19V10.5" stroke="HALO" stroke-opacity=".6" stroke-width="3.6" stroke-linecap="round"/>
-    <path d="M0 -19V10.5" stroke="POST" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M0 -16.4V4.4" stroke="HALO" stroke-opacity=".6" stroke-width="2.9" stroke-linecap="round"/>
+    <path d="M0 -16.4V4.4" stroke="POST" stroke-width="1.7" stroke-linecap="round"/>
     """#
   private static let firePaints = #"""
     <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
@@ -156,8 +160,8 @@ struct ISASceneArt: Equatable {
     <path d="M-9.7 -8.6C-6.8 -11.3 -3.6 -13.3 -.4 -14.4" fill="none" stroke="LIGHT" stroke-width=".8" stroke-opacity=".5"/>
     """#
   private static let firePost = #"""
-    <path d="M-1.3 -14.6L.6 -14.9 1.5 -13 1.1 6.5 0 12.6 -1.1 6.5Z" fill="#000" stroke="#000" stroke-width="2" stroke-linejoin="round" opacity=".66"/>
-    <path d="M-1.3 -14.6L.6 -14.9 1.5 -13 1.1 6.5 0 12.6 -1.1 6.5Z" fill="url(#p)"/>
+    <path d="M-.9 -13.1L.4 -13.3 1.05 -12 .8 -2.6 0 .6 -.8 -2.6Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-.9 -13.1L.4 -13.3 1.05 -12 .8 -2.6 0 .6 -.8 -2.6Z" fill="url(#p)"/>
     """#
   private static let ironPaints = #"""
     <linearGradient id="i" x1="0" y1="0" x2="0" y2="1">
@@ -185,9 +189,9 @@ struct ISASceneArt: Equatable {
     <circle cx="-11.9" cy="-10.8" r=".5" fill="#AEB8B3"/>
     """#
   private static let ironPost = #"""
-    <path d="M-1.5 -14.8L.4 -15.2 1.5 -13.2V9.4L0 12 -1.5 9.4Z" fill="#000" stroke="#000" stroke-width="2" stroke-linejoin="round" opacity=".66"/>
-    <path d="M-1.5 -14.8L.4 -15.2 1.5 -13.2V9.4L0 12 -1.5 9.4Z" fill="url(#p)"/>
-    <path d="M0 -11V9" stroke="MID" stroke-width="1"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-1L0 .6 -1.05 -1Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-1L0 .6 -1.05 -1Z" fill="url(#p)"/>
+    <path d="M0 -10.8V-1.2" stroke="MID" stroke-width=".8"/>
     """#
   private static let armourPaints = #"""
     <linearGradient id="l" x1="0" y1="0" x2="0" y2="1">
@@ -213,9 +217,8 @@ struct ISASceneArt: Equatable {
     <circle cx="-8" cy="-14.8" r="1.2" fill="LIGHT"/>
     """#
   private static let armourPost = #"""
-    <path d="M-1.5 -14.8L.4 -15.2 1.5 -13.2V8.6L.6 11.4H-.6L-1.5 8.6Z" fill="#000" stroke="#000" stroke-width="2" stroke-linejoin="round" opacity=".66"/>
-    <path d="M-1.5 -14.8L.4 -15.2 1.5 -13.2V8.6L.6 11.4H-.6L-1.5 8.6Z" fill="url(#t)"/>
-    <path d="M0 -10.5V8.4" stroke="#0B1626" stroke-width="1.5"/>
-    <path d="M0 -10.5V8.4" stroke="LIGHT" stroke-width=".9"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-.6L.4 .6H-.4L-1.05 -.6Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-.6L.4 .6H-.4L-1.05 -.6Z" fill="url(#t)"/>
+    <path d="M0 -10.6V-.8" stroke="LIGHT" stroke-width=".7"/>
     """#
 }

@@ -389,7 +389,7 @@ final class ISABarSlider: NSView {
   /// A scene is drawn at least this wide (units), so that both marks of a short scene of a long film can be told apart.
   private static let shortestScene: CGFloat = 5
   /// Width of a head (units).
-  private static let headWidth: CGFloat = 15
+  private static let headWidth: CGFloat = 10.5
 
   private func layoutScenes() {
     guard bounds.width > 1 else { return }
@@ -429,7 +429,7 @@ final class ISABarSlider: NSView {
     sceneMarks.frame = bounds
     drop(&lineLayers, except: Set(pairs.map(\.key)), lively: lively)
     drop(&markLayers, except: Set(marks.map(\.key)), lively: lively)
-    let y = bounds.midY - 11.4 * u, thick = 2.4 * u
+    let y = bounds.midY + 9.1 * u, thick = 1.6 * u
     for p in pairs {
       let isNew = lineLayers[p.key] == nil
       let l = lineLayers[p.key] ?? CALayer()
@@ -439,7 +439,7 @@ final class ISABarSlider: NSView {
       l.bounds = CGRect(x: 0, y: 0, width: p.b - p.a, height: thick)
       l.backgroundColor = look.art.line.cgColor
       l.borderColor = look.art.edge.cgColor
-      l.borderWidth = 0.5 * u
+      l.borderWidth = 0.3 * u
       l.cornerRadius = thick / 2
       if isNew, lively {
         // Runs from the start to the end.
@@ -490,7 +490,7 @@ final class ISABarSlider: NSView {
       move.damping = 13
     } else {
       move = CASpringAnimation(keyPath: "transform.translation.y")
-      move.fromValue = 9 * u
+      move.fromValue = 7 * u
       move.damping = 17
     }
     move.stiffness = 320
@@ -501,7 +501,7 @@ final class ISABarSlider: NSView {
     l.add(move, forKey: "land")
     l.add(show, forKey: "show")
     l.shadowColor = look.art.line.cgColor
-    l.shadowRadius = 4 * u
+    l.shadowRadius = 3 * u
     l.shadowOffset = .zero
     let glow = CAKeyframeAnimation(keyPath: "shadowOpacity")
     glow.values = [0, 0.9, 0]

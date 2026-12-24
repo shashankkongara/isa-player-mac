@@ -18,7 +18,8 @@ def mark(kind, c, x, y, k=1, end=False, part='whole'):
     global count
     count += 1
     rim, post, head = (shape[kind + n] for n in ('Rim', 'Post', 'Head'))
-    s = f'<defs>{shape[kind + "Paints"]}</defs>' + {'whole': rim + post + head, 'head': rim + head, 'post': post}[part]
+    small = lambda x: re.search(r'headPlace = #"(.*?)"#', src)[1] + x + '</g>'
+    s = f'<defs>{shape[kind + "Paints"]}</defs>' + {'whole': small(rim) + post + small(head), 'head': small(rim) + small(head), 'post': post}[part]
     c = dict(c, GLOSS=shade(c['LACQUER'], 1.5, .06), SHADE=shade(c['LACQUER'], .5), SHINE=shade(c['TRIM'], 1.1, .12), BRONZE=shade(c['TRIM'], .6))
     for n, v in c.items(): s = s.replace(f'"{n}"', f'"#{v}"')
     s = re.sub(r'(id="|url\(#)', lambda m: f'{m[1]}m{count}', s)
@@ -38,7 +39,7 @@ for i, (name, kind, c, bg) in enumerate(rows):
     out += f'<text x="20" y="{y + 22}" fill="#999">{name}</text>'
     for x, k in ((150, 3.5), (450, 2), (650, 1)):
         w = 100 if k > 3 else 60
-        out += f'<rect x="{x}" y="{m + 9 * k}" width="{w}" height="{2.4 * k}" rx="{1.2 * k}" fill="#{c["LIGHT"] if kind == "plain" else mix(c["LIGHT"], c["MID"], .4)}"/>'
+        out += f'<rect x="{x}" y="{m - 10.7 * k}" width="{w}" height="{1.6 * k}" rx="{.8 * k}" fill="#{c["LIGHT"] if kind == "plain" else mix(c["LIGHT"], c["MID"], .4)}"/>'
         out += mark(kind, c, x, m, k) + mark(kind, c, x + w, m, k, True)
     out += mark(kind, c, 770, m, part='head') + f'<circle cx="770" cy="{m}" r="9" fill="#fff"/>' + mark(kind, c, 830, m) + mark(kind, c, 836, m, end=True)
 open(sys.argv[1], 'w').write(f'<body style="margin:0;font:13px sans-serif"><svg width="900" height="{160 * len(rows)}">{out}</svg>')

@@ -55,10 +55,10 @@ enum ISABarLayout: String, CaseIterable {
 
   var defaultZones: [[ISABarItem]] {
     switch self {
-    case .pill: [[.audio, .subtitles], [.speed, .isa, .fill, .settings, .fullScreen, .pip, .next]]
-    case .info: [[], [.next, .speed, .isa, .settings], [.audio, .pip, .subtitles, .fill, .fullScreen]]
-    case .panel: [[.subtitles, .audio, .speed], [.isa, .fill, .pip, .fullScreen, .next, .settings]]
-    case .capsules: [[.next], [.audio, .subtitles, .speed], [.isa, .fill, .fullScreen, .pip, .settings]]
+    case .pill: [[.audio, .subtitles], [.speed, .isa, .scenes, .fill, .settings, .fullScreen, .pip, .next]]
+    case .info: [[.scenes], [.next, .speed, .isa, .settings], [.audio, .pip, .subtitles, .fill, .fullScreen]]
+    case .panel: [[.subtitles, .audio, .speed], [.isa, .scenes, .fill, .pip, .fullScreen, .next, .settings]]
+    case .capsules: [[.next], [.audio, .subtitles, .speed], [.isa, .scenes, .fill, .fullScreen, .pip, .settings]]
     }
   }
 
@@ -74,7 +74,7 @@ enum ISABarLayout: String, CaseIterable {
 
 /// The buttons that can be moved, shown or hidden. (Play, skips and volume are always there.)
 enum ISABarItem: String, CaseIterable, Codable {
-  case audio, subtitles, speed, isa, fill, fullScreen, pip, next, settings
+  case audio, subtitles, speed, isa, fill, fullScreen, pip, next, settings, scenes
 
   var name: String {
     switch self {
@@ -87,6 +87,7 @@ enum ISABarItem: String, CaseIterable, Codable {
     case .pip: "Mini player"
     case .next: "Next"
     case .settings: "Quick settings"
+    case .scenes: "Favorite scenes"
     }
   }
 
@@ -101,11 +102,12 @@ enum ISABarItem: String, CaseIterable, Codable {
     case .pip: .pip
     case .next: .next
     case .settings: .settings
+    case .scenes: .scene(on: false)
     }
   }
 
   /// The first to go when the window is too narrow for all of them.
-  static let dropOrder: [ISABarItem] = [.settings, .pip, .next, .speed, .fill, .isa, .audio, .subtitles, .fullScreen]
+  static let dropOrder: [ISABarItem] = [.settings, .pip, .next, .speed, .scenes, .fill, .isa, .audio, .subtitles, .fullScreen]
 }
 
 // MARK: - Colours
@@ -149,6 +151,16 @@ struct ISABarPalette: Equatable {
   /// Icon on the play button: white, or dark when the accent is nearly white.
   var onAccent: NSColor {
     ISABarPalette.luminance(ISABarPalette.mix(mid, deep, 0.35)) > 0.72 ? ISABarPalette.hex(0x10131A) : .white
+  }
+  /// Favorite scenes on the seek bar: gold, or pink when the bar itself is orange or yellow; darker on a light panel.
+  func scene(onLight: Bool) -> NSColor {
+    var close = false
+    if let c = mid.usingColorSpace(.sRGB), c.saturationComponent > 0.25 {
+      let d = abs(c.hueComponent * 360 - 43)
+      close = min(d, 360 - d) < 40
+    }
+    let c = ISABarPalette.hex(close ? 0xFF4FA3 : 0xFFC83D)
+    return onLight ? ISABarPalette.mix(c, .black, 0.25) : c
   }
   /// Solid accent for ticks and switches.
   var solid: NSColor { ISABarPalette.mix(mid, deep, 0.25) }
@@ -355,7 +367,8 @@ struct ISABarStyle: Codable, Equatable {
     var seen = Set<ISABarItem>()
     zones = zones.map { $0.filter { seen.insert($0).inserted } }
     for (z, items) in layout.defaultZones.enumerated() {
-      for item in items where !seen.contains(item) { zones[z].append(item); hidden.insert(item) }
+      // A button that is new since the layout was saved stays hidden, except the scenes': it is the only sign of a scene being marked.
+      for item in items where !seen.contains(item) { zones[z].append(item); if item != .scenes { hidden.insert(item) } }
     }
     func clamp(_ v: inout Double, _ r: ClosedRange<Double>) { v = v.isFinite ? min(r.upperBound, max(r.lowerBound, v)) : 1 }
     clamp(&background, Self.backgroundRange); clamp(&glow, Self.glowRange); clamp(&size, Self.sizeRange)

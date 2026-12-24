@@ -65,6 +65,13 @@ class KeyBindingDataLoader {
     KBI("toggle-black-bars", type: .isaCmd),
     KBI("save-downloaded-sub", type: .isaCmd),
     KBI.separator(),
+    KBI("scene-start", type: .isaCmd),
+    KBI("scene-end", type: .isaCmd),
+    KBI("scene-quick", type: .isaCmd),
+    KBI("scene-next", type: .isaCmd),
+    KBI("scene-previous", type: .isaCmd),
+    KBI("scene-list", type: .isaCmd),
+    KBI.separator(),
     KBI("write-watch-later-config"),
     KBI("stop"),
     KBI("quit")

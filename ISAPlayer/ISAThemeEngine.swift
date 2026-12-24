@@ -101,9 +101,9 @@ final class ISAThemeEngine {
   /// Doom's motes are a little paler than its light.
   private(set) var motes = ISAThemePalette.doom
 
-  private(set) var places: [ISAThemePlace?] = Array(repeating: nil, count: 15)
+  private(set) var places: [ISAThemePlace?] = Array(repeating: nil, count: ISAThemeKey.allCases.count)
   private(set) var boxes: [ISAThemeBox] = []
-  private(set) var now: [Now] = Array(repeating: Now(), count: 15)
+  private(set) var now: [Now] = Array(repeating: Now(), count: ISAThemeKey.allCases.count)
   var particles: [ISAThemeParticle] = []
 
   // What the bar tells.
@@ -155,7 +155,7 @@ final class ISAThemeEngine {
 
   func reset() {
     particles = []; trail = nil; queue = []; knob = nil; speed = 0
-    now = Array(repeating: Now(), count: 15)
+    now = Array(repeating: Now(), count: ISAThemeKey.allCases.count)
   }
 
   func set(places p: [ISAThemePlace?], boxes b: [ISAThemeBox]) {

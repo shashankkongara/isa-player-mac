@@ -19,6 +19,8 @@ enum ISABarGlyph: Hashable {
   /// Fill screen: with arrows (panel layouts) or a filled picture (title layouts); `on` = filled now.
   case fillArrows(on: Bool), fillPicture(on: Bool)
   case fullScreen, exitFullScreen, next, settings, pip
+  /// Favorite scenes: a star, filled while a scene is being marked.
+  case scene(on: Bool)
 
   private var body: String {
     switch self {
@@ -44,6 +46,7 @@ enum ISABarGlyph: Hashable {
     case .exitFullScreen: #"<path d="M8 5v4H4M20 9h-4V5M16 19v-4h4M4 15h4v4"/>"#
     case .next: #"<path d="M6 5.5v13l10-6.5z" fill="INK"/><path d="M19 5v14" stroke-width="2.2"/>"#
     case .settings: #"<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>"#
+    case .scene(let on): #"<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z""# + (on ? #" fill="INK"/>"# : "/>")
     case .pip: #"<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="12" width="6.5" height="4.5" rx="1" fill="INK"/>"#
     }
   }
@@ -366,6 +369,14 @@ final class ISABarButton: NSControl {
   override func scrollWheel(with event: NSEvent) {
     guard let onScroll else { super.scrollWheel(with: event); return }
     onScroll(event)
+  }
+
+  /// A right click on the button; not set: left to the bar (quick settings).
+  var onRightClick: (() -> Void)?
+  override func rightMouseDown(with event: NSEvent) { if onRightClick == nil { super.rightMouseDown(with: event) } }
+  override func rightMouseUp(with event: NSEvent) {
+    guard let onRightClick else { return super.rightMouseUp(with: event) }
+    onRightClick()
   }
 
   override func mouseDown(with event: NSEvent) {

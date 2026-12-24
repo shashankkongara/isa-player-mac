@@ -220,6 +220,7 @@ class PlayerCore: NSObject {
   lazy var isaAutoSubtitles = ISAAutoSubtitles(player: self)
   lazy var isaSubtitleCat = ISASubtitleCat(player: self)
   lazy var isaPreviews = ISAPreviews(player: self)
+  lazy var isaScenes = ISASceneMarks(player: self)
   lazy var isaAssistant = ISAAssistant(player: self)
   lazy var isaStreamBoost = ISAStreamBoost(player: self)
 
@@ -962,6 +963,7 @@ class PlayerCore: NSObject {
   func stop() {
     guard info.state != .shutDown else { return }
     isaPreviews.close()
+    isaScenes.close()
     isaStreamBoost.close()
     isaAssistant.fileClosed()
     savePlaybackPosition()
@@ -2089,6 +2091,7 @@ class PlayerCore: NSObject {
   func fileStarted(path: String) {
     guard info.state.active else { return }
     log("File started")
+    isaScenes.close()
 
     Task { @MainActor in
       mainWindow.liveText.clearAnalysis()
@@ -2211,6 +2214,7 @@ class PlayerCore: NSObject {
     let remaining = Preference.bool(for: .scaleRemainingTime) ?
       mpv.getDouble(MPVProperty.playtimeRemainingFull) :
       mpv.getDouble(MPVProperty.timeRemainingFull)
+    isaScenes.fileLoaded(duration: duration)
     info.videoHeight = height
     info.videoWidth = width
     info.displayWidth = 0

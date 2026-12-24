@@ -149,15 +149,10 @@ final class ISAControlBar: NSView {
       // Key frame seek: instant, also on a network drive. (Arrow keys still step exactly.)
       // Sent without waiting: on a network drive a seek can take a moment, and the bar (and the
       // whole window) must not stop moving meanwhile.
-      let target = player.isaPreviews.landingTime(for: duration * f) ?? duration * f
-      let away = abs(target - (player.info.videoPosition?.second ?? 0))
-      seekBar.value = target / duration
-      pendingSeek = PendingSeek(fraction: target / duration, at: CACurrentMediaTime(), near: min(8, max(0.5, away * 0.4)))
-      player.info.isaSeek = (target, CACurrentMediaTime())
-      player.mpv.asyncCommand(.seek, args: [String(format: "%.3f", target), "absolute+keyframes"], checkError: false,
-                              replyUserdata: 0)
+      jump(to: player.isaPreviews.landingTime(for: duration * f) ?? duration * f, exact: false)
       updatePreview()
     }
+    seekBar.onRightClick = { [unowned self] f, p in showSceneMenu(at: f, windowPoint: p) }
 
     face.volumeSlider.onDrag = { [unowned self] f in player.setVolume(f * maxVolume) }
     face.volumeSlider.onCommit = { [unowned self] f in player.setVolume(f * maxVolume) }
@@ -168,8 +163,10 @@ final class ISAControlBar: NSView {
       (button(.subtitles), #selector(showSubtitlePanel)), (button(.settings), #selector(showSettingsPanel)),
       (button(.isa), #selector(toggleAssistant)), (button(.fill), #selector(toolbar(_:))),
       (button(.fullScreen), #selector(toolbar(_:))), (button(.next), #selector(playNext)), (button(.pip), #selector(togglePIP)),
+      (button(.scenes), #selector(toggleScene)),
     ]
     for (b, action) in actions { b.target = self; b.action = action }
+    button(.scenes).onRightClick = { [unowned self] in showScenes() }
     if let center {
       center.buttons.forEach { $0.target = self }
       center.backButton.action = #selector(skipBack)
@@ -239,6 +236,17 @@ final class ISAControlBar: NSView {
 
   // MARK: Actions
 
+  /// Sends the film to `target` seconds; the knob goes there at once and waits.
+  func jump(to target: Double, exact: Bool) {
+    guard player.info.state.active, let duration = player.info.videoDuration?.second, duration > 0 else { return }
+    let away = abs(target - (player.info.videoPosition?.second ?? 0))
+    seekBar.value = target / duration
+    pendingSeek = PendingSeek(fraction: target / duration, at: CACurrentMediaTime(), near: min(8, max(0.5, away * 0.4)))
+    player.info.isaSeek = (target, CACurrentMediaTime())
+    player.mpv.asyncCommand(.seek, args: [String(format: "%.3f", target), exact ? "absolute+exact" : "absolute+keyframes"], checkError: false,
+                            replyUserdata: 0)
+  }
+
   @objc private func playPause() { player.info.state == .paused ? player.resume() : player.pause() }
   @objc private func skipBack() { skip(-ISACenterControls.skipSeconds) }
   @objc private func skipForward() { skip(ISACenterControls.skipSeconds) }
@@ -300,29 +308,34 @@ final class ISAControlBar: NSView {
 
   func closePanel(animated: Bool = true) { panel?.close(animated: animated) }
 
-  private func open(_ title: String, _ sections: [ISAMenuPanel.Section], from item: ISABarItem,
+  /// `spot`: opens there (a point in the bar) instead of over its button.
+  private func open(_ title: String, _ sections: [ISAMenuPanel.Section], from item: ISABarItem, at spot: NSPoint? = nil,
                     rebuild: (() -> [ISAMenuPanel.Section])? = nil) {
     let wasSame = panelItem == item && isPanelOpen
     closePanel(animated: !wasSame)
     guard !wasSame, let host = superview else { return }
     let p = ISAMenuPanel(title: title, sections: sections, scale: scale)
     p.rebuild = rebuild
+    p.fitsRows = item == .scenes
     let b = button(item)
     p.onClose = { [weak self, weak p] in
       guard let self, self.panel === p else { return }
       self.panel = nil
       self.panelItem = nil
-      b.isOn = false
+      b.isOn = item == .scenes && self.face.state.marking
       self.face.panelCovers(nil)
       self.refresh()
     }
     panel = p
     panelItem = item
-    b.isOn = true
+    // The star is lit while a scene is being marked, and only then.
+    if item != .scenes { b.isOn = true }
     hidePreview()
     face.hideTip()
+    if let spot { pointerAnchor.setFrameOrigin(spot) }
+    let atPointer = b.isHidden || spot != nil
     if b.isHidden, pointerAnchor.frame.origin == .zero { pointerAnchor.setFrameOrigin(NSPoint(x: bounds.midX, y: 0)) }
-    p.show(in: host, above: b.isHidden ? pointerAnchor : b, floor: { [face] x in
+    p.show(in: host, above: atPointer ? pointerAnchor : b, floor: { [face] x in
       let left = face.convert(NSPoint(x: x.lowerBound, y: 0), from: host).x
       let covered = left...(left + x.upperBound - x.lowerBound)
       face.panelCovers(covered)
@@ -407,6 +420,122 @@ final class ISAControlBar: NSView {
     ]
     open("Subtitles", [.init(items: tracks), .init(title: "In this folder", items: files), .init(title: "More", items: more)],
          from: .subtitles)
+  }
+
+  // MARK: Favorite scenes
+
+  @objc private func toggleScene() { player.isaScenes.toggle() }
+
+  /// The scenes of this film changed, here or in another window with the same film.
+  func scenesChanged() {
+    refresh()
+    guard panelItem == .scenes, let panel, isPanelOpen else { return }
+    if player.isaScenes.list == nil { closePanel() } else if !panel.isTyping { panel.reload() }
+  }
+
+  /// The scene whose page the panel shows, nil: all of them.
+  private var editedScene: String?
+
+  func showScenes(editing id: String? = nil) {
+    guard player.isaScenes.list != nil else { player.isaScenes.perform(.list); return }
+    editedScene = id
+    open("Favorite scenes", sceneSections(), from: .scenes) { [weak self] in self?.sceneSections() ?? [] }
+  }
+
+  private func sceneSections() -> [ISAMenuPanel.Section] {
+    guard let list = player.isaScenes.list else { return [] }
+    if let id = editedScene, let s = list.scene(id) { return scenePage(list, s) }
+    editedScene = nil
+    let marks = player.isaScenes, now = marks.now, M = ISASceneMarks.self
+    var sections: [ISAMenuPanel.Section] = []
+    if let found = list.suggestion {
+      let n = found.scenes.count
+      sections.append(.init(title: "Is this the same film?", items: [
+        .init(title: n == 1 ? "Yes, use its scene" : "Yes, use its \(n) scenes", detail: "Saved for “\(found.file.name)”", symbol: "questionmark.circle", staysOpen: true) { list.acceptSuggestion() },
+        .init(title: "No, it's another film", symbol: "xmark", staysOpen: true) { list.declineSuggestion() },
+      ]))
+    }
+    if let a = list.openStart {
+      sections.append(.init(title: "Not finished", items: [
+        .init(title: "End the scene here", detail: "It started at \(M.time(a))", symbol: "star.fill", staysOpen: true, value: ISASceneAction.end.shownKey) { marks.perform(.end) },
+        .init(title: "Go to its start", symbol: "arrow.uturn.backward") { marks.jump(to: a) },
+        .init(title: "Discard it", symbol: "xmark", staysOpen: true) { list.cancelStart() },
+      ]))
+    }
+    if list.scenes.isEmpty {
+      sections.append(.init(items: [.init(title: "No scenes yet", detail: M.howTo, symbol: "star", staysOpen: true)]))
+    } else {
+      sections.append(.init(title: list.scenes.count == 1 ? "1 scene" : "\(list.scenes.count) scenes", items: list.scenes.map { s in
+        .init(title: list.title(of: s), detail: "\(M.range(s)) · \(M.length(s))", checked: s.start <= now && now < s.end, symbol: "play.fill",
+              button: ("pencil", "Edit", { [weak self] in self?.editedScene = s.id; self?.panel?.startsAtTop = true })) { marks.go(to: s) }
+      }))
+    }
+    var more: [ISAMenuPanel.Item] = []
+    if let d = list.deleted.last {
+      more.append(.init(title: "Undo delete", detail: "\(d.title.isEmpty ? "Scene" : d.title) · \(M.range(d))", symbol: "arrow.uturn.backward", staysOpen: true) { list.undoDelete() })
+    }
+    if list.openStart == nil { more.append(.init(title: ISASceneAction.start.name + " here", symbol: "star", staysOpen: true, value: ISASceneAction.start.shownKey) { marks.perform(.start) }) }
+    more.append(.init(title: ISASceneAction.quick.name, symbol: "gobackward.60", staysOpen: true, value: ISASceneAction.quick.shownKey) { marks.perform(.quick) })
+    sections.append(.init(items: more))
+    return sections
+  }
+
+  /// One scene: name, start, end.
+  private func scenePage(_ list: ISASceneList, _ s: ISAScene) -> [ISAMenuPanel.Section] {
+    let marks = player.isaScenes, id = s.id
+    func fine(_ t: Double) -> String { VideoTime(t).stringRepresentationWithPrecision(1) }
+    return [
+      .init(items: [.init(title: "All scenes", symbol: "chevron.left", staysOpen: true) { [weak self] in self?.editedScene = nil; self?.panel?.startsAtTop = true }]),
+      .init(items: [
+        .init(title: "Name", symbol: "character.cursor.ibeam", field: (s.title, list.title(of: s), { list.rename(id, $0) })),
+        .init(title: "Start", symbol: "arrow.right.to.line", value: fine(s.start),
+              stepper: ({ list.setStart(id, s.start - 1) }, { list.setStart(id, s.start + 1) })),
+        .init(title: "End", symbol: "arrow.left.to.line", value: fine(s.end),
+              stepper: ({ list.setEnd(id, s.end - 1) }, { list.setEnd(id, s.end + 1) })),
+        .init(title: "Start it where the film is now", symbol: "mappin", staysOpen: true) { list.setStart(id, marks.now) },
+        .init(title: "End it where the film is now", symbol: "mappin", staysOpen: true) { list.setEnd(id, marks.now) },
+      ]),
+      .init(items: [
+        .init(title: "Play from its start", symbol: "play.fill", staysOpen: true) { marks.go(to: s) },
+        .init(title: "Delete", detail: "It can be undone in the list", symbol: "trash", staysOpen: true) { [weak self] in self?.editedScene = nil; list.delete(id) },
+      ]),
+    ]
+  }
+
+  /// A right click on the seek bar: marks at that spot, whatever is playing.
+  private func showSceneMenu(at f: Double, windowPoint p: NSPoint) {
+    guard let duration = player.info.videoDuration?.second, duration > 0, let list = player.isaScenes.list else { return player.isaScenes.perform(.list) }
+    let t = duration * f, marks = player.isaScenes
+    var here: [ISAMenuPanel.Item] = [
+      .init(title: list.openStart == nil ? "Start scene here" : "Start scene here instead", symbol: "star") { marks.start(at: t) },
+      .init(title: "End scene here", detail: list.openStart.map { "It started at \(ISASceneMarks.time($0))" }, symbol: "star.fill") { marks.end(at: t) },
+    ]
+    if list.openStart != nil { here.swapAt(0, 1) }
+    var sections = [ISAMenuPanel.Section(items: here)]
+    if let s = scene(at: f, duration: duration) {
+      sections.append(.init(title: list.title(of: s), items: [
+        .init(title: "Play this scene", symbol: "play.fill") { marks.go(to: s) },
+        .init(title: "Rename or change…", symbol: "pencil") { [weak self] in DispatchQueue.main.async { self?.showScenes(editing: s.id) } },
+      ]))
+    }
+    sections.append(.init(items: [.init(title: "All scenes…", symbol: "list.star", value: ISASceneAction.list.shownKey) { [weak self] in DispatchQueue.main.async { self?.showScenes() } }]))
+    open(ISASceneMarks.time(t), sections, from: .scenes, at: convert(p, from: nil))
+  }
+
+  /// The scene under a spot of the seek bar, with a few points to spare for a short one.
+  private func scene(at f: Double, duration: Double) -> ISAScene? {
+    player.isaScenes.list?.scene(at: duration * f, slack: 4 / Double(max(1, seekBar.band.width)) * duration)
+  }
+
+  private func sceneKeySection() -> ISAMenuPanel.Section {
+    var items = ISASceneAction.allCases.map { a in
+      ISAMenuPanel.Item(title: a.name, detail: a.isTaken ? "Your key bindings use \(ISAZoomKeys.display(a.key)) for something else" : nil, symbol: "keyboard",
+                        value: a.shownKey ?? "None", recordKey: { a.setKey($0) })
+    }
+    if ISASceneAction.hasOwnKeys {
+      items.append(.init(title: "Scene keys back to standard", symbol: "arrow.counterclockwise", staysOpen: true) { ISASceneAction.resetKeys() })
+    }
+    return .init(title: "Favorite scenes: click, then press a key", items: items)
   }
 
   @objc private func showSpeedPanel() {
@@ -533,7 +662,7 @@ final class ISAControlBar: NSView {
     themeItems.append(.init(title: "Customise themes…", symbol: "paintbrush") { SettingsPageTheme.open() })
     return [.init(title: "Theme", items: themeItems), .init(title: "Picture", items: picture), .init(title: "Playback bar", items: barItems), .init(title: "Centre buttons", items: centre),
             .init(title: "Subtitles", items: subtitles),
-            .init(title: "Audio", items: audio + resets), .init(title: "More", items: window)]
+            .init(title: "Audio", items: audio + resets), sceneKeySection(), .init(title: "More", items: window)]
   }
 
   /// "Normal", "Fill screen" or a percentage of the normal picture.
@@ -570,6 +699,10 @@ final class ISAControlBar: NSView {
     s.position = pendingSeek?.fraction ?? (duration > 0 ? min(1, max(0, position / duration)) : 0)
     s.buffered = duration > 0 && info.cacheTime > 0 ? min(1, Double(info.cacheTime) / duration) : 0
     s.chapters = duration > 0 ? info.chapters.map { $0.time.second / duration } : []
+    let scenes = player.isaScenes.list
+    s.scenes = duration > 0 ? (scenes?.scenes ?? []).map { min(1, $0.start / duration)...min(1, max($0.start, $0.end) / duration) } : []
+    s.marking = scenes?.openStart != nil
+    s.openScene = duration > 0 ? scenes?.openStart.map { min(1, $0 / duration) } : nil
     s.volume = min(1, info.volume / maxVolume)
     s.muted = info.isMuted || info.volume == 0
     s.hasAudio = info.aid != 0
@@ -592,7 +725,7 @@ final class ISAControlBar: NSView {
     setTimes(&s)
     face.show(s)
     // An open panel keeps its button lit.
-    if let item = panelItem, isPanelOpen { button(item).isOn = true }
+    if let item = panelItem, item != .scenes, isPanelOpen { button(item).isOn = true }
     assistantButton.isOn = isAssistantOpen
     placeSubtitles()
   }
@@ -978,6 +1111,7 @@ final class ISAControlBar: NSView {
       case "subs": showSubtitlePanel()
       case "speed": showSpeedPanel()
       case "settings": showSettingsPanel()
+      case "scenes": showScenes()
       default: closePanel()
       }
       return
@@ -1052,8 +1186,9 @@ final class ISAControlBar: NSView {
     case "themestats" where args.count > 1:
       let v = face.themeView
       try? String(format: "gpu %.2f ms cpu %.2f ms drawn %d", v?.gpuTime ?? 0, v?.cpuTime ?? 0, v?.drawn ?? 0).write(toFile: args[1], atomically: true, encoding: .utf8)
-    case "tap" where args.count > 1:
-      // A real click, through the window: `tap <button's theme name>` or `tap seek <0…1>`.
+    case "tap" where args.count > 1, "rtap" where args.count > 1:
+      // A real click, through the window: `tap <button's theme name>` or `tap seek <0…1>`; `rtap`: with the right button.
+      let right = args[0] == "rtap"
       mainWindow.showUI()
       guard let win = window else { break }
       let spot = args[1] == "seek" ? NSPoint(x: seekBar.xInWindow(for: Double(args.dropFirst(2).first ?? "") ?? 0.5), y: face.convert(NSPoint(x: 0, y: seekBar.bandFrame.midY), to: nil).y)
@@ -1061,10 +1196,10 @@ final class ISAControlBar: NSView {
       guard let spot else { break }
       func send(_ t: NSEvent.EventType) {
         NSEvent.mouseEvent(with: t, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber, context: nil,
-                           eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0).map { NSApp.postEvent($0, atStart: false) }
+                           eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown || t == .rightMouseDown ? 1 : 0).map { NSApp.postEvent($0, atStart: false) }
       }
-      send(.leftMouseDown)
-      DispatchQueue.global().asyncAfter(deadline: .now() + 0.09) { DispatchQueue.main.async { send(.leftMouseUp) }; CFRunLoopWakeUp(CFRunLoopGetMain()) }
+      send(right ? .rightMouseDown : .leftMouseDown)
+      DispatchQueue.global().asyncAfter(deadline: .now() + 0.09) { DispatchQueue.main.async { send(right ? .rightMouseUp : .leftMouseUp) }; CFRunLoopWakeUp(CFRunLoopGetMain()) }
     case "themetrace" where args.count > 2:
       // themetrace <file> <seconds>
       face.themeView?.trace = []
@@ -1145,6 +1280,12 @@ final class ISAControlBar: NSView {
     if let chapter = player.info.getChapter(forVideoTime: VideoTime(time)), !chapter.title.isEmpty,
        player.info.chapters.count > 1 {
       text = chapter.title + "\n" + text
+    }
+    if let s = scene(at: f, duration: duration), let list = player.isaScenes.list {
+      let name = list.title(of: s)
+      text = "★ \(name.count > 26 ? name.prefix(25) + "…" : name)  \(ISASceneMarks.range(s))\n" + VideoTime(time).stringRepresentation
+    } else if let a = player.isaScenes.list?.openStart, abs(a - time) < 5 / Double(max(1, seekBar.band.width)) * duration {
+      text = "★ A scene starts here\n" + VideoTime(time).stringRepresentation
     }
     let preview = player.isaPreviews.preview(at: time)
     let image = preview.flatMap { crop($0.image) }

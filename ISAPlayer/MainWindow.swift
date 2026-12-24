@@ -11,17 +11,16 @@ import Cocoa
 class MainWindow: CommonWindow {
   var forceKeyAndMain = false
 
-  /// A text field (or the answer text) inside Isa's panel has the keyboard.
+  /// A text field (or the answer text) inside Isa's panel, or a scene's name in the list of scenes, has the keyboard.
   var isaPanelHasTextFocus: Bool {
-    guard let view = firstResponder as? NSView,
-          let panel = (windowController as? MainWindowController)?.isaControlBar?.assistantPanel else { return false }
-    return view.isDescendant(of: panel)
+    guard let view = firstResponder as? NSView, let bar = (windowController as? MainWindowController)?.isaControlBar else { return false }
+    return bar.assistantPanel.map(view.isDescendant) ?? false || bar.panel?.isTyping ?? false
   }
 
   override func keyDown(with event: NSEvent) {
     if isaPanelHasTextFocus { return }  // Never a player shortcut while typing in Isa's panel.
-    // The zoom keys (+ and − unless changed in Settings) come before key bindings and menus.
-    if let controller = windowController as? MainWindowController, controller.player.isaHandleZoomKey(event) {
+    // The zoom keys (+ and − unless changed in Settings) and the scene keys come before key bindings and menus.
+    if let controller = windowController as? MainWindowController, controller.player.isaHandleZoomKey(event) || controller.player.isaHandleSceneKey(event) {
       return
     }
     if menu?.performKeyEquivalent(with: event) == true {
@@ -47,9 +46,9 @@ class MainWindow: CommonWindow {
       responder.keyDown(with: event)
       return true
     }
-    // The zoom keys win over menu shortcuts too (a key the user chose may also be a menu's).
+    // The zoom and scene keys win over menu shortcuts too (a key the user chose may also be a menu's).
     if event.type == .keyDown, !isaPanelHasTextFocus,
-       let controller = windowController as? MainWindowController, controller.player.isaHandleZoomKey(event) {
+       let controller = windowController as? MainWindowController, controller.player.isaHandleZoomKey(event) || controller.player.isaHandleSceneKey(event) {
       return true
     }
     /// AppKit by default will prioritize menu item key equivalents over arrow key navigation

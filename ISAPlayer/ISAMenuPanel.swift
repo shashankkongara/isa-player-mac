@@ -35,6 +35,10 @@ final class ISAMenuPanel: NSView, ISASkinned {
     var slider: Slider? = nil
     /// A click on the row waits for a key and passes it here (mpv key name); Esc cancels.
     var recordKey: ((String) -> Void)? = nil
+    /// A small round button on the right with a job of its own; the panel stays open.
+    var button: (symbol: String, name: String, action: () -> Void)? = nil
+    /// The row is a text to type in, saved with Return or a click elsewhere; Esc leaves it as it was.
+    var field: (text: String, placeholder: String, save: (String) -> Void)? = nil
     var action: () -> Void = {}
   }
 
@@ -67,6 +71,14 @@ final class ISAMenuPanel: NSView, ISASkinned {
 
   /// Rebuilds the sections after a choice that keeps the panel open (to show the new state).
   var rebuild: (() -> [Section])?
+  /// The panel grows and shrinks with its rows.
+  var fitsRows = false
+  /// Set before `reload` when other rows come: they are shown from the top.
+  var startsAtTop = false
+  /// The keyboard writes into one of the rows.
+  var isTyping: Bool { (window?.firstResponder as? NSText)?.isDescendant(of: self) ?? false }
+  private func endTyping() { if isTyping { window?.makeFirstResponder(nil) } }
+  private var limits: (low: CGFloat, height: CGFloat) = (0, 0)
 
   init(title: String, sections: [Section], scale: CGFloat) {
     self.scale = scale
@@ -162,12 +174,15 @@ final class ISAMenuPanel: NSView, ISASkinned {
     // Let the player apply the change first.
     DispatchQueue.main.async { [weak self] in
       guard let self, !self.isClosing else { return }
-      let scrollY = self.scroll.contentView.bounds.origin.y
+      self.endTyping()
+      let scrollY = self.startsAtTop ? 0 : self.scroll.contentView.bounds.origin.y
+      self.startsAtTop = false
       self.content.subviews.forEach { $0.removeFromSuperview() }
       self.rows = []
       self.build(rebuild())
+      if self.fitsRows { self.setHeight() }
       self.layoutContent()
-      self.scroll.contentView.scroll(to: NSPoint(x: 0, y: scrollY))
+      self.scroll.contentView.scroll(to: NSPoint(x: 0, y: max(0, min(scrollY, self.contentHeight - self.scroll.frame.height))))
     }
   }
 
@@ -197,14 +212,9 @@ final class ISAMenuPanel: NSView, ISASkinned {
     let margin = round(12 * scale)
     let x = min(max(margin, buttonRect.midX - width / 2), host.bounds.width - width - margin)
     let floor = floorOver(x...(x + width))
-    let headingHeight = round(44 * scale)
-    let maxHeight = max(round(140 * scale), host.bounds.height - floor - round(56 * scale))
-    let height = min(maxHeight, headingHeight + contentHeight + pad)
-    frame = NSRect(x: x, y: floor + round(6 * scale), width: width, height: height)
-    effect.frame = bounds
-    heading.frame = NSRect(x: round(18 * scale), y: height - headingHeight + round(12 * scale),
-                           width: width - round(36 * scale), height: round(22 * scale))
-    scroll.frame = NSRect(x: 0, y: pad / 2, width: width, height: height - headingHeight - pad / 2)
+    limits = (floor + round(6 * scale), max(round(140 * scale), host.bounds.height - floor - round(56 * scale)))
+    frame = NSRect(x: x, y: limits.low, width: width, height: 0)
+    setHeight()
     layoutContent()
     host.addSubview(self, positioned: .above, relativeTo: nil)
     // Bring the checked row into view.
@@ -213,6 +223,16 @@ final class ISAMenuPanel: NSView, ISASkinned {
     }
     appear(from: buttonRect.midX - x)
     installMonitor()
+  }
+
+  private func setHeight() {
+    let headingHeight = round(44 * scale), width = frame.width
+    let height = min(limits.height, headingHeight + contentHeight + pad)
+    frame = NSRect(x: frame.minX, y: limits.low, width: width, height: height)
+    effect.frame = bounds
+    heading.frame = NSRect(x: round(18 * scale), y: height - headingHeight + round(12 * scale),
+                           width: width - round(36 * scale), height: round(22 * scale))
+    scroll.frame = NSRect(x: 0, y: pad / 2, width: width, height: height - headingHeight - pad / 2)
   }
 
   private func appear(from originX: CGFloat) {
@@ -238,6 +258,7 @@ final class ISAMenuPanel: NSView, ISASkinned {
 
   func close(animated: Bool = true) {
     guard !isClosing else { return }
+    endTyping()
     isClosing = true
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
@@ -269,7 +290,7 @@ final class ISAMenuPanel: NSView, ISASkinned {
       guard let self, !self.isClosing else { return event }
       if event.type == .keyDown {
         if ISAMenuPanel.recordingKey { return event }
-        if event.keyCode == 53 { self.close(); return nil }   // Esc
+        if event.keyCode == 53, !self.isTyping { self.close(); return nil }   // Esc
         return event
       }
       guard event.window === self.window else { self.close(); return event }
@@ -286,7 +307,9 @@ final class ISAMenuPanel: NSView, ISASkinned {
   }
 
   // Clicks inside the panel stay inside it.
-  override func mouseDown(with event: NSEvent) {}
+  override func mouseDown(with event: NSEvent) { endTyping() }
+  override func rightMouseDown(with event: NSEvent) {}
+  override func rightMouseUp(with event: NSEvent) {}
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override var mouseDownCanMoveWindow: Bool { false }
 }
@@ -297,7 +320,7 @@ final class ISAFlippedView: NSView {
 
 // MARK: - Row
 
-final class ISAMenuRow: NSView {
+final class ISAMenuRow: NSView, NSTextFieldDelegate {
   let item: ISAMenuPanel.Item
   private let scale: CGFloat
   private let onPick: (ISAMenuRow) -> Void
@@ -307,6 +330,7 @@ final class ISAMenuRow: NSView {
   private let valueLabel: NSTextField?
   private var stepButtons: [ISAStepButton] = []
   private var slider: NSSlider?
+  private var field: NSTextField?
   private var keyMonitor: Any?
   private let onStep: () -> Void
 
@@ -316,13 +340,13 @@ final class ISAMenuRow: NSView {
   }
   var preferredWidth: CGFloat {
     let text = max(titleLabel.intrinsicContentSize.width, detailLabel?.intrinsicContentSize.width ?? 0)
-    return ceil(text) + round(58 * scale) + trailingWidth
+    return max(ceil(text) + round(58 * scale) + trailingWidth, field == nil ? 0 : round(330 * scale))
   }
 
   private var trailingWidth: CGFloat {
     var w: CGFloat = 0
     if let valueLabel { w += ceil(valueLabel.intrinsicContentSize.width) + round(12 * scale) }
-    if !stepButtons.isEmpty { w += round(2 * 30 * scale + 6 * scale) }
+    if !stepButtons.isEmpty { w += round((CGFloat(stepButtons.count) * 36 - 6) * scale) }
     return w
   }
 
@@ -362,6 +386,30 @@ final class ISAMenuRow: NSView {
         stepButtons.append(b)
       }
     }
+    if let b = item.button {
+      let v = ISAStepButton(symbol: b.symbol, name: b.name, scale: scale) { b.action(); onStep() }
+      addSubview(v)
+      stepButtons.append(v)
+    }
+    if let f = item.field {
+      let v = NSTextField(string: f.text)
+      v.placeholderAttributedString = NSAttributedString(string: f.placeholder, attributes: [.font: NSFont.systemFont(ofSize: round(14 * scale)), .foregroundColor: ISASkin.soft])
+      v.font = .systemFont(ofSize: round(14 * scale))
+      v.textColor = ISASkin.ink
+      v.isBordered = false
+      v.focusRingType = .none
+      v.drawsBackground = true
+      v.backgroundColor = ISASkin.ink.withAlphaComponent(0.1)
+      v.wantsLayer = true
+      v.layer?.cornerRadius = 6 * scale
+      v.usesSingleLineMode = true
+      v.cell?.isScrollable = true
+      v.appearance = NSAppearance(named: .darkAqua)
+      v.setAccessibilityLabel(item.title)
+      v.delegate = self
+      addSubview(v)
+      field = v
+    }
     if let spec = item.slider {
       let sl = NSSlider(value: spec.value, minValue: spec.range.lowerBound, maxValue: spec.range.upperBound,
                         target: self, action: #selector(sliderMoved(_:)))
@@ -395,6 +443,21 @@ final class ISAMenuRow: NSView {
   required init?(coder: NSCoder) { fatalError() }
 
   override var isFlipped: Bool { true }
+
+  func controlTextDidEndEditing(_ note: Notification) {
+    guard let field, let f = item.field, field.stringValue != f.text else { return }
+    f.save(field.stringValue)
+  }
+
+  func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+    switch command {
+    case #selector(NSResponder.insertNewline(_:)): break
+    case #selector(NSResponder.cancelOperation(_:)): textView.string = item.field?.text ?? ""
+    default: return false
+    }
+    window?.makeFirstResponder(nil)
+    return true
+  }
 
   @objc private func sliderMoved(_ sender: NSSlider) {
     guard let spec = item.slider else { return }
@@ -454,6 +517,14 @@ final class ISAMenuRow: NSView {
       mark.frame = NSRect(x: round(10 * scale), y: top + (titleHeight - m) / 2, width: m, height: m)
       return
     }
+    if let field {
+      let h = round(26 * scale), th = ceil(titleLabel.intrinsicContentSize.height), tw = ceil(titleLabel.intrinsicContentSize.width) + 2, m = round(18 * scale)
+      titleLabel.frame = NSRect(x: left, y: (bounds.height - th) / 2, width: tw, height: th)
+      let x = left + tw + round(12 * scale)
+      field.frame = NSRect(x: x, y: (bounds.height - h) / 2, width: bounds.width - x - round(8 * scale), height: h)
+      mark.frame = NSRect(x: round(10 * scale), y: (bounds.height - m) / 2, width: m, height: m)
+      return
+    }
     // Right side: steppers, then the value to their left.
     var right = bounds.width - round(8 * scale)
     let bs = round(30 * scale)
@@ -499,12 +570,12 @@ final class ISAMenuRow: NSView {
     }
   }
 
-  override func mouseEntered(with event: NSEvent) { if item.stepper == nil, item.slider == nil { highlight(0.12, duration: 0.08) } }
+  override func mouseEntered(with event: NSEvent) { if item.stepper == nil, item.slider == nil, item.field == nil { highlight(0.12, duration: 0.08) } }
   override func mouseExited(with event: NSEvent) { highlight(0, duration: 0.18) }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func mouseDown(with event: NSEvent) {
-    guard item.stepper == nil, item.slider == nil else { return }
+    guard item.stepper == nil, item.slider == nil, item.field == nil else { return }
     if item.recordKey != nil {
       highlight(0.2, duration: 0.05)
       startRecording()
@@ -529,7 +600,7 @@ final class ISAStepButton: NSView {
   private let action: () -> Void
   private let image: NSImageView
 
-  init(symbol: String, scale: CGFloat, action: @escaping () -> Void) {
+  init(symbol: String, name: String? = nil, scale: CGFloat, action: @escaping () -> Void) {
     self.action = action
     let config = NSImage.SymbolConfiguration(pointSize: round(12 * scale), weight: .bold)
     image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?.withSymbolConfiguration(config) ?? NSImage())
@@ -539,7 +610,8 @@ final class ISAStepButton: NSView {
     layer?.backgroundColor = NSColor(white: 1, alpha: 0.14).cgColor
     addSubview(image)
     setAccessibilityRole(.button)
-    setAccessibilityLabel(symbol == "plus" ? "More" : "Less")
+    setAccessibilityLabel(name ?? (symbol == "plus" ? "More" : "Less"))
+    toolTip = name
   }
 
   required init?(coder: NSCoder) { fatalError() }

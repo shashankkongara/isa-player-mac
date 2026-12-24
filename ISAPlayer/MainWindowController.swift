@@ -3135,6 +3135,8 @@ class MainWindowController: PlayerWindowController {
       menuToggleLiveText(.dummy)
     case .toggleBlackBars:
       player.toggleBlackBars()
+    case .sceneStart, .sceneEnd, .sceneQuick, .sceneNext, .scenePrevious, .sceneList:
+      ISASceneAction(rawValue: String(cmd.rawValue.dropFirst("scene-".count))).map(player.isaScenes.perform)
     default:
       break
     }

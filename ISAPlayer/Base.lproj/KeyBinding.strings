@@ -46,6 +46,12 @@
 "iina.sub-panel" = "Subtitle panel";
 "iina.playlist-panel" = "Playlist panel";
 "iina.chapter-panel" = "Chapter panel";
+"iina.scene-start" = "Start a favorite scene";
+"iina.scene-end" = "End the favorite scene";
+"iina.scene-quick" = "Mark the last 60 seconds as a scene";
+"iina.scene-next" = "Next favorite scene";
+"iina.scene-previous" = "Previous favorite scene";
+"iina.scene-list" = "Show the favorite scenes";
 "iina.bigger-window" = "Bigger Window";
 "iina.smaller-window" = "Smaller Window";
 "iina.fit-to-screen" = "Fit to Screen";

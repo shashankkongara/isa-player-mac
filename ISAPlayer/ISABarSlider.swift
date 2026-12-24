@@ -23,6 +23,16 @@ final class ISABarSlider: NSView {
   var secondary: Double = 0 { didSet { if secondary != oldValue { layoutBar(duration: 0) } } }
   /// Tick marks (chapters), 0...1.
   var marks: [Double] = [] { didSet { if marks != oldValue { layoutBar(duration: 0) } } }
+  /// Favorite scenes: strips under the track, 0...1. `openScene`: start of one that has no end yet.
+  var scenes: [ClosedRange<Double>] = [] { didSet { if scenes != oldValue { layoutScenes() } } }
+  var openScene: Double? { didSet { if openScene != oldValue { layoutScenes() } } }
+  struct SceneLook: Equatable {
+    var color = ISABarPalette.hex(0xFFC83D)
+    var height: CGFloat = 4
+    /// From the middle of the track to the top of the strips.
+    var drop: CGFloat = 7
+  }
+  var sceneLook = SceneLook() { didSet { if sceneLook != oldValue { layoutScenes() } } }
   var trackHeight: CGFloat = 4 { didSet { if trackHeight != oldValue { styleLayers(); layoutBar(duration: 0) } } }
   /// The track thickens and the knob swells under the mouse (seek bar).
   var growsOnHover = true { didSet { styleLayers(); layoutBar(duration: 0) } }
@@ -92,6 +102,11 @@ final class ISABarSlider: NSView {
   private let core = CALayer()
   private let ring = CAShapeLayer()
 
+  /// Under `art`, and shown with a character theme too.
+  private let sceneStrips = CAShapeLayer()
+  private let openStrip = CAShapeLayer()
+  private let openMark = CAShapeLayer()
+
   /// Where the knob is drawn (it lags `value` only while gliding).
   private var shown: Double = 0
   /// Pointer held down and actually moved: the knob follows it directly. A plain click instead
@@ -105,6 +120,13 @@ final class ISABarSlider: NSView {
     wantsLayer = true
     layer?.masksToBounds = false
     for l in [track, buffered, hoverFill, played] { lane.addSublayer(l) }
+    for l in [openStrip, sceneStrips, openMark] {
+      l.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "fillColor": NSNull()]
+      l.strokeColor = NSColor(white: 0, alpha: 0.6).cgColor
+      l.lineWidth = 1
+      l.isHidden = true
+      layer?.addSublayer(l)
+    }
     layer?.addSublayer(art)
     for l in [barGlow, lane, ring, glow, knobGlow, knob] { art.addSublayer(l) }
     played.masksToBounds = true
@@ -224,7 +246,7 @@ final class ISABarSlider: NSView {
   override func viewDidChangeBackingProperties() {
     super.viewDidChangeBackingProperties()
     let s = window?.backingScaleFactor ?? 2
-    for l in [lane, track, buffered, hoverFill, played, knob, glow, core, ring, chapterMask] as [CALayer] { l.contentsScale = s }
+    for l in [lane, track, buffered, hoverFill, played, knob, glow, core, ring, chapterMask, sceneStrips, openStrip, openMark] as [CALayer] { l.contentsScale = s }
   }
 
   override func layout() {
@@ -353,6 +375,49 @@ final class ISABarSlider: NSView {
     glow.transform = CATransform3DMakeScale(pressed ? 1 : 0.5, pressed ? 1 : 0.5, 1)
     glow.opacity = pressed ? 1 : 0
     CATransaction.commit()
+    layoutScenes()
+  }
+
+  // MARK: Favorite scenes
+
+  private struct ScenesDrawn: Equatable {
+    var scenes: [ClosedRange<Double>], open: CGFloat?, playhead: CGFloat, look: SceneLook, size: NSSize
+  }
+  private var scenesDrawn: ScenesDrawn?
+
+  /// A strip is at least this wide, so that a short scene of a long film can be seen and pointed at.
+  static let shortestScene: CGFloat = 6
+
+  private func layoutScenes() {
+    // Drawn again only when something moved by half a point: this runs with every step of the playhead.
+    let open = openScene.map(x(for:)), playhead = open == nil ? 0 : (x(for: shown) * 2).rounded() / 2
+    let now = ScenesDrawn(scenes: scenes, open: open, playhead: playhead, look: sceneLook, size: bounds.size)
+    guard now != scenesDrawn, bounds.width > 1 else { return }
+    scenesDrawn = now
+    let h = sceneLook.height, y = bounds.midY - sceneLook.drop - h, t = trackRect
+    func strip(_ a: CGFloat, _ b: CGFloat) -> CGPath {
+      var r = CGRect(x: min(a, b), y: y, width: abs(b - a), height: h)
+      if r.width < Self.shortestScene { r = r.insetBy(dx: (r.width - Self.shortestScene) / 2, dy: 0) }
+      r.origin.x = min(max(r.minX, t.minX), max(t.minX, t.maxX - r.width))
+      let c = min(r.width, r.height) / 2
+      return CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil)
+    }
+    let all = CGMutablePath()
+    for s in scenes { all.addPath(strip(x(for: s.lowerBound), x(for: s.upperBound))) }
+    sceneStrips.path = all
+    sceneStrips.isHidden = scenes.isEmpty
+    sceneStrips.fillColor = sceneLook.color.cgColor
+    openStrip.isHidden = open == nil
+    openMark.isHidden = open == nil
+    guard let open else { return }
+    // A flag at the start, and a paler strip that grows with the film.
+    openStrip.fillColor = sceneLook.color.withAlphaComponent(0.5).cgColor
+    openStrip.path = strip(open, playhead)
+    openMark.fillColor = sceneLook.color.cgColor
+    let w = max(2, h * 0.7), top = bounds.midY + sceneLook.drop + h
+    let mark = CGMutablePath()
+    mark.addRoundedRect(in: CGRect(x: open - w / 2, y: y, width: w, height: top - y), cornerWidth: w / 2, cornerHeight: w / 2)
+    openMark.path = mark
   }
 
   // MARK: Changes
@@ -658,6 +723,14 @@ final class ISABarSlider: NSView {
       hoverFraction = nil
       onHover?(nil)
     }
+  }
+
+  /// A right click at a spot of the bar (the seek bar's scene menu). Not set: left to the view behind.
+  var onRightClick: ((Double, NSPoint) -> Void)?
+  override func rightMouseDown(with event: NSEvent) { if onRightClick == nil { super.rightMouseDown(with: event) } }
+  override func rightMouseUp(with event: NSEvent) {
+    guard let onRightClick else { return super.rightMouseUp(with: event) }
+    onRightClick(fraction(atWindowPoint: event.locationInWindow), event.locationInWindow)
   }
 
   override func scrollWheel(with event: NSEvent) {

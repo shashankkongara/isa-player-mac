@@ -6,6 +6,8 @@
 #   ISA_DERIVED=build-test.noindex zsh isa-build/build.sh
 #                                             a test copy in another folder, leaving build.noindex
 #                                             (the copy that may be playing) alone.
+#   zsh isa-build/build.sh --scenes-beta [--install]
+#                                             "ISA Player Scenes Beta", an app of its own (until favorite scenes are merged)
 # Output goes to build.noindex/ so Spotlight doesn't list build copies next to installed apps.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,10 +20,11 @@ NAME="ISA Player"; BUNDLE_ID=com.isaplayer.app; DERIVED=${ISA_DERIVED:-build.noi
 for arg in "$@"; do
   case $arg in
     --install) INSTALL=1 ;;
+    --scenes-beta) NAME="ISA Player Scenes Beta"; BUNDLE_ID=com.isaplayer.scenesbeta; DERIVED=build-scenes.noindex ;;
     *) echo "unknown option $arg" >&2; exit 2 ;;
   esac
 done
-if [[ $INSTALL == 1 && $BUNDLE_ID != com.isaplayer.app ]]; then
+if [[ $INSTALL == 1 && $BUNDLE_ID == com.isaplayer.app.test ]]; then
   echo "A test copy (ISA_DERIVED=$DERIVED) can't be installed; build without ISA_DERIVED." >&2; exit 2
 fi
 

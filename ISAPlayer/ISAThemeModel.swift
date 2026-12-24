@@ -32,9 +32,9 @@ enum ISACharacter: String, CaseIterable {
   func signature(_ k: ISAThemeKey) -> Int { (self == .gr ? ISAThemeTables.grSignature : ISAThemeTables.ddSignature)[k.rawValue] ?? 0 }
 }
 
-/// The controls, in the order the shader knows them.
+/// The controls, in the order the shader knows them (it has room for 16).
 enum ISAThemeKey: String, CaseIterable {
-  case vol, next, speed, isa, settings, back, play, fwd, audio, subs, fill, full, pip, volS, seek
+  case vol, next, speed, isa, settings, back, play, fwd, audio, subs, fill, full, pip, volS, seek, scene
 
   var index: Int { Self.allCases.firstIndex(of: self)! }
   var isButton: Bool { self != .seek && self != .volS }
@@ -50,6 +50,7 @@ enum ISAThemeKey: String, CaseIterable {
     case .pip: .pip
     case .next: .next
     case .settings: .settings
+    case .scenes: .scene
     }
   }
 
@@ -70,6 +71,7 @@ enum ISAThemeKey: String, CaseIterable {
     case .pip: "Mini player"
     case .volS: "Volume slider"
     case .seek: "Timeline"
+    case .scene: "Favorite scenes"
     }
   }
 }

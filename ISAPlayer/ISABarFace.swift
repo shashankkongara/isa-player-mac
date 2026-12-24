@@ -39,6 +39,11 @@ final class ISABarFace: NSView {
     var badges: [String] = []
     var endsAt = ""
     var skip = 15
+    /// Favorite scenes, and the start of one being marked: 0…1.
+    var scenes: [ClosedRange<Double>] = []
+    var openScene: Double?
+    /// A scene has a start and no end yet.
+    var marking = false
   }
 
   private(set) var design: ISABarLayout
@@ -96,6 +101,7 @@ final class ISABarFace: NSView {
     b[.pip] = ISABarButton(.pip, tip: "Mini player")
     b[.next] = ISABarButton(.next, tip: "Next")
     b[.settings] = ISABarButton(.settings, tag: Preference.ToolBarButton.settings.rawValue, tip: "Quick settings")
+    b[.scenes] = ISABarButton(.scene(on: false), tip: "Start a favorite scene")
     items = b
     super.init(frame: .zero)
     wantsLayer = true
@@ -158,6 +164,8 @@ final class ISABarFace: NSView {
     if !seekBar.isDragging { seekBar.value = n.position }
     seekBar.secondary = n.buffered
     seekBar.marks = n.chapters
+    seekBar.scenes = n.scenes
+    seekBar.openScene = n.openScene
     if elapsedLabel.stringValue != n.elapsed { elapsedLabel.stringValue = n.elapsed }
     if remainingLabel.stringValue != n.remaining { remainingLabel.stringValue = n.remaining }
     playButton.glyph = n.paused ? .play : .pause
@@ -195,6 +203,10 @@ final class ISABarFace: NSView {
     b(.next).label = "Next"
     b(.next).isEnabled = n.hasNext
     b(.settings).label = "Settings"
+    b(.scenes).glyph = .scene(on: n.marking)
+    b(.scenes).label = n.marking ? "End scene" : "Scenes"
+    b(.scenes).tip = n.marking ? "End the scene here" : "Start a favorite scene"
+    b(.scenes).isOn = n.marking
     titleLabel.stringValue = n.title
     subtitleLabel.stringValue = n.subtitle
     endsLabel.stringValue = n.endsAt
@@ -483,6 +495,10 @@ final class ISABarFace: NSView {
     seek.chapterGap = style.chapters ? 4 * s : 0
     seekBar.trackHeight = max(2, height * s * thick)
     seekBar.skin = seek
+    // Clear of the track at its thickest and of a character theme's rail (9 of its units half high).
+    let themed = ISATheme.current != nil
+    seekBar.sceneLook = .init(color: p.scene(onLight: !themed && design == .panel && theme == .light), height: max(2.5, 4 * s),
+                              drop: themed ? 9 * themeUnit : seekBar.trackHeight * 0.75 + max(1.5, 2.5 * s))
 
     var vol = seek
     vol.moving = false
@@ -991,12 +1007,16 @@ final class ISABarFace: NSView {
     return [(.play, .disc), (.seek, .plate)] + (volumeSlider.isHidden ? [] : [(.volS, .plate)]) + shown.compactMap { b in themeKey(b).map { ($0, shapes[themeKind(b)]) } }
   }
 
-  private func layoutTheme() {
-    guard let v = themeView else { return }
-    // Points per unit of the theme's own drawings: its buttons are 50 high (44 in a pill, 54 on the panel, 52 in capsules).
+  /// Points per unit of the theme's own drawings: its buttons are 50 high (44 in a pill, 54 on the panel, 52 in capsules).
+  private var themeUnit: CGFloat {
     let per: CGFloat
     switch design { case .pill: per = 1.4; case .panel: per = 1.11; case .info: per = 1; case .capsules: per = 0.96 }
-    let u = max(0.05, s * CGFloat(style.buttonSize) * per)
+    return max(0.05, s * CGFloat(style.buttonSize) * per)
+  }
+
+  private func layoutTheme() {
+    guard let v = themeView else { return }
+    let u = themeUnit
     let boxes: [(NSRect, CGFloat)]
     switch design {
     case .pill: boxes = [(panel.frame, max(4, 48 * s * CGFloat(style.roundness)))]
@@ -1019,7 +1039,7 @@ final class ISABarFace: NSView {
       ISAThemePlace(kind: kind, x: Double(r.minX - x0) / k, y: Double(y1 - r.maxY) / k, w: Double(r.width) / k, h: Double(r.height) / k,
                     corner: min(Double(corner) / k, Double(r.height) / k / 2), icon: icon.map { Double($0 - x0) / k })
     }
-    var places = [ISAThemePlace?](repeating: nil, count: 15)
+    var places = [ISAThemePlace?](repeating: nil, count: ISAThemeKey.allCases.count)
     for b in shown {
       guard let key = themeKey(b) else { continue }
       let kind = themeKind(b)

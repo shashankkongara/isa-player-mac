@@ -733,6 +733,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    ISASceneStore.shared.flush()
     Logger.log("App will terminate")
     Logger.closeLogFile()
   }

@@ -40,5 +40,12 @@ enum ISACommand: String {
 
   // ISA Player
   case toggleBlackBars = "toggle-black-bars"
+  // Favorite scenes (ISASceneAction)
+  case sceneStart = "scene-start"
+  case sceneEnd = "scene-end"
+  case sceneQuick = "scene-quick"
+  case sceneNext = "scene-next"
+  case scenePrevious = "scene-previous"
+  case sceneList = "scene-list"
 
 }

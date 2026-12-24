@@ -123,7 +123,6 @@ deps/plugins
 /build.log
 /build.noindex/
 /build-test.noindex/
-/build-scenes.noindex/
 __pycache__/
 /isa-lab/theme-studio/out/
 /isa-lab/theme-studio/src/thumbs.js

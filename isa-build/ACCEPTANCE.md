@@ -29,7 +29,7 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
-### 23 Dec 2026 – favorite scenes (test copy together with the Iron Man theme; separate Beta, not merged)
+### 23 Dec 2026 – favorite scenes (test copy, while it was in a separate Beta together with the Iron Man theme)
 
 | Check | Result | How |
 |---|---|---|
@@ -47,7 +47,7 @@ The table below is filled in by the latest full pass (date at the top of each se
 | `round6test.py`, `agenttest.py` | pass, 19/0 and 45/0 | stub servers |
 | `subcheck.py` | 8 passed, 2 failed | the same two as on 22 Dec |
 | `brandscan.sh` | pass | same 140 lines as the installed app |
-| Full screen (laptop, LG), `titletest.py`, `round5test.py`, `zoomsuite.sh`, `subtest.sh` | not run | displays in use; to do before the merge |
+| Full screen (laptop, LG), `titletest.py`, `round5test.py`, `zoomsuite.sh`, `subtest.sh` | not run | displays in use; see the merge |
 
 ### 22 Dec 2026 – app icons: 18 to choose from, customising, Dock animations (test copy)
 

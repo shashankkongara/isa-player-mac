@@ -29,6 +29,21 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 23 Dec 2026 – favorite scenes and Iron Man become part of the main app (test copy of the same source)
+
+| Check | Result | How |
+|---|---|---|
+| 4K DV P5 and 4K HEVC from ISA Mount, window, default bar and Iron Man, plain and while marking | pass, 0 drops in 8 runs of 30 s | frame-drop-count |
+| 4K at 60 a second, window: Iron Man in 2 layouts, Ghost Rider, default bar | pass, 0 drops once playing | 49 while the film opened; about 70 on 20 Dec |
+| RajaSaab 4K DV, window: Iron Man in 4 layouts, Ghost Rider, Doom | pass, 0 drops once playing | drops in the first 4 s: 7 and 32, the installed app 24 and 32 |
+| Star left and right click, `[` `]` `K`, Option keys, held key, changed and reset key, typing a name, Return, Esc | pass, 22/0 | |
+| Settings > Character Themes with all four choices | pass | |
+| Less motion | pass | the player's own switches; the Mac's Reduce Motion setting not tried |
+| Show in Finder | shown only when the film has a scene file | not clicked |
+| `regress.py` | 43 passed, 2 failed | B on a 16:9 film (known); 2 drops in 15 s of RajaSaab, then 0 in two more runs, as in the installed app |
+| `scenestore`, `round6test.py`, `agenttest.py`, `brandscan.sh` | pass, 36/0, 19/0, 45/0, no new names | scenestore on the commit before the theme was added |
+| Full screen (laptop, LG), `titletest.py`, `subtest.sh`, `zoomsuite.sh`, `round5test.py` | not run yet | displays in use; needed before installing |
+
 ### 23 Dec 2026 – favorite scenes (test copy, while it was in a separate Beta together with the Iron Man theme)
 
 | Check | Result | How |

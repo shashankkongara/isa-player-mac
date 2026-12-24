@@ -4,7 +4,7 @@ h=open(OUT+'/h.html').read()
 hook=r'''<script>
 document.fonts.ready.then(function(){ setTimeout(function(){
  var spec=[], out={};
- ['gr','dd'].forEach(function(T){ ['isa','seek','volS'].forEach(function(k){ fxList(T,k).forEach(function(f){ spec.push([T,'info',k,f.id,Math.max(.25,f.win*.35)].join(':')); }); }); });
+ ['gr','dd','im'].forEach(function(T){ ['isa','seek','volS'].forEach(function(k){ fxList(T,k).forEach(function(f){ var IMT={50:.2,51:.42,52:.36,53:.2,54:.4,55:.45,56:.32,57:.25,58:.42,59:.36,60:.55,61:.3,62:.3,63:.45,80:.2,81:.3,82:.3}; spec.push([T,'info',k,f.id,(T==='im'&&IMT[f.id])?IMT[f.id]:Math.max(.25,f.win*.35)].join(':')); }); }); });
  C.manual=true; cancelAnimationFrame(C.raf);
  var cv=document.createElement('canvas'); cv.width=240; cv.height=80; var x=cv.getContext('2d');
  spec.forEach(function(s){ var p=s.split(':'), T=p[0], lay=p[1], k=p[2], fx=parseFloat(p[3]), tt=parseFloat(p[4]);

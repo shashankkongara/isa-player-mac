@@ -85,3 +85,16 @@ evenly spaced sparks, flat-coloured shapes, everything the same height.
 
 Then look at the pairs. A dial that fails is hidden for that shape: `H` everywhere, `P` plates only, `R` not on rings, `D` not on the disc
 (`AUTO` in `ld.js`, `hidden`/`platesOnly`/`notOnRings`/`notOnPlay` in the tables). The Settings page asks `ISATheme.dials(…)`.
+
+## Iron Man
+
+An engineered suit of armour. Warm metal against cold light is the signature; no helmet, face, logo, fire, runes or smoke.
+
+- **Plates:** dark candy-red lacquer over metal in a gold bezel, a centre plate that carries the label and bands above and below cut into segments, over a
+  dark cavity. Everything is a height field in the shader: effects move plates and light, the look follows from shading.
+- **Rest:** almost no light. Seams breathe, now and then a glint. Containers are gunmetal so the red stays the focus.
+- **Play:** an arc reactor with ten copper coils; it powers up on play and down to a low hum on pause.
+- **Timeline:** an armoured rail with a charged conduit and a repulsor (or small reactor) as knob.
+- **Effects:** ids 50 to 63 on buttons (51 and 58 were cut), 70 to 72 timeline, 80 to 82 volume. Default press: the plates part, light floods out, they lock.
+- **What seven review rounds taught:** light squeezed into a thin seam reads as a line, so let an effect use the whole face and hold it back softly behind the
+  label; judge over the whole press at 1x; an effect that stays under 8/10 after two honest tries is cut.

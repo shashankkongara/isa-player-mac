@@ -32,6 +32,7 @@
       if (G && !red) for (var i = 0; i < M(3); i++) P({g:6, x:(kind ? cx : p.x) + rnd(-8, 8), y:r.y + rnd(-2, 4), vx:rnd(-4, 4), vy:rnd(-14, -8), T:1, age:-.45 - i*.16, life:rnd(1.3, 1.8), s:rnd(6, 9), ph:rnd(0, 6.3)}); }
     else { s.fT = -1; s.ff = 0; s.bp = 0; s.ch = 0; s.gp = 0; s.gI = 0; s.sw = 1; }
     if (red || act === 0) return;
+    if (th === 'im') { this.imFire(k, s, g, c, f, p, r, P); return; }
     var R = g.R, ox = kind ? cx : p.x, circ = g.circ, es = this.spv(k, 1);
     var spark = (x, y, vx, vy, del, life, T) => P({g:2, x:x, y:y, vx:vx, vy:vy, T:T || rnd(.8, 1), age:-del, life:life || rnd(.2, .45), s:.35 + Math.pow(Math.random(), 2)*.7, ph:0, l:rnd(.01, .022)});
     var ember = (x, y, vx, vy, del, life, sz) => P({g:0, x:x, y:y, vx:vx, vy:vy, T:rnd(.6, .95), age:-del, life:life || rnd(.8, 1.6), s:(.35 + Math.pow(Math.random(), 2)*1.2)*(sz || 1), ph:rnd(0, 6.3), l:rnd(.01, .03), drag:2.4});
@@ -79,7 +80,7 @@
     var w = cv === 1 ? 1 - Math.pow(1 - u, 1.8) : cv === 2 ? Math.pow(u, 1.7) : cv === 3 ? (u < .3 ? u/.3*.55 : u < .75 ? .55 + (u - .3)/.45*.15 : .7 + (u - .75)/.25*.3) : u; return win*w; }
 
   tick(now){
-    var dt = this.last ? Math.min(.05, Math.max(0, now - this.last)) : 1/60; this.last = now; var red = this.reduced(); if (!red) this.T += dt; this.clock += dt;
+    var dt = this.last ? Math.min(.05, Math.max(0, now - this.last)) : 1/60; this.last = now; var red = this.reduced(); if (!red) this.T += dt; this.clock += dt; if (this.state.look === 'im' && this.imStep) this.imStep(dt, red);
     if (this.state.playing && !this.drag) { this.acc += dt; if (this.acc >= 1) { this.acc -= 1; this.t = Math.min(DUR, this.t + 1); this.timeLabels(); } }
     if (!this.stageEl) return; if (this.boundEl !== this.stageEl) this.size();
     this.frame = (this.frame || 0) + 1; if (this.frame % 30 === 0) this.measure();
@@ -96,7 +97,8 @@
         if (t > 7) { s.fT = -1; s.ff = 0; s.bp = 0; s.ch = 0; s.gp = 0; s.gI = 0; s.sw = 1; } }
       s.lit = 0;
       if (s.aT >= 0) { s.el += dt; var a = red ? s.rm : this.remap(s.el, c.dur, s.win, c.curve); s.aT = a < 0 ? 0 : a; var st2 = Math.min(c.str, 1.5);
-        if (!G && a >= 0) { var l = 0; if (red) l = s.act ? .6 : 0; else if (s.act === 1) l = clamp01(a/.06)*Math.exp(-Math.max(a - .25, 0)/.6)*.9; else if (s.act === 2) l = clamp01(a/.05)*Math.exp(-a/.6)*.7;
+        if (th === 'im' && a >= 0) s.lit = (red ? .6 : clamp01(a/.06)*Math.exp(-Math.max(a - s.win*.5, 0)/.4)*.7)*st2;
+        else if (!G && a >= 0) { var l = 0; if (red) l = s.act ? .6 : 0; else if (s.act === 1) l = clamp01(a/.06)*Math.exp(-Math.max(a - .25, 0)/.6)*.9; else if (s.act === 2) l = clamp01(a/.05)*Math.exp(-a/.6)*.7;
             else if (s.act === 4) l = a < .55 ? 0 : clamp01((a - .55)/.2)*Math.exp(-Math.max(a - .9, 0)/.7); else if (s.act >= 20) l = clamp01(a/.08)*Math.exp(-Math.max(a - s.win*.6, 0)/.4)*.6;
           s.lit = l*st2; }
         if (s.el > s.life*c.dur || (red && a < 0)) s.aT = -1; }
@@ -117,6 +119,7 @@
       var ht = G ? clamp01(s.ff*.95 + s.h*.38 + s.cT*.25 + s.on*.12 + fxh) : clamp01(s.ff*.8 + s.h*.42 + s.gI*s.gp*.3 + s.on*.15 + s.lit*.6 + fxh*.6);
       ht = clamp01(ht*(.45 + .55*Math.min(c.glow, 1.8)) + s.h*.1);
       if (Math.abs((el._h == null ? -1 : el._h) - ht) > .004) { el.style.setProperty('--heat', ht.toFixed(3)); el._h = ht; } if (Math.abs((el._p == null ? -1 : el._p) - s.press) > .01) { el.style.setProperty('--press', s.press.toFixed(2)); el._p = s.press; }
+      var shv = (this.state.look === 'im' && s.aT >= 0 && [53,54,59,60,62].indexOf(s.act) >= 0) ? clamp01(1 - s.aT/(s.win*1.2)) : 0; if (Math.abs((el._sh == null ? -1 : el._sh) - shv) > .02) { el.style.setProperty('--sh', shv.toFixed(2)); el._sh = shv; }
       var a = s.aT, ov = false;
       if (a >= 0 && !red) {
         if (!G && s.act === 22) { var dip = a < .02 ? 0 : Math.exp(-(a - .02)/.12)*this.spv(k, 1); if (dip > .02) { el.style.transform = 'translateY(' + (s.press + dip*1.8).toFixed(2) + 'px)'; ov = true; } }
@@ -124,7 +127,7 @@
       if (ov) el._ov = true; else if (el._ov) { el.style.color = ''; el.style.textShadow = ''; el.style.transform = ''; el._ov = false; } });
   }
 
-  spawn(G, dt, red){ if (red || !this.rects.seek) return; var r = this.rects, o = this.opts[G ? 'gr' : 'dd'];
+  spawn(G, dt, red){ if (red || !this.rects.seek) return; if (this.state.look === 'im') { this.imSpawn(dt); return; } var r = this.rects, o = this.opts[G ? 'gr' : 'dd'];
     var emit = (rate, fn) => { var n = rate*dt; while (n > 1) { fn(); n--; } if (Math.random() < n) fn(); };
     KEYS.forEach((k) => { if (k === 'seek' || k === 'volS') return; var s = this.btn[k], g = this.geo(k); if (!g) return; var c = this.ctl(k), kind = g.kind, cx = g.cx, cy = g.cy, q = r[k], pal = this.cpal(k), sp = c.sparks, pp = (x, y, f, tk) => this.particle(G, x, y, f, tk, pal, c.dur), n0 = this.parts.length, tag = () => { for (var i = n0; i < this.parts.length; i++) if (!this.parts[i].k) this.parts[i].k = k; n0 = this.parts.length; };
       if (kind === 0) { var spr = (s.bp*1.1 + .08)*q.w; emit((G ? 34 : 0)*s.ff*sp, () => { var x = s.ix + q.x + (Math.random() - .5)*2*spr*Math.pow(Math.random(), .7); x = Math.max(q.x + 6, Math.min(q.x + q.w - 6, x)); pp(x, q.y + rnd(-2, 4), 1); });

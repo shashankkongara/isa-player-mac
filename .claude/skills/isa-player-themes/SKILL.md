@@ -1,22 +1,22 @@
 ---
 name: isa-player-themes
-description: Design, change, extend or rebuild ISA Player's character themes (Ghost Rider and Doom) from research and design through to the running app. Use when the user mentions the Ghost Rider or Doom theme, character themes, hellfire, chains, runes, green smoke, button or timeline effects, Settings > Character Themes, the theme studio, effects looking soft or slow on the 4K monitor, making a new character theme, or the themed Settings, menus and panels. Repo github.com/shashankkongara/isa-player-mac, folders isa-lab/theme-studio (the design) and ISAPlayer/ISATheme*.swift, ISASkin.swift (the app).
+description: Design, change, extend or rebuild ISA Player's character themes (Ghost Rider, Doom and Iron Man) from research and design through to the running app. Use when the user mentions the Ghost Rider, Doom or Iron Man theme, character themes, hellfire, chains, runes, green smoke, armour, arc reactor, button or timeline effects, Settings > Character Themes, the theme studio, effects looking soft or slow on the 4K monitor, making a new character theme, or the themed Settings, menus and panels. Repo github.com/shashankkongara/isa-player-mac, folders isa-lab/theme-studio (the design) and ISAPlayer/ISATheme*.swift, ISASkin.swift (the app).
 ---
 
 # ISA Player character themes
 
-Two themes for the playback bar, **Ghost Rider** and **Doom**, in all four bar layouts, with a page in Settings to
+Themes for the playback bar, **Ghost Rider**, **Doom** and **Iron Man**, in all four bar layouts, with a page in Settings to
 customise them, and one look for every window, list and menu. This skill is enough to continue, or start again, without
 any memory of how they were made. For the player itself (engine, build, rules) read the `isa-player` skill too.
 
-**Where it stands:** part of the main app and of `main` since 22 Dec 2026. The Beta it was tried in is gone.
+**Where it stands:** part of the main app and of `main`: Ghost Rider and Doom since 22 Dec 2026, Iron Man since 23 Dec 2026.
 
 ## Read next
 
 | For | File |
 |---|---|
 | What was researched, every round, his feedback in his words, what fixed it | [references/design-history.md](references/design-history.md) |
-| How the two characters look and move, all effects, dials, how each thing is drawn | [references/design-language.md](references/design-language.md) |
+| How the characters look and move, all effects, dials, how each thing is drawn | [references/design-language.md](references/design-language.md) |
 | Ready briefs for a designer and a strict reviewer, and the scoring | [references/briefs.md](references/briefs.md) |
 | How it is joined to the app, the skin, performance, tests, pitfalls | [references/app-integration.md](references/app-integration.md) |
 | The design's source files and commands | `isa-lab/theme-studio/README.md` |

@@ -27,10 +27,11 @@ final class ISAThemeView: NSView {
   private let metal = CAMetalLayer()
   private static let device = MTLCreateSystemDefaultDevice()
   private static let queue = device?.makeCommandQueue()
-  private static var pipeline: MTLRenderPipelineState?
-  /// For large screens: smoke and glow alone, that picture under the drawn layer, one control's area.
-  private static var softly, over, area: MTLRenderPipelineState?
-  private static var building = false
+  /// The whole picture at once; for large screens: smoke and glow alone, that picture under the drawn layer, one control's area.
+  private struct Programs { let whole, softly, over, area: MTLRenderPipelineState }
+  /// Iron Man (true) has a shader of its own, compiled when the theme is first used.
+  private static var programs: [Bool: Programs] = [:]
+  private static var building: Set<Bool> = []
   /// The screen's own clock on macOS 14 and later, a timer before that.
   private var link: AnyObject?
   private var last: CFTimeInterval = 0
@@ -74,23 +75,24 @@ final class ISAThemeView: NSView {
     metal.actions = ["bounds": NSNull(), "position": NSNull(), "contents": NSNull()]
     layer?.addSublayer(metal)
     engine.still = ISATheme.still
-    Self.build { [weak self] in self?.refresh() }
+    Self.build(o.character) { [weak self] in self?.refresh() }
   }
 
   required init?(coder: NSCoder) { fatalError() }
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   /// Compiled once, off the main thread; the first pictures wait for it.
-  private static var waiting: [() -> Void] = []
-  static func build(_ done: @escaping () -> Void) {
-    if pipeline != nil { return done() }
-    waiting.append(done)
-    guard !building, let device else { return }
-    building = true
+  private static var waiting: [Bool: [() -> Void]] = [:]
+  static func build(_ c: ISACharacter = .gr, _ done: @escaping () -> Void) {
+    let iron = c == .im
+    if programs[iron] != nil { return done() }
+    waiting[iron, default: []].append(done)
+    guard !building.contains(iron), let device else { return }
+    building.insert(iron)
     DispatchQueue.global(qos: .userInitiated).async {
       var made: [MTLRenderPipelineState] = []
       do {
-        let lib = try device.makeLibrary(source: ISAThemeShader.source, options: nil)
+        let lib = try device.makeLibrary(source: iron ? ISAThemeShader.iron : ISAThemeShader.source, options: nil)
         let d = MTLRenderPipelineDescriptor()
         d.colorAttachments[0].pixelFormat = .bgra8Unorm
         for (v, f) in [("themeVertex", "themeFragment"), ("themeVertex", "themeSoft"), ("themeVertex", "themeOver"), ("themeArea", "themeFragment")] {
@@ -99,7 +101,10 @@ final class ISAThemeView: NSView {
           made.append(try device.makeRenderPipelineState(descriptor: d))
         }
       } catch { NSLog("ISA theme: %@", "\(error)") }
-      DispatchQueue.main.async { if made.count == 4 { (pipeline, softly, over, area) = (made[0], made[1], made[2], made[3]) }; waiting.forEach { $0() }; waiting = [] }
+      DispatchQueue.main.async { 
+        if made.count == 4 { programs[iron] = Programs(whole: made[0], softly: made[1], over: made[2], area: made[3]) }
+        waiting.removeValue(forKey: iron)?.forEach { $0() }
+      }
     }
   }
 
@@ -234,7 +239,12 @@ final class ISAThemeView: NSView {
 
   private func draw() {
     // Two at a time are enough: a third would only show later.
-    guard Self.pipeline != nil, let queue = Self.queue, surface.pixels.width > 4, surface.pages.filter(\.busy).count < 2, let p = page() else { return }
+    // Another character with a shader that isn't there yet: the picture follows when it is.
+    guard let programs = Self.programs[engine.iron] else {
+      if !Self.building.contains(engine.iron) { Self.build(engine.options.character) { [weak self] in self?.refresh() } }
+      return
+    }
+    guard let queue = Self.queue, surface.pixels.width > 4, surface.pages.filter(\.busy).count < 2, let p = page() else { return }
     let on = surface, shot = shot(), metal = metal
     p.busy = true
     stale = false
@@ -249,7 +259,7 @@ final class ISAThemeView: NSView {
         DispatchQueue.main.async { p.busy = false; self?.stale = true }
         return
       }
-      Self.encode(buffer, shot, on, p, target.texture)
+      Self.encode(programs, buffer, shot, on, p, target.texture)
       buffer.addCompletedHandler { b in
         let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
         DispatchQueue.main.async {
@@ -266,8 +276,7 @@ final class ISAThemeView: NSView {
     }
   }
 
-  private static func encode(_ buffer: MTLCommandBuffer, _ shot: Shot, _ on: Surface, _ p: Page, _ target: MTLTexture) {
-    guard let pipeline else { return }
+  private static func encode(_ programs: Programs, _ buffer: MTLCommandBuffer, _ shot: Shot, _ on: Surface, _ p: Page, _ target: MTLTexture) {
     func pass(_ t: MTLTexture, _ body: (MTLRenderCommandEncoder) -> Void) {
       let pass = MTLRenderPassDescriptor()
       pass.colorAttachments[0].texture = t
@@ -278,9 +287,9 @@ final class ISAThemeView: NSView {
       e.endEncoding()
     }
     func send(_ u: [Float], _ e: MTLRenderCommandEncoder) { u.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 0) } }
-    guard !shot.few.isEmpty, let softly, let over, let area, let under = softTexture(on) else {
+    guard !shot.few.isEmpty, let under = softTexture(on) else {
       pass(target) { e in
-        e.setRenderPipelineState(pipeline)
+        e.setRenderPipelineState(programs.whole)
         send(shot.uniforms, e)
         e.setFragmentTexture(p.texture, index: 0)
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
@@ -288,19 +297,19 @@ final class ISAThemeView: NSView {
       return
     }
     pass(under) { e in
-      e.setRenderPipelineState(softly)
+      e.setRenderPipelineState(programs.softly)
       send(shot.few, e)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
     pass(target) { e in
       var s = SIMD2<Float>(Float(target.width), Float(target.height))
-      e.setRenderPipelineState(over)
+      e.setRenderPipelineState(programs.over)
       e.setFragmentBytes(&s, length: 8, index: 0)
       e.setFragmentTexture(p.texture, index: 0)
       e.setFragmentTexture(under, index: 1)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
       guard !shot.areas.isEmpty else { return }
-      e.setRenderPipelineState(area)
+      e.setRenderPipelineState(programs.area)
       shot.areas.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
       send(shot.uniforms, e)
       e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: shot.areas.count)
@@ -319,7 +328,7 @@ final class ISAThemeView: NSView {
 
   /// What is showing now, as an image: still pictures and tests.
   func snapshot() -> NSImage? {
-    guard let device = Self.device, let queue = Self.queue, Self.pipeline != nil, surface.pixels.width > 4, let p = page() else { return nil }
+    guard let device = Self.device, let queue = Self.queue, let programs = Self.programs[engine.iron], surface.pixels.width > 4, let p = page() else { return nil }
     let shot = shot()
     p.canvas.draw(shot.engine, ticks: shot.ticks)
     let size = CGSize(width: pixels.width / scale, height: pixels.height / scale)
@@ -328,7 +337,7 @@ final class ISAThemeView: NSView {
     d.storageMode = .shared
     d.usage = [.renderTarget, .shaderRead]
     guard let target = device.makeTexture(descriptor: d), let buffer = queue.makeCommandBuffer() else { return nil }
-    drawing.sync { Self.encode(buffer, shot, surface, p, target) }
+    drawing.sync { Self.encode(programs, buffer, shot, surface, p, target) }
     buffer.commit()
     buffer.waitUntilCompleted()
     gpuTime = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000

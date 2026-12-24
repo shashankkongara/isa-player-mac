@@ -2,7 +2,7 @@
 //  ISAThemeStudio.swift
 //  ISA Player
 //
-//  Settings > Character Themes: choose Ghost Rider or Doom, and change everything about their fire,
+//  Settings > Character Themes: choose Ghost Rider, Doom or Iron Man, and change everything about their fire,
 //  smoke and button effects. Every change shows on the player's bar and in the picture here at once.
 //
 
@@ -376,7 +376,8 @@ final class ISAStudioToggle: ISAStudioPart {
 
 /// Parts side by side: each as wide as it wants, wrapping (`fill`: equal widths in one row or in `columns`).
 final class ISAStudioFlow: ISAStudioPart {
-  private let parts: [NSView], columns: Int?, gap: CGFloat, last: Bool
+  private let parts: [NSView], gap: CGFloat, last: Bool
+  var columns: Int?
   init(_ parts: [NSView], columns: Int? = nil, gap: CGFloat = 8, lastAtEnd: Bool = false) {
     (self.parts, self.columns, self.gap, last) = (parts, columns, gap, lastAtEnd)
     super.init(frame: .zero)
@@ -456,18 +457,18 @@ enum ISAThemeThumbs {
 
   /// `family`: `.seek`, `.volS`, or any button.
   static func get(_ c: ISACharacter, _ family: ISAThemeKey, _ fx: Int, _ done: @escaping (NSImage) -> Void) {
-    let o = ISATheme.options(c), k: ISAThemeKey = family.isButton ? .isa : family, key = "\(c.rawValue) \(k.rawValue) \(fx) \(o.hex) \(Int(o["mix"]))"
+    let o = ISATheme.options(c), k: ISAThemeKey = family.isButton ? .isa : family, key = "\(c.rawValue) \(k.rawValue) \(fx) \(o.paint)"
     if let i = kept[key] { done(i); return }
     if let n = waiting.firstIndex(where: { $0.key == key }) { waiting[n].done.append(done); return }
     waiting.append((key, { draw(c, k, fx, o) }, [done]))
     guard !busy else { return }
     busy = true
-    ISAThemeView.build { next() }
+    ISAThemeView.build { ISAThemeView.build(.im) { next() } }
   }
 
   /// A theme's own bar in small, burning, with the user's colours and flame style: the cards that choose a theme.
   static func bar(_ c: ISACharacter, _ done: @escaping (NSImage) -> Void) {
-    let o = ISATheme.options(c), key = "bar \(c.rawValue) \(o.hex) \(["mix", "style", "region", "knob", "inten"].map { "\(o[$0])" })"
+    let o = ISATheme.options(c), key = "bar \(c.rawValue) \(o.paint) \(["mix", "style", "region", "knob", "inten"].map { "\(o[$0])" })"
     if let i = kept[key] { done(i); return }
     if let n = waiting.firstIndex(where: { $0.key == key }) { waiting[n].done.append(done); return }
     waiting.append((key, {
@@ -490,7 +491,7 @@ enum ISAThemeThumbs {
     }, [done]))
     guard !busy else { return }
     busy = true
-    ISAThemeView.build { next() }
+    ISAThemeView.build { ISAThemeView.build(.im) { next() } }
   }
 
   static func playMark(_ c: NSPoint, _ r: CGFloat, _ color: NSColor) {
@@ -517,6 +518,8 @@ enum ISAThemeThumbs {
     var o = ISAThemeOptions(c)
     for key in ["sw", "cust", "mix"] where o.v[key] != nil { o[key] = now[key] }
     o.colour = now.colour
+    (o.lacquer, o.trim) = (now.lacquer, now.trim)
+    if c == .im { for key in ["gloss", "flake", "wear", "detail", "out"] { o[key] = now[key] } }
     var x = o.control(k)
     x.fx = fx
     o.controls[k] = x
@@ -575,14 +578,13 @@ final class ISAThemeStudio: NSView {
     translatesAutoresizingMaskIntoConstraints = false
     tall = heightAnchor.constraint(equalToConstant: 900)
     tall.isActive = true
-    let all: [ISACharacter?] = [nil, .gr, .dd]
-    cards = all.map { c in
+    cards = ISACharacter.choices.map { c in
       ISAStudioThemeCard(c?.name ?? "No theme", about: c?.about ?? "Your own bar colours", tint: {
         guard let c, let h = ISABarPalette.hex(ISATheme.options(c).hex) else { return ISABarDesign.palette }
         return ISABarPalette(light: ISABarPalette.mix(h, .white, 0.35), mid: h, deep: ISABarPalette.mix(h, .black, 0.3))
       }) { ISATheme.character = c }
     }
-    row = ISAStudioFlow(cards, columns: 3, gap: 14)
+    row = ISAStudioFlow(cards, columns: 4, gap: 14)
     sequenceButton = ISAStudioButton("Play sequence") { [weak self] in self?.toggleSequence() }
     motionButton = ISAStudioButton("Reduce motion") { ISATheme.reduceMotion.toggle() }
     tools = ISAStudioFlow([sequenceButton, motionButton])
@@ -616,6 +618,8 @@ final class ISAThemeStudio: NSView {
     super.layout()
     let w = bounds.width, g: CGFloat = 18
     guard w > 200 else { return }
+    // Four themes side by side, or two and two where their names wouldn't fit.
+    row.columns = w < 640 ? 2 : 4
     row.frame = NSRect(x: 0, y: 4, width: w, height: row.height(w))
     picture.windowWidth = max(1100, min(1500, w * 1.25))
     picture.frame = NSRect(x: 0, y: row.frame.maxY + 14, width: w, height: min(330, max(190, w * 0.27)))
@@ -672,7 +676,7 @@ final class ISAThemeStudio: NSView {
     let c = ISATheme.character
     if picture.face.design != ISABarDesign.layout { picture.set(ISABarDesign.layout) } else { picture.refresh() }
     picture.layoutSubtreeIfNeeded()
-    for (t, v) in zip(cards, [nil, .gr, .dd] as [ISACharacter?]) {
+    for (t, v) in zip(cards, ISACharacter.choices) {
       t.isOn = v == c
       t.needsDisplay = true
       if let v { ISAThemeThumbs.bar(v) { [weak t] in t?.image = $0 } }
@@ -680,7 +684,7 @@ final class ISAThemeStudio: NSView {
     motionButton.isOn = ISATheme.reduceMotion
     motionButton.isHidden = c == nil
     sequenceButton.isHidden = c == nil
-    hint.left = c == nil ? "Your own bar. Pick a character above to set it on fire or wrap it in green sorcery; your colours come back with No theme."
+    hint.left = c == nil ? "Your own bar. Pick a character above to set it on fire, wrap it in green sorcery or plate it in armour; your colours come back with No theme."
       : "Click any control on the bar to fire its effect. Drag the timeline and the volume."
     guard let c else {
       built = ""
@@ -737,14 +741,14 @@ final class ISAThemeStudio: NSView {
   }
 
   private func buildLook(_ c: ISACharacter) {
-    let gr = c == .gr
+    let gr = c == .gr, iron = c == .im
     let layouts = ISABarLayout.allCases.map { l in
       let b = ISAStudioLayout(l) { ISABarDesign.layout = l }
       b.isOn = l == ISABarDesign.layout
       return b
     }
     let presets = c.presets.enumerated().map { i, p in
-      ISAStudioTile(p.name, about: p.about, picture: 46, art: { Self.presetArt(c, p, $0) }) { ISATheme.edit(c) { o in p.values.forEach { o[$0.key] = $0.value } } }
+      ISAStudioTile(p.name, about: p.about, picture: 46, art: { Self.presetArt(c, p, $0) }) { ISATheme.edit(c) { $0.apply(p) } }
     }
     let presetHead = ISAStudioLabel("Preset", .heading), colourHead = ISAStudioLabel(gr ? "Fire colour" : "Energy colour", .heading)
     let swatches = c.swatches.enumerated().map { i, s in ISAStudioSwatch(s.name, s.hex) { ISATheme.edit(c) { $0["sw"] = Double(i); $0["cust"] = 0 } } }
@@ -765,22 +769,51 @@ final class ISAThemeStudio: NSView {
     }
     var p: [(ISAStudioPart, CGFloat)] = [
       (ISAStudioLabel("Look", .title, right: c.about), 0), (ISAStudioLabel("Layout", .heading, right: ISABarDesign.layout.name), 8), (ISAStudioFlow(layouts, columns: 2), 2),
-      (presetHead, 14), (ISAStudioFlow(presets, columns: 3), 2), (colourHead, 14), (ISAStudioFlow(swatches + [well], gap: 3), 2),
-      (ISAStudioLabel(gr ? "Timeline fire" : "Smoke and surge", .heading), 14)]
+      (presetHead, 14), (ISAStudioFlow(presets, columns: 3), 2), (colourHead, 14), (ISAStudioFlow(swatches + [well], gap: 3), 2)]
+    if iron { p += armour(c) }
+    p.append((ISAStudioLabel(gr ? "Timeline fire" : iron ? "Reactor and timeline" : "Smoke and surge", .heading), 14))
     if gr {
       p += [(ISAStudioLabel("Flame style", .label), 4), (segments(c, [("Hellfire", 0), ("Smoulder", 1), ("Embers", 3)], "style"), 1),
             (ISAStudioLabel("Bar burns", .label), 8), (segments(c, [("Played part", 0), ("Behind wheel", 1)], "region"), 1),
             (ISAStudioLabel("Timeline knob", .label), 8), (segments(c, [("Wheel", 0), ("Ember", 1)], "knob"), 1)]
+    } else if iron {
+      p += [(ISAStudioLabel("Timeline knob", .label), 4), (segments(c, [("Repulsor", 0), ("Reactor", 1)], "knob"), 1),
+            (ISAStudioLabel("Bar charge", .label), 8), (segments(c, [("Played part", 0), ("Behind knob", 1)], "region"), 1)]
     } else {
       p += [(ISAStudioLabel("Smoke colour", .label), 4), (segments(c, [("Green", 0), ("Green + black", 1), ("Black core", 2)], "mix"), 1),
             (toggle("Smoke surges when a control is pressed", { $0["surge"] != 0 }, { v in ISATheme.edit(c) { $0["surge"] = v ? 1 : 0 } }), 6)]
     }
-    p.append((toggle(gr ? "Ambient fire and smoke at rest" : "Ambient smoke at rest", { $0["idle"] != 0 }, { v in ISATheme.edit(c) { $0["idle"] = v ? 1 : 0 } }), gr ? 6 : 0))
+    p.append((toggle(gr ? "Ambient fire and smoke at rest" : iron ? "Breathing seams and glints at rest" : "Ambient smoke at rest", { $0["idle"] != 0 }, { v in ISATheme.edit(c) { $0["idle"] = v ? 1 : 0 } }), gr || iron ? 6 : 0))
     look.set(p)
+  }
+
+  /// Iron Man's lacquer and trim: six of each, or any colour.
+  private func armour(_ c: ISACharacter) -> [(ISAStudioPart, CGFloat)] {
+    let head = ISAStudioLabel("Armour finish", .heading)
+    var parts: [(ISAStudioPart, CGFloat)] = [(head, 14)]
+    for (title, list, path) in [("Lacquer", ISAThemeTables.lacquers, \ISAThemeOptions.lacquer), ("Trim", ISAThemeTables.trims, \ISAThemeOptions.trim)] {
+      let swatches = list.map { n in ISAStudioSwatch(n.name, n.hex) { ISATheme.edit(c) { $0[keyPath: path] = n.hex } } }
+      let well = ISABarActionWell()
+      well.setAccessibilityLabel("Own \(title.lowercased()) colour")
+      well.toolTip = "Own colour"
+      well.setFrameSize(NSSize(width: 44, height: 22))
+      well.translatesAutoresizingMaskIntoConstraints = true
+      well.changed = { v in ISATheme.edit(c) { $0[keyPath: path] = ISABarPalette.hexString(v) } }
+      let label = ISAStudioLabel(title, .label)
+      updaters.append { o in
+        let now = o[keyPath: path]
+        for (s, n) in zip(swatches, list) { s.isOn = n.hex == now }
+        label.right = list.first { $0.hex == now }?.name ?? "#\(now)"
+        if ISABarPalette.hexString(well.color) != now, let x = ISABarPalette.hex(now) { well.color = x }
+      }
+      parts += [(label, 4), (ISAStudioFlow(swatches + [well], gap: 3), 2)]
+    }
+    return parts
   }
 
   /// A glow in the preset's colour, as tall and as smoky as the preset.
   private static func presetArt(_ c: ISACharacter, _ p: ISAThemeTables.Preset, _ r: NSRect) {
+    if c == .im { armourArt(p, r); return }
     let sw = c.swatches[Int(p.values["sw"] ?? 0)].hex, col = ISABarPalette.hex(sw) ?? .orange
     let tall = CGFloat(p.values[c == .gr ? "height" : "plume"] ?? 0.4), wind = CGFloat(p.values["wind"] ?? 0), lots = CGFloat(p.values[c == .gr ? "embers" : "motes"] ?? 1)
     let dark = CGFloat(c == .gr ? p.values["black"] ?? 0 : p.values["mix"] == 2 ? 0.8 : 0)
@@ -797,6 +830,31 @@ final class ISAThemeStudio: NSView {
       let a = Double(i * 73 % 97) / 97, b = Double(i * 41 % 89) / 89, s = 1 + CGFloat(i % 3) * 0.6
       NSBezierPath(ovalIn: NSRect(x: r.minX + 6 + CGFloat(a) * (r.width - 12), y: r.minY + 5 + CGFloat(b) * (r.height - 14), width: s, height: s)).fill()
     }
+  }
+
+  /// Iron Man's presets: a trim edge, two lacquer plates and the arc light between them.
+  private static func armourArt(_ p: ISAThemeTables.Preset, _ r: NSRect) {
+    func colour(_ key: String) -> NSColor { p.colours[key].flatMap { ISABarPalette.hex($0) } ?? .gray }
+    let lac = colour("lac"), trim = colour("trim")
+    let arc = p.values["cust"] == 1 ? colour("cc") : ISABarPalette.hex(ISACharacter.im.swatches[Int(p.values["sw"] ?? 0)].hex) ?? .white
+    guard let g = NSGraphicsContext.current?.cgContext else { return }
+    ISABarPalette.mix(arc, .black, 0.72).setFill()
+    r.fill()
+    /// A plate between two slanted cuts.
+    func plate(_ a: CGFloat, _ b: CGFloat, _ from: NSColor, _ to: NSColor) {
+      let s = r.height * 0.32, q = NSBezierPath()
+      q.move(to: NSPoint(x: r.minX + a * r.width + s, y: r.minY)); q.line(to: NSPoint(x: r.minX + b * r.width + s, y: r.minY))
+      q.line(to: NSPoint(x: r.minX + b * r.width, y: r.maxY)); q.line(to: NSPoint(x: r.minX + a * r.width, y: r.maxY)); q.close()
+      NSGradient(starting: from, ending: to)?.draw(in: q, angle: 90)
+    }
+    plate(-0.4, 0.08, ISABarPalette.mix(trim, .white, 0.15), ISABarPalette.mix(trim, .black, 0.55))
+    plate(0.105, 0.5, ISABarPalette.mix(lac, .white, 0.12), ISABarPalette.mix(lac, .black, 0.6))
+    plate(0.525, 1.3, ISABarPalette.mix(lac, .black, 0.15), ISABarPalette.mix(lac, .black, 0.8))
+    let c = NSPoint(x: r.minX + r.width * 0.76, y: r.midY)
+    g.saveGState()
+    g.setBlendMode(.plusLighter)
+    NSGradient(colorsAndLocations: (.white, 0), (.white, 0.16), (arc, 0.36), (arc.withAlphaComponent(0), 1))?.draw(fromCenter: c, radius: 0, toCenter: c, radius: 13, options: [])
+    g.restoreGState()
   }
 
   private func buildSaved(_ c: ISACharacter) {
@@ -829,11 +887,11 @@ final class ISAThemeStudio: NSView {
     box.autoresizingMask = [.width]
     box.isVerticallyResizable = true
     let take: (String) -> Void = { [weak self] s in let r = ISATheme.take(s); self?.say(r.message) }
-    p += [(ISAStudioLabel("Share settings", .heading, right: "both themes"), 14),
+    p += [(ISAStudioLabel("Share settings", .heading, right: "all themes"), 14),
           (ISAStudioFlow([ISAStudioButton("Export") { [weak self] in
             self?.box.string = ISATheme.export()
             self?.box.selectAll(nil)
-            self?.say("Settings for both themes are in the box below.")
+            self?.say("Settings for all themes are in the box below.")
           }, ISAStudioButton("Save to file") { [weak self] in
             let s = NSSavePanel()
             s.nameFieldStringValue = "isa-character-studio.json"
@@ -856,10 +914,10 @@ final class ISAThemeStudio: NSView {
   private func say(_ s: String) { message = s; update() }
 
   private func buildAmbient(_ c: ISACharacter, _ k: ISAThemeKey) {
-    let gr = c == .gr
+    let gr = c == .gr, iron = c == .im
     let sliders = c.sliders.map { key, dial in
       let s = ISAStudioSlider(dial.name, dial, value: ISATheme.options(c)[key], text: { ISATheme.text($0, dial.format) }) { v in ISATheme.edit(c) { $0[key] = v } }
-      let rests = ["idleI", "amount", "embers", "motes", "wisps", "black", "plume"].contains(key)
+      let rests = ["idleI", "amount", "embers", "motes", "wisps", "black", "plume", "amb", "glint"].contains(key)
       updaters.append { s.value = $0[key]; s.isOff = rests && $0["idle"] == 0 }
       return s
     }
@@ -869,7 +927,7 @@ final class ISAThemeStudio: NSView {
       r.isOn = kk == k
       var was = ""
       updaters.append { [weak r] o in
-        let f = c.effect(kk, o.control(kk).fx), now = "\(f.id) \(o.hex) \(o["mix"])"
+        let f = c.effect(kk, o.control(kk).fx), now = "\(f.id) \(o.paint)"
         r?.effect = f.name
         guard now != was else { return }
         was = now
@@ -877,9 +935,9 @@ final class ISAThemeStudio: NSView {
       }
       return r
     }
-    let split = min(5, sliders.count)
-    ambient.set([(ISAStudioLabel("Ambient", .title, right: "Theme-wide, always on"), 0), (ISAStudioLabel(gr ? "Fire" : "Smoke", .heading), 6), (ISAStudioFlow(Array(sliders[..<split]), columns: 2, gap: 14), 2),
-                 (ISAStudioLabel(gr ? "Embers, smoke and air" : "Motes and runes", .heading), 8), (ISAStudioFlow(Array(sliders[split...]), columns: 2, gap: 14), 2),
+    let split = min(iron ? 4 : 5, sliders.count)
+    ambient.set([(ISAStudioLabel("Ambient", .title, right: "Theme-wide, always on"), 0), (ISAStudioLabel(gr ? "Fire" : iron ? "Reactor and light" : "Smoke", .heading), 6), (ISAStudioFlow(Array(sliders[..<split]), columns: 2, gap: 14), 2),
+                 (ISAStudioLabel(gr ? "Embers, smoke and air" : iron ? "Armour" : "Motes and runes", .heading), 8), (ISAStudioFlow(Array(sliders[split...]), columns: 2, gap: 14), 2),
                  (ISAStudioLabel("Every control", .heading, right: "click to edit"), 10), (ISAStudioFlow(rows, columns: 1, gap: 6), 2),
                  (ISAStudioFlow([
                   ISAStudioButton("Shuffle effects") { ISATheme.edit(c) { o in for kk in ISAThemeKey.allCases { var x = o.control(kk); x.fx = c.effects(kk).randomElement()!.id; o.controls[kk] = x } } },
@@ -895,7 +953,7 @@ final class ISAThemeStudio: NSView {
   }
 
   private func buildControls(_ c: ISACharacter, _ k: ISAThemeKey) {
-    let gr = c == .gr, all = shown, x = ISATheme.options(c).control(k), f = c.effect(k, x.fx)
+    let gr = c == .gr, iron = c == .im, all = shown, x = ISATheme.options(c).control(k), f = c.effect(k, x.fx)
     let shape = all.first { $0.key == k }?.shape ?? .plate
     let small = (picture.face.themeView?.engine.places[ISAThemeKey.play.index]?.r ?? 40) < 32
     let dials = ISATheme.dials(c, k, f, shape, smallDisc: small)
@@ -938,7 +996,7 @@ final class ISAThemeStudio: NSView {
       t.toolTip = e.about
       var was = ""
       updaters.append { [weak t] o in
-        let now = "\(o.hex) \(o["mix"])"
+        let now = o.paint
         guard now != was else { return }
         was = now
         ISAThemeThumbs.get(c, k, e.id) { t?.image = $0 }
@@ -960,17 +1018,17 @@ final class ISAThemeStudio: NSView {
     let own = dials.filter { Int($0) != nil }
     if !own.isEmpty { p += [(ISAStudioLabel(f.name, .heading, right: "this effect only"), 10), (pairs(own.map { dial($0) }), 2)] }
     if k == .play {
-      let heat = gr ? "Rotor heat" : "Rune ring glow", spin = dials.contains("rspin"), hot = dials.contains("rheat")
-      p.append((ISAStudioLabel("Play button", .heading, right: "every effect"), 10))
-      if spin || hot { p.append((pairs((spin ? [dial("rspin")] : []) + (hot ? [dial("rheat", name: heat)] : [])), 2)) }
+      let turn = iron ? "Spin-up" : "Rotor spin", heat = gr ? "Rotor heat" : iron ? "Core output" : "Rune ring glow", spin = dials.contains("rspin"), hot = dials.contains("rheat")
+      p.append((ISAStudioLabel(iron ? "Arc reactor" : "Play button", .heading, right: "every effect"), 10))
+      if spin || hot { p.append((pairs((spin ? [dial("rspin", name: turn)] : []) + (hot ? [dial("rheat", name: heat)] : [])), 2)) }
       var notes: [String] = []
-      if spin { notes.append("Rotor spin sets how far the \(gr ? "disc" : "rune ring") turns when pressed.") }
-      if hot { notes.append(gr ? "Rotor heat sets how hot its rim glows while you hover and press." : "Rune ring glow sets how bright its glyphs light.") }
-      let missing = [spin ? nil : "Rotor spin", hot ? nil : heat].compactMap { $0 }
+      if spin { notes.append(iron ? "Spin-up sets how hard the light chases round the coils when you press." : "Rotor spin sets how far the \(gr ? "disc" : "rune ring") turns when pressed.") }
+      if hot { notes.append(iron ? "Core output sets how bright the reactor burns; it powers down to a low hum when the film is paused." : gr ? "Rotor heat sets how hot its rim glows while you hover and press." : "Rune ring glow sets how bright its glyphs light.") }
+      let missing = [spin ? nil : turn, hot ? nil : heat].compactMap { $0 }
       if !missing.isEmpty { notes.append("\(missing.joined(separator: " and ")) \(missing.count > 1 ? "are" : "is") not offered with this effect: it would not show.") }
       p.append((ISAStudioLabel(notes.joined(separator: " "), .note), 2))
     }
-    let idle = k == .seek ? "Idle \(gr ? "fire" : "smoke") on the bar" : k == .volS ? "Idle glow" : gr ? "Idle embers and smoke" : "Idle smoke and motes"
+    let idle = k == .seek ? "Idle \(gr ? "fire" : iron ? "charge" : "smoke") on the bar" : k == .volS ? "Idle glow" : iron ? "Idle seam glow" : gr ? "Idle embers and smoke" : "Idle smoke and motes"
     p += [(ISAStudioLabel("At rest", .heading), 10), (pairs([toggle(idle, { $0.control(k).idle }, { v in ISATheme.edit(c, k) { $0.idle = v } }), dial("idleL")]), 2)]
     if ISATheme.options(c)["idle"] == 0 { p.append((ISAStudioLabel("Ambient effects are switched off for the whole theme (Look card), so idle settings have no effect.", .note), 2)) }
 

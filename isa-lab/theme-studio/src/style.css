@@ -2,16 +2,23 @@
 body{margin:0;background:#070708}
 .t-gr{--lab:#efe7de;--hot:#ffd9ad;--glow:255,112,32;--acc:255,122,48}
 .t-dd{--lab:#e1e8e4;--hot:#dcffe8;--glow:50,255,140;--acc:57,217,122}
+.t-im{--lab:#f2eee8;--hot:#e8f7ff;--glow:110,196,255;--acc:98,190,255}
+.t-im.im-lt .bx[data-kind="0"],.t-im.im-lt .bx[data-kind="3"]{--lab:#060708;--hot:#04213a;font-weight:700;text-shadow:0 1px 0 rgba(255,255,255,.3),0 0 calc(var(--heat,0)*8px) rgba(var(--glow),calc(var(--heat,0)*.8))}
+.t-im.im-lt .bx[data-kind="0"] svg,.t-im.im-lt .bx[data-kind="3"] svg{filter:drop-shadow(0 1px 0 rgba(255,255,255,.3)) drop-shadow(0 0 calc(var(--heat,0)*5px) rgba(var(--glow),calc(var(--heat,0)*.75)))}
 /* ---------- player controls ---------- */
 .bx{height:50px;border-radius:11px;border:none;background:none;color:color-mix(in srgb,var(--hot) calc(var(--heat,0)*100%),var(--lab));font:500 14px Inter,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;cursor:pointer;position:relative;outline:none;box-sizing:border-box;flex:none;white-space:nowrap;
   text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 calc(1px + var(--heat,0)*9px) rgba(var(--glow),calc(var(--heat,0)*.7));transform:translateY(calc(var(--press,0)*1px))}
 .bx svg{flex:none;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.85)) drop-shadow(0 0 calc(var(--heat,0)*5px) rgba(var(--glow),calc(var(--heat,0)*.75)))}
 .bx b{font-weight:700}
+/* Iron Man: while an effect lights the face behind the label, the label's dark shadow grows a little (0 at rest) */
+.t-im .bx{text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 calc(var(--sh,0)*5px) rgba(0,0,0,calc(var(--sh,0)*.9)),0 0 calc(1px + var(--heat,0)*9px) rgba(var(--glow),calc(var(--heat,0)*.7))}
+.t-im .bx svg{filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.85)) drop-shadow(0 0 calc(var(--sh,0)*3px) rgba(0,0,0,calc(var(--sh,0)*.85))) drop-shadow(0 0 calc(var(--heat,0)*5px) rgba(var(--glow),calc(var(--heat,0)*.75)))}
 .bx:focus-visible{outline:2px solid rgba(255,255,255,.75);outline-offset:3px}
 .ic{width:46px;height:46px;padding:0;border-radius:50%}
 .pl{width:76px;height:76px;border-radius:50%;padding:0}
 .cl{width:42px;height:42px;padding:0;border-radius:12px}
 .lb{flex-direction:column;gap:4px;width:70px;height:54px;padding:0;border-radius:12px;font-size:13px;font-weight:500}
+.t-im .lb{width:84px;letter-spacing:-.01em}
 .sg2{height:44px;border-radius:12px;padding:0 14px}
 .seek{flex:1;height:24px;background:transparent;border:none;padding:0;cursor:pointer;outline:none}
 .vs{width:96px;height:24px;background:transparent;border:none;padding:0;cursor:pointer;flex:none;outline:none}
@@ -38,7 +45,7 @@ body{margin:0;background:#070708}
 .sgo.on{background:#262629;color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 0 0 1px rgba(var(--acc),.55)}
 .hbtn{font:600 13.5px Inter,sans-serif;height:38px;padding:0 15px;border-radius:10px;border:1px solid #303034;background:#161618;color:#f1ede7;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:8px}
 .hbtn.pri{background:rgb(var(--acc));border-color:transparent;color:#120c08}
-.t-dd .hbtn.pri{color:#03140a}
+.t-dd .hbtn.pri{color:#03140a}.t-im .hbtn.pri{color:#04101c}
 .hbtn.on{border-color:rgba(var(--acc),.7);background:rgba(var(--acc),.14)}
 .wrap{position:relative;height:600px;margin:0 40px;border-radius:16px;overflow:hidden;background:#0b0f16;box-shadow:0 0 0 1px #1f1f22}
 .stage{position:absolute;inset:0;transform-origin:50% 100%}

@@ -1,7 +1,8 @@
 
 var LOOKS = [
   {id:'gr', name:'Ghost Rider', dot:'background:radial-gradient(circle at 40% 35%,#ffd08a,#ff5a12 55%,#5a0e02)'},
-  {id:'dd', name:'Doctor Doom', dot:'background:radial-gradient(circle at 40% 35%,#d4ffe0,#28d46a 55%,#06301a)'}
+  {id:'dd', name:'Doctor Doom', dot:'background:radial-gradient(circle at 40% 35%,#d4ffe0,#28d46a 55%,#06301a)'},
+  {id:'im', name:'Iron Man', dot:'background:radial-gradient(circle at 50% 50%,#f2fbff 0 18%,#62c8ff 30%,#0b1e30 42%,#c9a14a 46%,#8e1418 62%,#2a0306)'}
 ];
 var KEYS = ['vol','next','speed','isa','settings','back','play','fwd','audio','subs','fill','full','pip','volS','seek'];
 var DUR = 2369;
@@ -54,30 +55,57 @@ var FX = {
         F(42,'fire','Flame lick','Low flames run along the filled part while you drag.',1.6,1,'',[['Flame height',1,.2,2,'x']])],
   ddV: [F(43,'gsweep','Energy fill','A pulse runs the channel to the stud each time you set it.',1.6,1,'',[]),
         F(44,'rune','Rune ticks','Runes along the rail light up to the level.',1.6,1,'',[]),
-        F(45,'smk','Smoke trail','The stud trails dark smoke as you drag.',1.6,1,'smoke',[])]
+        F(45,'smk','Smoke trail','The stud trails dark smoke as you drag.',1.6,1,'smoke',[])],
+  /* Iron Man: ids from 50 so no Ghost Rider or Doom path ever matches them */
+  im: [F(50,'plates','Plates part','The armour splits along its seams from your finger, light floods out from underneath, then the plates slam shut and lock with a small recoil.',2.2,1,'reach',[['Gap',1,.4,2,'x'],['Hold open',1,.3,2.5,'x']],.12),
+       F(52,'ring','Repulsor blast','Light builds in the seams as it charges, then a flash, the plates kick open and a pressure ring bends the lacquer as it crosses the face.',1.4,1,'reach mirror',[['Charge time',1,.4,2,'x'],['Pressure',1,.5,2,'x']],.32),
+       F(53,'flare','Unibeam flare','The emitter flares white with a long anamorphic streak and the whole face takes its cold cyan reflection.',1.6,1,'',[['Cold reflection',1,.4,2.2,'x'],['Flare size',1,.5,2,'x']],.15),
+       F(54,'jet','Thruster burn','The lower seam opens and a thick blue-white jet with shock diamonds fires along the lower face, heating the lacquer above it.',1.2,1,'mirror',[['Jet width',3,1,6,'n'],['Jet length',1,.4,1.6,'x']],.3),
+       F(55,'lock','Target lock','Gold clamps close in on the corners, bite with two white-hot pulses and leave a cyan tick in each corner.',1.4,1,'',[['Bracket size',1,.5,1.6,'x'],['Lock pulses',1,1,3,'n']],.45),
+       F(56,'scan','Scan sweep','A crisp cyan scan line sweeps the face there and back; seams, bevels and screws light up behind it as a contour drawing and fade.',2,1.4,'mirror',[['Sweep time',1,.5,2,'x'],['Contour glow',1,0,1.5,'%']],.5),
+       F(57,'missile','Micro-missiles','Tiny projectiles with bright heads run along the face on curved trails and pop in a small cyan ring before the edge.',1.6,1,'reach sparks',[['Missiles',4,1,8,'n'],['Curve',1,0,2,'x']],.35),
+       F(59,'surge','Power surge','Every seam charges with a rising flicker, then one branching discharge crosses the face, the plate jumps and the seams glow on.',1.6,1.1,'',[['Build-up',1,.4,2.5,'x'],['Jolt',1,0,2,'%']],.38),
+       F(60,'vent','Cooling vents','The whole face becomes a louvre: wide slats tilt open on a blue glow, heat shimmers, then they close. On a ring, the sectors open like an iris.',2.2,1.4,'',[['Slats',3,3,5,'n'],['Heat',1,.3,2,'%']],.5),
+       F(61,'shield','Shield pulse','A thin energy shell wakes along the rim with a bright edge, and ripples from your finger bend the plate.',1.6,1.2,'reach',[['Ripples',2,1,4,'n'],['Lattice',1,.5,2,'x']],.3),
+       F(62,'glint','Showroom glint','A wide studio highlight slides across the whole face and trim, flake flaring inside it; on a ring it sweeps round the rim and over the glass.',1.2,1,'mirror',[['Highlight width',1,.4,2.2,'x'],['Flake flare',1,0,2,'%']],.3),
+       F(63,'holo','Hologram lift','The centre plate rises on its mounts, light floods out from the cavity beneath with scan lines running through it, and it settles back down.',1.8,1.3,'',[['Lift height',1,.4,1.8,'x'],['Scan lines',1,0,2,'%']],.5)],
+  imT: [F(70,'surge','Charge run','A bright charge runs the conduit from where you were to where you land and flashes at the emitter.',4.5,1,'',[['Head size',1,.4,2,'x']]),
+        F(71,'jet','Repulsor wake','The rail plates part behind the emitter and a tight ion trail runs through the gap; it lands as a soft bloom of light.',4.5,1,'',[['Wake length',1,.4,2,'x']]),
+        F(72,'lock','Target track','A reticle of curved brackets closes on the emitter while you drag, with range ticks either side, and bites where you land.',4.5,1,'',[['Bracket size',1,.5,1.6,'x']])],
+  imV: [F(80,'surge','Charge fill','A pulse charges the conduit up to the emitter each time you set it.',1.6,1,'',[]),
+        F(81,'cells','Power cells','Eight cells along the rail light up to the level, one after another.',1.6,1,'',[]),
+        F(82,'jet','Thruster','The emitter becomes a nozzle: a plume with shock diamonds fires back along the rail while you set the volume.',1.6,1,'',[['Jet length',1,.4,2,'x']])]
 };
 function fxList(th, k){ return k === 'seek' ? FX[th + 'T'] : k === 'volS' ? FX[th + 'V'] : FX[th]; }
 function fxOf(th, k, id){ var L = fxList(th, k); return L.find((a) => a.id === id) || L[0]; }
 var SIG = {
   gr: {vol:2, next:1, speed:4, isa:0, settings:6, back:2, play:0, fwd:2, audio:1, subs:6, fill:0, full:4, pip:13, volS:40, seek:0},
-  dd: {vol:1, next:2, speed:4, isa:0, settings:1, back:2, play:0, fwd:2, audio:4, subs:1, fill:0, full:2, pip:23, volS:43, seek:33}};
+  dd: {vol:1, next:2, speed:4, isa:0, settings:1, back:2, play:0, fwd:2, audio:4, subs:1, fill:0, full:2, pip:23, volS:43, seek:33},
+  im: {vol:52, next:54, speed:56, isa:50, settings:61, back:57, play:50, fwd:57, audio:53, subs:55, fill:59, full:62, pip:63, volS:80, seek:70, scene:61}};
 /* shared dials: [name, default, min, max, format] */
 var CD = {dur:['Duration',1,.4,2.5,'dur'], str:['Strength',1,0,2,'%'], reach:['Size and reach',1,.5,2,'%'], glow:['Glow',1,0,2,'%'], sparks:['Sparks and embers',1,0,2.5,'%'], smoke:['Smoke',1,0,2,'%'],
   delay:['Delay',0,0,.8,'s'], echo:['Echoes',0,0,4,'n'], gap:['Echo gap',.4,.15,1.2,'s'], idleL:['Idle level',1,0,2,'%'], rspin:['Rotor spin',1,0,3,'x'], rheat:['Rotor heat',1,0,2,'%']};
 var CURVES = ['Natural','Snappy','Slow build','Hang time'];
-function ctlDef(th, k){ return {fx:SIG[th][k], dur:1, str:1, reach:1, glow:1, sparks:1, smoke:1, delay:0, echo:0, gap:.4, curve:0, mirror:0, colOn:0, col: th === 'gr' ? '#4f8cff' : '#9b5cff', idle:1, idleL:1, rspin:1, rheat:1, sp:{}}; }
+function ctlDef(th, k){ return {fx:SIG[th][k], dur:1, str:1, reach:1, glow:1, sparks:1, smoke:1, delay:0, echo:0, gap:.4, curve:0, mirror:0, colOn:0, col: th === 'gr' ? '#4f8cff' : th === 'im' ? '#ff9a3a' : '#9b5cff', idle:1, idleL:1, rspin:1, rheat:1, sp:{}}; }
 /* theme-wide (ambient) settings */
 var GDEF = {
   gr: {height:.45, inten:.75, flick:1, wind:0, turb:1, embers:1, wisps:1, black:0, haze:1, heat:1, idleI:.6, idle:1, style:0, region:0, knob:0, sw:0, cc:'#ff7a2a', cust:0},
-  dd: {plume:.45, amount:.55, drift:9, wind:0, turb:1, motes:1, fil:1, runes:.35, idle:1, surge:1, mix:1, sw:0, cc:'#33e08a', cust:0}};
+  dd: {plume:.45, amount:.55, drift:9, wind:0, turb:1, motes:1, fil:1, runes:.35, idle:1, surge:1, mix:1, sw:0, cc:'#33e08a', cust:0},
+  im: {out:.8, seam:1, pulse:1, gloss:1, flake:1, wear:.3, move:1, detail:.6, glint:1, amb:1, idle:1, knob:0, region:0, lac:'#8e1418', trim:'#c9a14a', sw:0, cc:'#62c8ff', cust:0}};
 var GSL = {
   gr: [['height','Flame height',0,1,'%'], ['inten','Flame intensity',.4,1.2,'%'], ['flick','Flicker speed',.4,2.2,'x'], ['wind','Wind',-1,1,'wind'], ['turb','Turbulence',.3,2,'%'], ['embers','Embers',0,2.5,'%'],
        ['wisps','Smoke wisps',0,2,'%'], ['black','Black smoke',0,1.2,'%'], ['haze','Heat haze',0,2,'%'], ['heat','Control heat',0,2,'%'], ['idleI','Ambient level',.15,1.2,'%']],
   dd: [['plume','Plume height',0,1,'%'], ['amount','Smoke amount',.1,1.2,'%'], ['drift','Drift speed',3,22,'x9'], ['wind','Wind',-1,1,'wind'], ['turb','Turbulence',.3,2,'%'], ['motes','Motes',0,2.5,'%'],
-       ['fil','Filament glow',0,2,'%'], ['runes','Rune glow',0,1,'%']]};
+       ['fil','Filament glow',0,2,'%'], ['runes','Rune glow',0,1,'%']],
+  im: [['out','Reactor output',.2,1.6,'%'], ['seam','Seam glow',0,2,'%'], ['pulse','Pulse speed',.3,2.5,'x'], ['amb','Ambient level',.15,1.5,'%'],
+       ['gloss','Lacquer gloss',0,1.6,'%'], ['flake','Metal flake',0,2,'%'], ['wear','Edge wear',0,1,'%'], ['glint','Glints',0,2,'%'], ['move','Plate movement',0,2,'%'], ['detail','Panel detail',0,1,'%']]};
 var SWATCH = {
   gr: [['Hellfire','#ff7a2a'], ['Brimstone red','#ff3a16'], ['Soul fire','#4f8cff'], ['White heat','#ffe2a8'], ['Witch green','#3cff8a'], ['Violet','#b45cff']],
-  dd: [['Doom green','#33e08a'], ['Emerald','#19c46a'], ['Toxic lime','#a6ff3a'], ['Arcane violet','#9b5cff'], ['Ice','#3ad8ff'], ['Blood','#ff3a4a']]};
+  dd: [['Doom green','#33e08a'], ['Emerald','#19c46a'], ['Toxic lime','#a6ff3a'], ['Arcane violet','#9b5cff'], ['Ice','#3ad8ff'], ['Blood','#ff3a4a']],
+  im: [['Arc blue','#62c8ff'], ['Cold white','#e8f2ff'], ['Cyan','#3ae8ff'], ['Solar gold','#ffc45a'], ['Ultraviolet','#8a6bff'], ['Crimson','#ff3a3a']]};
+/* Iron Man armour finishes: lacquer and trim */
+var LAC = [['Hot rod red','#8e1418'], ['Satin black','#16171b'], ['Bare silver','#a2a6ac'], ['Midnight','#13234a'], ['Gunmetal','#3a3d42'], ['Pearl white','#e6e2da']];
+var TRIM = [['Gold','#c9a14a'], ['Gunmetal','#464a52'], ['Silver','#b8bcc2'], ['Bronze','#9a6a3a'], ['Titanium','#8c8c88'], ['Black chrome','#2a2c30']];
 var PRESETS = {
   gr: [{name:'Hellfire', sub:'The signature burn', thumb:'radial-gradient(ellipse 60% 90% at 50% 120%,#ffe0a0,#ff7a1a 30%,#7a1a04 60%,#0b0706 85%)', set:{height:.45, inten:.75, flick:1, wind:0, turb:1, embers:1, wisps:1, black:0, haze:1, heat:1, style:0, sw:0, cust:0}},
        {name:'Embers', sub:'Low coals, many sparks', thumb:'radial-gradient(circle at 20% 70%,#ffb050 0 2px,transparent 3px),radial-gradient(circle at 60% 40%,#ff8a30 0 1.5px,transparent 2.5px),radial-gradient(circle at 80% 75%,#ffd090 0 2px,transparent 3px),radial-gradient(ellipse 80% 40% at 50% 110%,#ff6a10,#3a0c02 60%,#0b0706)', set:{height:.18, inten:.55, flick:.7, wind:0, turb:.9, embers:2.2, wisps:.6, black:0, haze:.6, heat:.8, style:3, sw:0, cust:0}},
@@ -90,7 +118,13 @@ var PRESETS = {
        {name:'Black mist', sub:'Soot with green edges', thumb:'radial-gradient(ellipse 70% 70% at 50% 85%,#020302 30%,rgba(40,210,110,.5) 45%,transparent 70%),#0b0d0c', set:{plume:.7, amount:.85, drift:7, wind:0, turb:1.1, motes:.8, fil:.8, runes:.5, mix:2, sw:0, cust:0}},
        {name:'Maelstrom', sub:'Heavy, fast, windblown', thumb:'linear-gradient(110deg,transparent 20%,rgba(60,255,150,.5) 40%,transparent 45%,rgba(4,8,6,.95) 60%,transparent 85%),radial-gradient(ellipse 80% 90% at 50% 100%,#0e2a1a,#050807)', set:{plume:1, amount:1.1, drift:16, wind:.4, turb:1.7, motes:2, fil:1.8, runes:.9, mix:1, sw:0, cust:0}},
        {name:'Arcane', sub:'Violet sorcery', thumb:'radial-gradient(ellipse 60% 70% at 45% 80%,rgba(160,90,255,.6),transparent 70%),radial-gradient(ellipse 70% 80% at 60% 90%,#140a22,#06050a 80%)', set:{plume:.5, amount:.6, drift:10, wind:0, turb:1.1, motes:1.2, fil:1.3, runes:.5, mix:1, sw:3, cust:0}},
-       {name:'Toxic', sub:'Lime vapour', thumb:'radial-gradient(ellipse 60% 70% at 45% 80%,rgba(170,255,60,.55),transparent 70%),radial-gradient(ellipse 70% 80% at 60% 90%,#132008,#060805 80%)', set:{plume:.6, amount:.7, drift:11, wind:.15, turb:1.3, motes:1.4, fil:1.4, runes:.45, mix:0, sw:2, cust:0}}]};
+       {name:'Toxic', sub:'Lime vapour', thumb:'radial-gradient(ellipse 60% 70% at 45% 80%,rgba(170,255,60,.55),transparent 70%),radial-gradient(ellipse 70% 80% at 60% 90%,#132008,#060805 80%)', set:{plume:.6, amount:.7, drift:11, wind:.15, turb:1.3, motes:1.4, fil:1.4, runes:.45, mix:0, sw:2, cust:0}}],
+  im: [{name:'Hot rod', sub:'Red lacquer, gold, arc blue', thumb:'radial-gradient(circle at 76% 62%,#eaf8ff 0 3px,#62c8ff 5px,rgba(98,200,255,0) 13px),linear-gradient(118deg,#b08a3e 0 9%,#4a3612 9% 11%,#0b141c 11% 12.5%,#9a2e30 12.5%,#4a0a0c 46%,#0b141c 46% 47.5%,#5e0c0e 47.5%,#150202 92%)', set:{out:.8, seam:1, pulse:1, gloss:1, flake:1, wear:.3, move:1, detail:.6, glint:1, lac:'#8e1418', trim:'#c9a14a', sw:0, cust:0}},
+       {name:'Night ops', sub:'Satin black, deep blue', thumb:'radial-gradient(circle at 76% 62%,#bcd8ff 0 2px,#3a7bff 5px,rgba(58,123,255,0) 12px),linear-gradient(118deg,#3a3d44 0 9%,#141518 9% 11%,#0f2648 11% 12.5%,#202022 12.5%,#08080a 46%,#0f2648 46% 47.5%,#141416 47.5%,#020203 92%)', set:{out:.55, seam:.7, pulse:.8, gloss:.45, flake:.3, wear:.12, move:.8, detail:.8, glint:.6, lac:'#16171b', trim:'#464a52', sw:0, cust:1, cc:'#3a7bff'}},
+       {name:'Prototype', sub:'Bare brushed silver, worn', thumb:'radial-gradient(circle at 76% 62%,#ffffff 0 3px,#dfeaff 5px,rgba(220,235,255,0) 12px),linear-gradient(118deg,#8a8e94 0 9%,#3a3e44 9% 11%,#141a24 11% 12.5%,#8a8e95 12.5%,#4a4e54 46%,#141a24 46% 47.5%,#6a6e74 47.5%,#141518 92%)', set:{out:.9, seam:1.1, pulse:1.2, gloss:.7, flake:.15, wear:.9, move:1.3, detail:1, glint:.8, lac:'#a2a6ac', trim:'#8c8c88', sw:1, cust:0}},
+       {name:'Deep space', sub:'Midnight blue, silver, cyan', thumb:'radial-gradient(circle at 76% 62%,#eaffff 0 3px,#3ae8ff 5px,rgba(58,232,255,0) 13px),linear-gradient(118deg,#aab0b8 0 9%,#4a4e56 9% 11%,#082e3a 11% 12.5%,#3c4664 12.5%,#0d1123 46%,#082e3a 46% 47.5%,#1a2244 47.5%,#010206 92%)', set:{out:.9, seam:1.2, pulse:.8, gloss:1.25, flake:1.7, wear:.15, move:.8, detail:.7, glint:1.3, lac:'#13234a', trim:'#b8bcc2', sw:2, cust:0}},
+       {name:'Heavy plate', sub:'Gunmetal, bronze, solar gold', thumb:'radial-gradient(circle at 76% 62%,#fff4d8 0 3px,#ffc45a 5px,rgba(255,196,90,0) 13px),linear-gradient(118deg,#8a5e34 0 9%,#3a2610 9% 11%,#2e2210 11% 12.5%,#2c2e32 12.5%,#0d0e10 46%,#2e2210 46% 47.5%,#1e2023 47.5%,#030404 92%)', set:{out:1.1, seam:1.2, pulse:.7, gloss:.4, flake:.4, wear:.75, move:1.6, detail:1, glint:.5, lac:'#3a3d42', trim:'#9a6a3a', sw:3, cust:0}},
+       {name:'Pearl', sub:'White lacquer, gold, cyan', thumb:'radial-gradient(circle at 76% 62%,#ffffff 0 3px,#3ae8ff 5px,rgba(58,232,255,0) 12px),linear-gradient(118deg,#c9a14a 0 9%,#6a4c1a 9% 11%,#4a7a8a 11% 12.5%,#e6e0d2 12.5%,#a8a296 46%,#4a7a8a 46% 47.5%,#b7b1a6 47.5%,#2a2824 92%)', set:{out:.8, seam:.9, pulse:1, gloss:1.2, flake:.8, wear:.08, move:1, detail:.5, glint:1.2, lac:'#e6e2da', trim:'#c9a14a', sw:2, cust:0}}]};
 var BACKDROPS = [['dusk','Dusk city'], ['day','Daylight'], ['neon','Neon street'], ['grey','Grey card']];
 var STORE = 'isa-character-studio-v8';
 function clone(o){ return JSON.parse(JSON.stringify(o)); }
@@ -106,6 +140,7 @@ function hex2rgb(h){ h = (h || '#ffffff').replace('#', ''); if (h.length === 3) 
 function palOf(hexc){ var c = hex2rgb(hexc), m = Math.max(c[0], c[1], c[2], .01); c = c.map((v) => v/m); return {e:c.map((v) => 1.8 + 4.4*(1 - v)), w:c.map((v) => .5 + .5*v), s:7, c:c}; }
 var PAL_GR = [{e:[2,3.1,5.6], w:[1,1,1], s:7, c:[1,.42,.12]}, {e:[1.9,4.6,7.6], w:[.85,.9,.8], s:7, c:[1,.22,.08]}, {e:[4.6,2.7,2], w:[1,1,.9], s:7, c:[.3,.52,1]}];
 var PAL_DD = {e:[4,2,2.6], w:[.3,1,.45], s:6.5, c:[.18,1,.5]};
+var PAL_IM = {e:[3.2,1.7,1.1], w:[.8,1,1], s:6, c:[.45,.78,1]};
 function bbP(T, p){ T = Math.max(0, T); return [0,1,2].map((i) => Math.round((1 - Math.exp(-p.s*p.w[i]*Math.pow(T + 1e-6, p.e[i])))*255)); }
 function mulberry(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; }; }
 var GLYPHS = (function(){ var S = [[[-.6,-1],[0,-.45]],[[.6,-1],[0,-.45]],[[0,-.15],[.6,.35]],[[0,-.15],[-.6,.35]],[[-.6,1],[0,.45]],[[.6,1],[0,.45]],[[0,-1],[.6,-.55]],[[0,.1],[.6,-.4]],[[-.55,-.2],[.55,-.2]],[[0,.55],[-.6,.1]],[[.6,.2],[.6,1]],[[-.6,-1],[-.6,-.25]]];

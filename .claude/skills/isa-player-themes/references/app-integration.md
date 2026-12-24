@@ -41,6 +41,18 @@ the next one), or the three cards on top of Settings > Character Themes (`ISAStu
 with the web studio's names, so an export from either works in the other. Values are checked against each dial's range when read.
 Changes post `isaThemeChanged`.
 
+## Iron Man (`im`)
+
+- **A shader of its own**, `ISAThemeShader.iron`, made by `tomsl.py` from `src/im.glsl` with the helpers it shares with `fs.glsl`. Same inputs (`ThemeU`),
+  another meaning for `o1` to `o6`, `bF` (the label's box) and a few fields: `ISAThemeEngine.armour` fills them, the comment on top of `im.glsl` lists them.
+  Ghost Rider's and Doom's program doesn't change with it. `ISAThemeView.build(.im)` compiles it when the theme is first used (0.3 s, off the main thread).
+- The lacquer mirrors a dim room instead of the film, which is never read; shimmer that bent the film is left out.
+- **The reactor** follows `engine.playing`. A click tells `turns()` first, so it powers up or down at once and not only when mpv answers.
+- `ISAThemePlace.label` is the box of icon and name (`ISABarButton.contentFrame`): light behind it is held back, and `Themed.shade` darkens round the text.
+- Pale lacquers (`ISAThemeOptions.pale`) get dark labels on plates and cells. Presets carry colours too (`Preset.colours`: `cc`, `lac`, `trim`).
+- Micro-missiles are particles (`.missile`, `.flare`); the shader lights the lacquer under the same paths, so change both together.
+- `ISASkin`: the lacquer tints pages and cards, the trim the lines, the arc light what is chosen.
+
 ## Drawing without costing the film
 
 - The film is never read, copied, blurred or covered. The theme is a see-through layer the size of the bar; its shader returns colour and cover.

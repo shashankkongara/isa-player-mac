@@ -1,11 +1,11 @@
 
 class Component extends DCLogic {
-  constructor(p){ super(p); this.state = {look:'gr', playing:true, fillOn:true, rev:0};
+  constructor(p){ super(p); this.state = {look:'im', playing:true, fillOn:true, rev:0};
     this.t = 1337; this.vol = .7; this.muted = false; this.volDrag = 0;
     this.btn = {}; KEYS.forEach((k) => { this.btn[k] = this.fresh(); }); this.parts = []; this.ptr = null; this.hov = null; this.down = null; this.rects = {}; this.conts = []; this.kinds = {};
     this.kx = null; this.vel = 0; this.trail = null; this.seekH = 0; this.rot = 0; this.T = 0; this.clock = 0; this.last = 0; this.drag = false; this.acc = 0; this.queue = []; this.clip = null; this.toast = ''; this.lastKey = 'play';
-    this.opts = {gr:this.defTheme('gr'), dd:this.defTheme('dd')};
-    this.ui = {layout:'info', sel:{gr:'play', dd:'play'}, preset:{gr:0, dd:0}, backdrop:'dusk', reduce:0, focus:0, auto:1, favs:[]};
+    this.opts = {gr:this.defTheme('gr'), dd:this.defTheme('dd'), im:this.defTheme('im')}; this.imChase = 0; this.imPow = 1; this.imSurge = 0; this.imLastT = null;
+    this.ui = {layout:'info', sel:{gr:'play', dd:'play', im:'play'}, preset:{gr:0, dd:0, im:0}, backdrop:'dusk', reduce:0, focus:0, auto:1, favs:[]};
     try { var sv = JSON.parse(localStorage.getItem(STORE) || 'null'); if (sv) this.load(sv); } catch (e) {}
     this.stageEl = null; this.stageRef = (el) => { this.stageEl = el; }; }
   defTheme(th){ var o = clone(GDEF[th]); o.ctl = {}; KEYS.forEach((k) => { o.ctl[k] = ctlDef(th, k); }); return o; }
@@ -17,11 +17,11 @@ class Component extends DCLogic {
       if (s.sp && typeof s.sp === 'object') Object.keys(s.sp).forEach((id) => { if (Array.isArray(s.sp[id])) d.sp[id] = s.sp[id].map(Number).slice(0, 3); });
       if (!fxList(th, k).some((f) => f.id === d.fx)) d.fx = SIG[th][k]; });
     return o; }
-  load(sv){ if (sv.opts) { this.opts.gr = this.cleanTheme('gr', sv.opts.gr); this.opts.dd = this.cleanTheme('dd', sv.opts.dd); }
-    if (sv.ui) { var u = sv.ui; if (LAYOUTS.some((l) => l.id === u.layout)) this.ui.layout = u.layout; if (u.sel) ['gr','dd'].forEach((th) => { if (KEYS.indexOf(u.sel[th]) >= 0) this.ui.sel[th] = u.sel[th]; });
+  load(sv){ if (sv.opts) { this.opts.gr = this.cleanTheme('gr', sv.opts.gr); this.opts.dd = this.cleanTheme('dd', sv.opts.dd); this.opts.im = this.cleanTheme('im', sv.opts.im); }
+    if (sv.ui) { var u = sv.ui; if (LAYOUTS.some((l) => l.id === u.layout)) this.ui.layout = u.layout; if (u.sel) ['gr','dd','im'].forEach((th) => { if (KEYS.indexOf(u.sel[th]) >= 0) this.ui.sel[th] = u.sel[th]; });
       if (u.preset) this.ui.preset = Object.assign(this.ui.preset, u.preset); if (BACKDROPS.some((b) => b[0] === u.backdrop)) this.ui.backdrop = u.backdrop;
       this.ui.reduce = u.reduce ? 1 : 0; this.ui.auto = u.auto === 0 ? 0 : 1; if (Array.isArray(u.favs)) this.ui.favs = u.favs.filter((f) => f && f.name && f.data).slice(0, 12); }
-    if (sv.look === 'dd' || sv.look === 'gr') this.state.look = sv.look; }
+    if (sv.look === 'dd' || sv.look === 'gr' || sv.look === 'im') this.state.look = sv.look; if (!sv.opts || !sv.opts.im) this.state.look = 'im'; }
   fresh(){ return {h:0, ff:0, fT:-1, fEl:0, cT:0, ix:0, iy:0, bp:0, ch:0, press:0, spin:0, spinV:0, gp:0, gI:0, a0:0, dir:0, sw:1, on:0, act:0, aT:-1, el:0, side:1, lit:0, cd:null}; }
   th(){ return this.state.look; }
   ctl(k, th){ return this.opts[th || this.state.look].ctl[k]; }
@@ -66,7 +66,7 @@ class Component extends DCLogic {
   measure(){ var s = this.stageEl; if (!s) return; var lay = s.querySelector('[data-lay="' + this.ui.layout + '"]'); if (!lay) return; var b = s.getBoundingClientRect(); var z = b.width/s.clientWidth || 1; this.zoom = z; var r = {}, kd = {};
     lay.querySelectorAll('[data-k]').forEach((e) => { var q = e.getBoundingClientRect(); if (q.width < 1) return; var sv = e.querySelector('svg:not(.i-pl)') || e.querySelector('svg'), si = sv ? sv.getBoundingClientRect() : null, k = e.dataset.k;
       var rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
-      r[k] = {x:(q.left - b.left)/z, y:(q.top - b.top)/z, w:q.width/z, h:q.height/z, icx: si && si.width ? (si.left + si.width/2 - b.left)/z : null, rad: Math.min(rad, q.height/z/2)}; kd[k] = parseInt(e.dataset.kind || '0'); });
+      r[k] = {x:(q.left - b.left)/z, y:(q.top - b.top)/z, w:q.width/z, h:q.height/z, icx: si && si.width ? (si.left + si.width/2 - b.left)/z : null, rad: Math.min(rad, q.height/z/2)}; var rg = document.createRange(); rg.selectNodeContents(e); var lq = rg.getBoundingClientRect(); if (lq.width > 1) r[k].lb = [(lq.left - b.left)/z, (lq.top - b.top)/z, (lq.right - b.left)/z, (lq.bottom - b.top)/z]; kd[k] = parseInt(e.dataset.kind || '0'); });
     var cs = []; lay.querySelectorAll('[data-cont]').forEach((e) => { var q = e.getBoundingClientRect(); var rad = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; cs.push({x:(q.left - b.left)/z, y:(q.top - b.top)/z, w:q.width/z, h:q.height/z, rad:Math.min(rad, q.height/z/2), el:e}); });
     this.rects = r; this.kinds = kd; this.conts = cs.slice(0, 4);
     this.btnEls = {}; lay.querySelectorAll('[data-k]').forEach((e) => { this.btnEls[e.dataset.k] = e; }); }
@@ -100,5 +100,6 @@ class Component extends DCLogic {
       if (k.dataset.k === 'seek') this.skip(15*dir); else { this.vol = clamp01(this.vol + .1*dir); this.trigger('volS'); } } }
   input(e, commit){ var t = e.target; if (!t || !t.dataset) return; if (t.dataset.io !== undefined) { this.ioText = t.value; return; }
     if (t.dataset.col === 'theme') { var o = this.opts[this.th()]; o.cc = t.value; o.cust = 1; if (commit) this.save(); }
+    else if (t.dataset.col === 'lac' || t.dataset.col === 'trim') { var oi = this.opts.im; oi[t.dataset.col] = t.value; this.ui.preset.im = -1; if (commit) this.save(); }
     else if (t.dataset.col === 'ctl') { var c = this.ctl(this.ui.sel[this.th()]); c.col = t.value; c.colOn = 1; if (commit) { this.save(); this.autoPrev('col'); } }
     else if (t.dataset.file !== undefined && commit && t.files && t.files[0]) { var rd = new FileReader(); rd.onload = () => { this.importText(String(rd.result)); }; rd.readAsText(t.files[0]); t.value = ''; } }

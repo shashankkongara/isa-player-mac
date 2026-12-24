@@ -24,6 +24,8 @@ struct ISAThemePlace: Equatable {
   var corner = 11.0
   /// Centre of the icon, where a rune seal opens.
   var icon: Double?
+  /// Box round the icon and its text (left, top, right, bottom): light behind it is held back.
+  var label: SIMD4<Double>?
 
   var cx: Double { x + w / 2 }
   var cy: Double { y + h / 2 }
@@ -65,7 +67,7 @@ struct ISAThemePlace: Equatable {
 struct ISAThemeBox: Equatable { var x: Double, y: Double, w: Double, h: Double, corner: Double }
 
 struct ISAThemeParticle {
-  enum Kind { case ember, mote, spark, haze, ash, darkSmoke, smoke }
+  enum Kind { case ember, mote, spark, haze, ash, darkSmoke, smoke, missile, flare }
   var g: Kind
   var x: Double, y: Double, vx: Double, vy: Double
   /// Heat, age (negative: waits), life, size, phase, streak length.
@@ -80,6 +82,9 @@ struct ISAThemeParticle {
   var pal: ISAThemePalette?
   /// Clipped to this control.
   var k: ISAThemeKey?
+  /// A missile: how much it turns, its size, the sparks it ends in, where it has been.
+  var turn = 0.0, big = 1.0, pops = 0, flush = false, path: [SIMD2<Double>] = []
+  static let pop = 0.84
 }
 
 final class ISAThemeEngine {
@@ -91,6 +96,8 @@ final class ISAThemeEngine {
     var win = 1.0, life = 1.0, rm = 0.3
     /// Heat of the label, 0…1, and how far a hammer blow pushes it down.
     var heat = 0.0, dip = 0.0
+    /// Extra dark behind the label while light passes under it.
+    var shade = 0.0
     var tint: SIMD3<Double>?
   }
   struct Trail { var x0: Double, x1: Double, vx0: Double, t = 0.0, i = 1.0, hx: Double, land = false }
@@ -120,6 +127,14 @@ final class ISAThemeEngine {
   var draggingSeek = false
   var draggingVolume = false
 
+  /// Iron Man's reactor: running or paused, how far it has powered up, its surge, how far the light has run round the coils.
+  var playing = true { didSet { if bound?.to == playing { bound = nil } } }
+  private var bound: (to: Bool, until: Double)?
+  private(set) var power = 1.0, surge = 0.0, chase = 0.0
+  var runs: Bool { bound?.to ?? playing }
+  /// Play was clicked: the reactor answers at once, before the player has.
+  func turns() { bound = (!playing, clock + 0.8) }
+
   // Timeline.
   private(set) var knob: Double?
   private(set) var speed = 0.0, seekHover = 0.0, wheel = 0.0
@@ -139,6 +154,7 @@ final class ISAThemeEngine {
     position = e.position; volume = e.volume; draggingSeek = e.draggingSeek; draggingVolume = e.draggingVolume
     knob = e.knob; speed = e.speed; seekHover = e.seekHover; wheel = e.wheel; trail = e.trail; dragGlow = e.dragGlow; dragDir = e.dragDir
     volumeMove = e.volumeMove; volumeHold = e.volumeHold; time = e.time; clock = e.clock
+    playing = e.playing; bound = e.bound; power = e.power; surge = e.surge; chase = e.chase
   }
 
   private func colours() {
@@ -148,6 +164,7 @@ final class ISAThemeEngine {
   }
 
   var fire: Bool { options.character == .gr }
+  var iron: Bool { options.character == .im }
   func control(_ k: ISAThemeKey) -> ISAThemeControl { options.control(k) }
   func place(_ k: ISAThemeKey) -> ISAThemePlace? { places[k.index] }
   func own(_ k: ISAThemeKey, _ i: Int) -> Double { let c = control(k); return c.own(options.character.effect(k, c.fx), i) }
@@ -174,7 +191,7 @@ final class ISAThemeEngine {
   /// Nothing moves except what always does (idle fire and smoke): the view may draw at half the rate.
   var calm: Bool {
     trail == nil && queue.isEmpty && !draggingSeek && !draggingVolume && dragGlow < 0.02 && pressed == nil
-      && now.allSatisfy { $0.aT < 0 && $0.fT < 0 && ($0.h < 0.01 || $0.h > 0.97) && $0.press < 0.01 }
+      && now.allSatisfy { $0.aT < 0 && $0.fT < 0 && ($0.h < 0.01 || $0.h > 0.97) && $0.press < 0.01 } && (!iron || abs(power - (runs ? 1 : 0)) < 0.01)
   }
   /// Nothing moves at all.
   var quiet: Bool { calm && particles.isEmpty && (still || options["idle"] == 0) }
@@ -342,6 +359,11 @@ final class ISAThemeEngine {
     }
     s.fT = -1; s.ff = 0; s.bp = 0; s.ch = 0; s.gp = 0; s.gI = 0; s.sw = 1
     if still { return }
+    if iron {
+      if k == .play { surge = runs ? min(1.6, c.str) : 0 }
+      if act == 57 { missiles(r, c, f, side: s.side, sparks: N(8), add) }
+      return
+    }
     let ox = circ ? cx : p.x, d0 = c.own(f, 0), d1 = c.own(f, 1)
     func spark(_ x: Double, _ y: Double, _ vx: Double, _ vy: Double, _ wait: Double, _ life: Double = rnd(0.2, 0.45)) {
       add(.init(g: .spark, x: x, y: y, vx: vx, vy: vy, t: rnd(0.8, 1), age: -wait, life: life, s: 0.35 + pow(any(), 2) * 0.7, l: rnd(0.01, 0.022)))
@@ -445,6 +467,28 @@ final class ISAThemeEngine {
     }
   }
 
+  /// Micro-missiles: along the bands above and below the label, or round a ring. The shader lights the lacquer under the same paths.
+  private func missiles(_ r: ISAThemePlace, _ c: ISAThemeControl, _ f: ISAThemeTables.Effect, side: Double, sparks: Int, _ add: (ISAThemeParticle) -> Void) {
+    let n = Int(c.own(f, 0).rounded()), curve = c.own(f, 1), rc = c.reach
+    for i in 0..<max(0, n) {
+      let up: Double = i % 2 == 1 ? -1 : 1
+      var x: Double, y: Double, a: Double, v: Double, turn: Double
+      if r.round {
+        let q = r.r * 0.86, a0 = -Double.pi / 2 + Double(i) * 2 * .pi / Double(n)
+        x = r.cx + cos(a0) * q; y = r.cy + sin(a0) * q; a = a0 + side * .pi / 2; v = q * (4.2 + 2 * rc); turn = side * v / q
+      } else {
+        let plate = r.kind == 0, band = plate ? max(5, r.h / 2 - 13.2) : max(3.6, min(6, r.h / 2 - 1.7 - (r.w > 50 ? 15.5 : 10)))
+        x = side > 0 ? r.x + 5 : r.x + r.w - 5
+        y = r.cy + up * (r.h / 2 - (plate ? 2.2 : 0.9) - band / 2)
+        a = side > 0 ? 0 : .pi
+        v = (r.w - 16) / (0.4 * ISAThemeParticle.pop) * (0.6 + 0.4 * rc) * rnd(0.95, 1) * (plate ? 1 : 0.8)
+        turn = side * up * (plate ? 0.25 : 0.06) * curve
+      }
+      add(.init(g: .missile, x: x, y: y, vx: cos(a) * v, vy: sin(a) * v, age: -(Double(i) * 0.055 + rnd(0, 0.02)), life: 0.4,
+                turn: turn, big: r.kind == 0 ? 1 : 0.75, pops: sparks, flush: r.flush))
+    }
+  }
+
   // MARK: A step in time
 
   /// Duration and motion curve bend the effect's own clock.
@@ -472,6 +516,12 @@ final class ISAThemeEngine {
     if abs(speed) > 8 { dragDir = speed < 0 ? -1 : 1 }
     volumeHold = approach(volumeHold, draggingVolume ? 1 : 0, dt, 0.08, 0.4)
     volumeMove *= exp(-dt / 0.08)
+    if iron {
+      if let b = bound, clock > b.until { bound = nil }
+      power = red ? (runs ? 1 : 0) : approach(power, runs ? 1 : 0, max(dt, 1e-4), 0.45, 0.16)
+      if !red { chase += dt * (0.6 + 1.6 * power) * options["pulse"] + dt * now[ISAThemeKey.play.index].spinV * 0.5 }
+      surge *= exp(-dt / 0.45)
+    }
 
     for k in ISAThemeKey.allCases {
       guard let r = place(k) else { continue }
@@ -497,7 +547,9 @@ final class ISAThemeEngine {
         s.el += dt
         let a = red ? s.rm : bend(s.el, c.dur, s.win, c.curve)
         s.aT = max(0, a)
-        if !G, a >= 0 {
+        if iron, a >= 0 {
+          s.lit = (red ? 0.6 : isaClamp(a / 0.06) * exp(-max(a - s.win * 0.5, 0) / 0.4) * 0.7) * min(c.str, 1.5)
+        } else if !G, a >= 0 {
           var l = 0.0
           if red { l = s.act != 0 ? 0.6 : 0 }
           else if s.act == 1 { l = isaClamp(a / 0.06) * exp(-max(a - 0.25, 0) / 0.6) * 0.9 }
@@ -518,6 +570,7 @@ final class ISAThemeEngine {
         s.heat = isaClamp(hot * (0.45 + 0.55 * min(c.glow, 1.8)) + s.h * 0.1)
         s.dip = 0
         s.tint = nil
+        s.shade = s.aT >= 0 && [53, 54, 59, 60, 62].contains(s.act) ? isaClamp(1 - s.aT / (s.win * 1.2)) : 0
         if s.aT >= 0, !red {
           if !G, s.act == 22, s.aT >= 0.02 { s.dip = exp(-(s.aT - 0.02) / 0.12) * own(k, 1) * 1.8 }
           if G, s.act == 17 {
@@ -562,7 +615,7 @@ final class ISAThemeEngine {
   /// Moves sparks, embers and smoke on.
   private func drift(_ dt: Double) {
     let T = time, G = fire, wind = options["wind"]
-    var kept: [ISAThemeParticle] = []
+    var kept: [ISAThemeParticle] = [], more: [ISAThemeParticle] = []
     kept.reserveCapacity(particles.count)
     for var o in particles {
       let d = dt * o.ts
@@ -591,11 +644,28 @@ final class ISAThemeEngine {
         o.vy -= 6 * d
         o.vx = (o.vx + sin(T * 1.2 + o.ph) * 22 * d + (G ? 0 : wind) * 20 * d) * exp(-(o.free ? 3 : 1.6) * d)
         o.vy *= exp(-0.5 * d); o.t *= exp(-d / 1.4)
+      case .flare:
+        o.vx *= exp(-5 * d); o.vy = o.vy * exp(-5 * d) + 60 * d; o.t *= exp(-d / 0.25)
+      case .missile:
+        if o.age / o.life < ISAThemeParticle.pop {
+          let a = atan2(o.vy, o.vx) + o.turn * d, v = hypot(o.vx, o.vy)
+          o.vx = cos(a) * v; o.vy = sin(a) * v
+          o.path.append([o.x + o.vx * d, o.y + o.vy * d])
+          if o.path.count > 16 { o.path.removeFirst() }
+        } else {
+          // It ends in a small ring and a few sparks.
+          o.vx = 0; o.vy = 0
+          for _ in 0..<o.pops {
+            let a = rnd(0, 6.3), v = rnd(25, 60) * (o.flush ? 0.35 : 1)
+            more.append(.init(g: .flare, x: o.x, y: o.y, vx: cos(a) * v, vy: sin(a) * v, life: rnd(0.12, 0.26), s: 0.7, l: 0.02, ts: o.ts, pal: o.pal, k: o.k))
+          }
+          o.pops = 0
+        }
       }
       o.x += o.vx * d; o.y += o.vy * d
       kept.append(o)
     }
-    particles = kept
+    particles = kept + more
   }
 
   // MARK: Embers, motes and sparks that keep coming
@@ -615,6 +685,7 @@ final class ISAThemeEngine {
   }
 
   private func spawn(_ dt: Double) {
+    if iron { return }
     guard let seek = place(.seek) else { return }
     let G = fire, o = options, idle = o["idle"] != 0
     for k in ISAThemeKey.allCases where k.isButton {
@@ -711,7 +782,11 @@ final class ISAThemeEngine {
     for k in ISAThemeKey.allCases {
       guard let p = place(k) else { continue }
       let s = now[k.index], busy = s.ff > 0.002 || s.aT >= 0 || s.fT >= 0 || s.press > 0.002
-      if p.kind == 4 {
+      if p.kind == 4, iron {
+        // An armoured rail over its whole length; the reticle and the landing light reach a little further.
+        let m = busy || trail != nil || dragGlow > 0.02 ? 24.0 : 13
+        all.append(CGRect(x: p.x - 12, y: p.cy - m, width: p.w + 24, height: 2 * m))
+      } else if p.kind == 4 {
         // Only the played part burns: the rest is a plain rail, unless an effect runs along it.
         let end = busy || trail != nil ? p.x + p.w : min(p.x + p.w, (knob ?? p.x) + 24)
         all.append(CGRect(x: p.x - 16, y: p.cy - 28, width: end - p.x + 32, height: 40))
@@ -735,6 +810,7 @@ final class ISAThemeEngine {
 
   /// Same order as ThemeU in ISAThemeShader.
   func uniforms(size: CGSize, pixelsPerUnit k: Double, into u: inout [Float]) {
+    if iron { return armour(size: size, pixelsPerUnit: k, into: &u) }
     let G = fire, o = options, red = still, gr = ISATheme.options(.gr), dd = ISATheme.options(.dd)
     u.removeAll(keepingCapacity: true)
     var t = [[SIMD4<Double>]](repeating: [SIMD4<Double>](repeating: .zero, count: 16), count: 10)
@@ -790,5 +866,61 @@ final class ISAThemeEngine {
       put([p.c.x * 0.3 + 0.05, p.c.y * 0.3 + 0.05, p.c.z * 0.3 + 0.05, 0])
     }
     u += [Float(size.width), Float(size.height), Float(k), Float(time.truncatingRemainder(dividingBy: 600)), G ? 0 : 1, red ? 1 : 0, 0, 0]
+  }
+
+  /// The same list for Iron Man's own shader, where o1 to o6 and a few fields of the controls mean something else (see im.glsl).
+  private func armour(size: CGSize, pixelsPerUnit k: Double, into u: inout [Float]) {
+    let o = options, red = still, idleOn = o["idle"] != 0
+    u.removeAll(keepingCapacity: true)
+    var t = [[SIMD4<Double>]](repeating: [SIMD4<Double>](repeating: .zero, count: 16), count: 10)
+    for k in ISAThemeKey.allCases {
+      guard let q = place(k) else { continue }
+      let i = k.index, s = now[i], c = control(k), rest = idleOn && c.idle ? c.idleL * o["amb"] : 0
+      t[0][i] = [q.x, q.y, q.w, q.h]
+      t[1][i] = [q.round ? q.w / 2 : q.corner, s.h, q.kind == 2 ? min(3, s.spinV / 11) : 0, rest]
+      t[2][i] = [s.ix, s.iy, 0, Double(q.kind)]
+      t[3][i] = [s.press, chase.truncatingRemainder(dividingBy: 2 * .pi), k == .play ? c.rheat : 1, s.on]
+      if k == .volS { t[4][i] = [muted ? 0 : volume, 0, volumeHold, 0] }
+      t[5][i] = [s.aT >= 0 ? Double(s.act) : k == .volS ? Double(c.fx) : 0, s.aT >= 0 ? s.aT : -1, s.side, s.lit]
+      if let l = q.label { t[6][i] = l }
+      t[7][i] = [c.str, c.reach, c.glow, c.smoke]
+      t[8][i] = [own(k, 0), own(k, 1), own(k, 2), rest]
+      if c.colOn { let e = ISAThemePalette.of(c.col).e; t[9][i] = [e.x, e.y, e.z, 1] }
+    }
+    func put(_ v: SIMD4<Double>) { for j in 0..<4 { u.append(Float(v[j])) } }
+    t.forEach { $0.forEach(put) }
+    var lit = [0.0, 0, 0, 0]
+    for (j, b) in boxes.prefix(4).enumerated() {
+      for k in ISAThemeKey.allCases {
+        guard let q = place(k), q.x >= b.x - 2, q.x + q.w <= b.x + b.w + 2, q.y >= b.y - 2, q.y + q.h <= b.y + b.h + 2 else { continue }
+        lit[j] = max(lit[j], now[k.index].h * 0.3, now[k.index].lit * 0.6)
+      }
+    }
+    for j in 0..<4 { put(j < boxes.count ? [boxes[j].x, boxes[j].y, boxes[j].w, boxes[j].h] : .zero) }
+    for j in 0..<4 { put(j < boxes.count ? [boxes[j].corner, 0, lit[j], idleOn ? o["amb"] : 0] : .zero) }
+
+    let r = place(.seek) ?? ISAThemePlace(kind: 4, x: -9999, y: -9999, w: 1, h: 1), kx = knob ?? r.x, c = control(.seek), s = now[ISAThemeKey.seek.index], p = palette
+    func rgb(_ hex: String) -> SIMD3<Double> {
+      let n = (ISABarPalette.hex(hex) ?? .black).usingColorSpace(.sRGB) ?? .black
+      return [Double(n.redComponent), Double(n.greenComponent), Double(n.blueComponent)]
+    }
+    let lac = rgb(o.lacquer), trim = rgb(o.trim)
+    put([r.x, r.cy, r.w, kx])
+    put([kx, speed, seekHover, wheel])
+    put(trail.map { [$0.vx0, $0.x1, red ? $0.t + 0.5 : $0.t, 1] } ?? .zero)
+    put([pointer?.x ?? -999, pointer?.y ?? -999, red ? 0 : dragGlow * dragDir, pointer == nil ? 0 : 1])
+    put([lac.x, lac.y, lac.z, o["gloss"]])
+    put([trim.x, trim.y, trim.z, o["wear"]])
+    put([o["out"], o["seam"], o["pulse"], o["move"]])
+    put([o["detail"], idleOn ? o["amb"] : 0, o["flake"], idleOn ? o["glint"] : 0])
+    put([o["knob"], o["region"], power, runs ? 1 : 0])
+    put([red ? 0 : surge, 0, 0, Double(c.fx)])
+    put([p.e.x, p.e.y, p.e.z, p.s])
+    put([p.w.x, p.w.y, p.w.z, 0])
+    put([p.c.x, p.c.y, p.c.z, 1])
+    put([s.aT >= 0 ? Double(c.fx) : -1, s.aT >= 0 ? s.aT : -1, c.str, 0.5 * own(.seek, 0) * c.reach])
+    put([c.glow, c.smoke, c.idle && idleOn ? c.idleL : c.idle ? 0.35 : 0, own(.seek, 0)])
+    put([1, 0, 0, 0]); put([0, 1, 0, 0]); put([0, 0, 1, 0])
+    u += [Float(size.width), Float(size.height), Float(k), Float(time.truncatingRemainder(dividingBy: 600)), 2, red ? 1 : 0, 0, 0]
   }
 }

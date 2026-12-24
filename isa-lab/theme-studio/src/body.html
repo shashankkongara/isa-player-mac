@@ -32,6 +32,9 @@
 <div class="pres"><sc-for list="{{presets}}" as="o" hint-placeholder-count="6"><div class="{{o.cls}}" data-a="preset" data-v="{{o.v}}"><i style="{{o.thumb}}"></i><b>{{o.name}}</b><span>{{o.sub}}</span></div></sc-for></div>
 <div class="sec">{{colTitle}}<small>{{colName}}</small></div>
 <div class="sws"><sc-for list="{{swatches}}" as="o" hint-placeholder-count="6"><i class="{{o.cls}}" style="{{o.style}}" data-a="swatch" data-v="{{o.v}}" title="{{o.name}}"></i></sc-for><label class="{{custCls}}">Custom <input type="color" data-col="theme" value="{{custHex}}"></label></div>
+<div class="sec" style="{{finStyle}}">Armour finish<small>{{finName}}</small></div>
+<div class="sws" style="{{finStyle}}"><sc-for list="{{lacSw}}" as="o" hint-placeholder-count="6"><i class="{{o.cls}}" style="{{o.style}}" data-a="lac" data-v="{{o.v}}" title="{{o.name}}"></i></sc-for><label class="{{lacCls}}">Lacquer <input type="color" data-col="lac" value="{{lacHex}}"></label></div>
+<div class="sws" style="{{finStyle}}"><sc-for list="{{trimSw}}" as="o" hint-placeholder-count="6"><i class="{{o.cls}}" style="{{o.style}}" data-a="trim" data-v="{{o.v}}" title="{{o.name}}"></i></sc-for><label class="{{trimCls}}">Trim <input type="color" data-col="trim" value="{{trimHex}}"></label></div>
 <div class="sec">{{barTitle}}</div>
 <div class="rows"><sc-for list="{{barRows}}" as="o" hint-placeholder-count="12"><div class="{{o.cls}}" data-a="{{o.a}}" data-v="{{o.v}}"><span class="n">{{o.name}}</span><i class="t"><i></i></i></div></sc-for></div>
 </div>
@@ -39,7 +42,7 @@
 <div style="display:flex;gap:6px;margin-top:10px">
 <input class="fin" data-favname placeholder="Name this look" maxlength="28"><button class="mini" data-a="favSave">Save</button></div>
 <div class="favs" style="margin-top:6px"><sc-for list="{{favs}}" as="o" hint-placeholder-count="3"><div class="fv"><b>{{o.name}}</b><span>{{o.sub}}</span><button class="mini" data-a="favLoad" data-v="{{o.v}}">Load</button><button class="mini" data-a="favDel" data-v="{{o.v}}">Delete</button></div></sc-for></div>
-<div class="sec">Share settings<small>both themes</small></div>
+<div class="sec">Share settings<small>all three themes</small></div>
 <div class="foot" style="margin-top:0;border:0;padding-top:0"><button class="mini" data-a="export">Export JSON</button><button class="mini" data-a="download">Download file</button><button class="mini" data-a="import">Import JSON</button><label class="mini">Open file<input type="file" accept="application/json,.json" data-file style="display:none"></label></div>
 <textarea class="io" data-io spellcheck="false" placeholder="Exported settings appear here. Paste settings here, then press Import JSON.">{{ioText}}</textarea><div class="toast" data-toast>{{toast}}</div>
 </div></div>

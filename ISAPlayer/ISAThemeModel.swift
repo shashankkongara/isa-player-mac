@@ -2,7 +2,7 @@
 //  ISAThemeModel.swift
 //  ISA Player
 //
-//  The character themes (Ghost Rider, Doom): what can be chosen, how it is saved, and the colours the
+//  The character themes (Ghost Rider, Doom, Iron Man): what can be chosen, how it is saved, and the colours the
 //  rest of the app takes from them. ISAThemeEngine moves things, ISAThemeView draws them.
 //
 
@@ -13,23 +13,43 @@ extension Notification.Name {
 }
 
 enum ISACharacter: String, CaseIterable {
-  case gr, dd
-  var name: String { self == .gr ? "Ghost Rider" : "Doom" }
-  var about: String { self == .gr ? "Hellfire, chains and ash" : "Green sorcery and iron" }
+  case gr, dd, im
 
-  var start: [String: Double] { self == .gr ? ISAThemeTables.grStart : ISAThemeTables.ddStart }
-  var sliders: [(key: String, dial: ISAThemeTables.Dial)] { self == .gr ? ISAThemeTables.grSliders : ISAThemeTables.ddSliders }
-  var swatches: [(name: String, hex: String)] { self == .gr ? ISAThemeTables.grSwatches : ISAThemeTables.ddSwatches }
-  var presets: [ISAThemeTables.Preset] { self == .gr ? ISAThemeTables.grPresets : ISAThemeTables.ddPresets }
-  func effects(_ k: ISAThemeKey) -> [ISAThemeTables.Effect] {
-    switch k {
-    case .seek: self == .gr ? ISAThemeTables.grSeek : ISAThemeTables.ddSeek
-    case .volS: self == .gr ? ISAThemeTables.grVolume : ISAThemeTables.ddVolume
-    default: self == .gr ? ISAThemeTables.gr : ISAThemeTables.dd
-    }
+  /// Everything a character is made of, as it was designed.
+  private struct Kit {
+    let name: String, about: String, symbol: String
+    let start: [String: Double], sliders: [(key: String, dial: ISAThemeTables.Dial)], swatches: [(name: String, hex: String)], presets: [ISAThemeTables.Preset]
+    let buttons: [ISAThemeTables.Effect], seek: [ISAThemeTables.Effect], volume: [ISAThemeTables.Effect], signature: [String: Int]
+    /// The own colours offered first: the theme's and one control's.
+    let colour: String, single: String
   }
+  private static let kits: [ISACharacter: Kit] = [
+    .gr: Kit(name: "Ghost Rider", about: "Hellfire, chains and ash", symbol: "flame",
+             start: ISAThemeTables.grStart, sliders: ISAThemeTables.grSliders, swatches: ISAThemeTables.grSwatches, presets: ISAThemeTables.grPresets,
+             buttons: ISAThemeTables.gr, seek: ISAThemeTables.grSeek, volume: ISAThemeTables.grVolume, signature: ISAThemeTables.grSignature, colour: "FF7A2A", single: "4F8CFF"),
+    .dd: Kit(name: "Doom", about: "Green sorcery and iron", symbol: "shield.lefthalf.filled",
+             start: ISAThemeTables.ddStart, sliders: ISAThemeTables.ddSliders, swatches: ISAThemeTables.ddSwatches, presets: ISAThemeTables.ddPresets,
+             buttons: ISAThemeTables.dd, seek: ISAThemeTables.ddSeek, volume: ISAThemeTables.ddVolume, signature: ISAThemeTables.ddSignature, colour: "33E08A", single: "9B5CFF"),
+    .im: Kit(name: "Iron Man", about: "Red armour, gold and arc light", symbol: "bolt.circle",
+             start: ISAThemeTables.imStart, sliders: ISAThemeTables.imSliders, swatches: ISAThemeTables.imSwatches, presets: ISAThemeTables.imPresets,
+             buttons: ISAThemeTables.im, seek: ISAThemeTables.imSeek, volume: ISAThemeTables.imVolume, signature: ISAThemeTables.imSignature, colour: "62C8FF", single: "FF9A3A")]
+  private var kit: Kit { Self.kits[self]! }
+
+  /// The themes to choose from, the plain bar first.
+  static let choices: [ISACharacter?] = [nil] + allCases.map { $0 }
+
+  var name: String { kit.name }
+  var about: String { kit.about }
+  var symbol: String { kit.symbol }
+  var colour: String { kit.colour }
+  var single: String { kit.single }
+  var start: [String: Double] { kit.start }
+  var sliders: [(key: String, dial: ISAThemeTables.Dial)] { kit.sliders }
+  var swatches: [(name: String, hex: String)] { kit.swatches }
+  var presets: [ISAThemeTables.Preset] { kit.presets }
+  func effects(_ k: ISAThemeKey) -> [ISAThemeTables.Effect] { k == .seek ? kit.seek : k == .volS ? kit.volume : kit.buttons }
   func effect(_ k: ISAThemeKey, _ id: Int) -> ISAThemeTables.Effect { let l = effects(k); return l.first { $0.id == id } ?? l[0] }
-  func signature(_ k: ISAThemeKey) -> Int { (self == .gr ? ISAThemeTables.grSignature : ISAThemeTables.ddSignature)[k.rawValue] ?? 0 }
+  func signature(_ k: ISAThemeKey) -> Int { kit.signature[k.rawValue] ?? kit.buttons[0].id }
 }
 
 /// The controls, in the order the shader knows them (it has room for 16).
@@ -96,7 +116,7 @@ struct ISAThemeControl: Equatable {
 
   init(_ c: ISACharacter, _ k: ISAThemeKey) {
     fx = c.signature(k)
-    col = c == .gr ? "4F8CFF" : "9B5CFF"
+    col = c.single
   }
 
   /// Dial `i` of effect `f`.
@@ -144,12 +164,14 @@ struct ISAThemeOptions: Equatable {
   var v: [String: Double]
   /// Own theme colour, used when `cust` is set.
   var colour: String
+  /// Iron Man's armour: lacquer and trim.
+  var lacquer = ISAThemeTables.lacquers[0].hex, trim = ISAThemeTables.trims[0].hex
   var controls: [ISAThemeKey: ISAThemeControl]
 
   init(_ c: ISACharacter) {
     character = c
     v = c.start
-    colour = c == .gr ? "FF7A2A" : "33E08A"
+    colour = c.colour
     controls = Dictionary(uniqueKeysWithValues: ISAThemeKey.allCases.map { ($0, ISAThemeControl(c, $0)) })
   }
 
@@ -157,9 +179,28 @@ struct ISAThemeOptions: Equatable {
   func control(_ k: ISAThemeKey) -> ISAThemeControl { controls[k] ?? ISAThemeControl(character, k) }
   var hex: String { self["cust"] != 0 ? colour : character.swatches[min(character.swatches.count - 1, max(0, Int(self["sw"])))].hex }
 
+  /// Takes a preset's values and colours; the controls keep their effects.
+  mutating func apply(_ p: ISAThemeTables.Preset) {
+    p.values.forEach { v[$0.key] = $0.value }
+    colour = p.colours["cc"] ?? colour
+    lacquer = p.colours["lac"] ?? lacquer
+    trim = p.colours["trim"] ?? trim
+  }
+  func matches(_ p: ISAThemeTables.Preset) -> Bool {
+    p.values.allSatisfy { self[$0.key] == $0.value } && [("cc", colour), ("lac", lacquer), ("trim", trim)].allSatisfy { p.colours[$0.0] ?? $0.1 == $0.1 }
+  }
+  /// Pearl and other pale lacquers carry dark labels.
+  var pale: Bool {
+    guard character == .im, let c = ISABarPalette.hex(lacquer)?.usingColorSpace(.sRGB) else { return false }
+    return 0.3 * c.redComponent + 0.55 * c.greenComponent + 0.15 * c.blueComponent > 0.75
+  }
+  /// What a small picture of the theme depends on besides its effects.
+  var paint: String { "\(hex) \(Int(self["mix"]))" + (character == .im ? " \(lacquer) \(trim) \(["gloss", "flake", "wear", "detail", "out"].map { self[$0] })" : "") }
+
   var json: [String: Any] {
     var o: [String: Any] = v
     o["cc"] = "#" + colour.lowercased()
+    if character == .im { o["lac"] = "#" + lacquer.lowercased(); o["trim"] = "#" + trim.lowercased() }
     o["ctl"] = Dictionary(uniqueKeysWithValues: controls.map { ($0.key.rawValue, $0.value.json) })
     return o
   }
@@ -172,7 +213,10 @@ struct ISAThemeOptions: Equatable {
       else { v[key] = min(9, max(0, n.rounded())) }
       if key == "sw", Int(v[key]!) >= c.swatches.count { v[key] = start }
     }
-    if let s = j["cc"] as? String, let x = ISABarPalette.hex(s) { colour = ISABarPalette.hexString(x) }
+    func own(_ key: String) -> String? { (j[key] as? String).flatMap { ISABarPalette.hex($0) }.map { ISABarPalette.hexString($0) } }
+    colour = own("cc") ?? colour
+    lacquer = own("lac") ?? lacquer
+    trim = own("trim") ?? trim
     for (name, value) in j["ctl"] as? [String: Any] ?? [:] {
       if let k = ISAThemeKey(rawValue: name), let d = value as? [String: Any] { controls[k]!.take(d, c, k) }
     }
@@ -201,8 +245,16 @@ struct ISAThemePalette: Equatable {
                       ISAThemePalette(e: [4.6, 2.7, 2], w: [1, 1, 0.9], s: 7, c: [0.3, 0.52, 1])]
   static let doom = ISAThemePalette(e: [4, 2, 2.6], w: [0.3, 1, 0.45], s: 6.5, c: [0.18, 1, 0.5])
 
+  static let arc = ISAThemePalette(e: [3.2, 1.7, 1.1], w: [0.8, 1, 1], s: 6, c: [0.45, 0.78, 1])
+
   static func theme(_ o: ISAThemeOptions) -> ISAThemePalette {
     let own = o["cust"] != 0, sw = Int(o["sw"])
+    if o.character == .im {
+      if !own, sw == 0 { return arc }
+      var p = of(o.hex)
+      p.s = 6.5
+      return p
+    }
     if o.character == .gr { return !own && sw < 3 ? fires[max(0, sw)] : of(o.hex) }
     if !own, sw == 0 { return doom }
     var p = of(o.hex)
@@ -263,7 +315,7 @@ enum ISATheme {
   }
 
   /// Which preset the theme-wide values are, nil when changed.
-  static func preset(_ o: ISAThemeOptions) -> Int? { o.character.presets.firstIndex { p in p.values.allSatisfy { o[$0.key] == $0.value } } }
+  static func preset(_ o: ISAThemeOptions) -> Int? { o.character.presets.firstIndex(where: o.matches) }
 
   /// Less motion: still pictures instead of moving fire.
   static var reduceMotion: Bool {
@@ -296,7 +348,7 @@ enum ISATheme {
 
   static func export() -> String {
     text(["app": "ISA character studio", "version": 8, "theme": character?.rawValue ?? "none", "layout": ISABarDesign.layout.rawValue,
-          "opts": ["gr": options(.gr).json, "dd": options(.dd).json]] as [String: Any], pretty: true)
+          "opts": Dictionary(uniqueKeysWithValues: ISACharacter.allCases.map { ($0.rawValue, options($0).json) })] as [String: Any], pretty: true)
   }
 
   /// Takes the settings in `s`; returns what to tell the user.
@@ -304,7 +356,7 @@ enum ISATheme {
     guard let j = object(s) else { return (false, "That text isn't a settings file.") }
     let src = j["opts"] as? [String: Any] ?? j
     let found = ISACharacter.allCases.compactMap { c in (src[c.rawValue] as? [String: Any]).map { ISAThemeOptions(c, json: $0) } }
-    guard !found.isEmpty else { return (false, "No Ghost Rider or Doom settings found in it.") }
+    guard !found.isEmpty else { return (false, "No theme settings found in it.") }
     found.forEach(set)
     if let l = (j["layout"] as? String).flatMap(ISABarLayout.init) { ISABarDesign.layout = l }
     if let c = (j["theme"] as? String).flatMap(ISACharacter.init) { character = c }

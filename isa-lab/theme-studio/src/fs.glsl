@@ -87,6 +87,7 @@ float trHeadX(){return tr.x+(tr.y-tr.x)*(1.-pow(1.-clamp(tr.z/.5,0.,1.),3.));}
 void main(){
  vec2 px=vec2(gl_FragCoord.x/k,res.y-gl_FragCoord.y/k);bool G=gm<.5;
  vec2 uv0=px/res;
+ if(gm>1.5){imMain(px);return;}
  float scr=smoothstep(res.y-360.,res.y-20.,px.y);scr=scr*scr*(3.-2.*scr);float shade=1.-.84*scr;
  vec3 lightCol=LC.rgb;
  float sy=sk.y,x0=sk.x,x1=sk.x+sk.z,pX=sk.w;

@@ -3,7 +3,7 @@
 Personal macOS video player (Swift/AppKit) with a custom libmpv (mpv master) and
 libplacebo 7.387. **Read `.claude/skills/isa-player/SKILL.md` before changing anything** – it
 explains how the player works internally and every lesson learned.
-For the Ghost Rider and Doom themes also read `.claude/skills/isa-player-themes/SKILL.md`.
+For the Ghost Rider, Doom and Iron Man themes also read `.claude/skills/isa-player-themes/SKILL.md`.
 
 ## Git and GitHub (important)
 

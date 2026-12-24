@@ -77,6 +77,19 @@ screen was not run again with it.
 All of these runs used a test copy with freshly built engine libraries. The installed app keeps the libraries it had before, so the
 drop counts were not measured on exactly the installed engine.
 
+### 22 Dec 2026 – Iron Man theme, while it was in a separate Beta (test copy of the same source)
+
+| Check | Result | How |
+|---|---|---|
+| Sense and Sensibility 4K DV P5 from ISA Mount, full screen on the LG (6016×3384), all four layouts | pass, 0 drops once playing | `themeperf.py`; theme 7 to 10 ms GPU |
+| The same, full screen on the laptop, info, pill and capsules | pass, 0 drops | theme 5 to 5.5 ms GPU |
+| 4K HEVC in a window, all four layouts, and switching themes | pass, 0 drops | theme 5 to 7.5 ms GPU |
+| A click on the timeline there and back, full screen on the LG | pass: one glide each, no step the wrong way, no gap over 38 ms | `isa-ui themetrace` |
+| Play and pause | the reactor powers up and down; gaps of 50 to 120 ms as the film stops, with Doom too | not from this theme, not looked into |
+| Buttons, keys, seeking, tracks | 22 passed, 0 failed | `regress.py`, one 4K HEVC film without subtitles |
+| Every effect at three moments, all layouts, six presets, every Settings page, window and side panel | looked at | `render.sh`, `ISA_SNAPS` |
+| 4K at 60 a second with this theme | not run | |
+
 ### 22 Dec 2026 – the character themes become part of the main app (test copy of the same source, Ghost Rider on, then installed)
 
 | Check | Result | How |

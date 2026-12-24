@@ -1,4 +1,4 @@
-// r <out dir> <scale> then jobs "gr|dd|none:layout:key:seconds[:fx]" ; renders the real bar offscreen
+// r <out dir> <scale> then jobs "gr|dd|im|none:layout:key:seconds[:fx]" ; renders the real bar offscreen
 import Cocoa
 import Metal
 enum ISAAssistant { static let displayName = "ISA" }
@@ -9,12 +9,13 @@ UserDefaults.standard.removePersistentDomain(forName: ProcessInfo.processInfo.pr
 let H = ProcessInfo.processInfo.environment["H"].flatMap(Double.init) ?? 210.0, jobs = Array(a.dropFirst(3))
 let sheet = CGContext(data: nil, width: Int(W * sc), height: Int(H * sc) * jobs.count, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
 var ready = false
-ISAThemeView.build { ready = true }
+ISAThemeView.build { ISAThemeView.build(.im) { ready = true } }
 while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
 for (row, job) in jobs.enumerated() {
   let p = job.split(separator: ":").map(String.init)
   let ch = ISACharacter(rawValue: p[0]), lay = ISABarLayout(rawValue: p[1])!
   ISATheme.character = ch
+  if let ch, let n = ProcessInfo.processInfo.environment["PRESET"].flatMap(Int.init) { ISATheme.edit(ch) { $0.apply(ch.presets[n]) } }
   if let ch, p.count > 4, let fx = Int(p[4]) { for k in ISAThemeKey.allCases where p[2] == "all" ? k.isButton : k.rawValue == p[2] { ISATheme.edit(ch, k) { $0.fx = fx } } }
   let face = ISABarFace(design: lay, style: ISABarDesign.style(lay))
   let h = H
@@ -27,7 +28,7 @@ for (row, job) in jobs.enumerated() {
   face.frame = root.bounds
   root.addSubview(face)
   var s = ISABarFace.State()
-  s.paused = false; s.position = 0.38; s.buffered = 0.5; s.chapters = [0, 0.16, 0.33, 0.56, 0.78]; s.elapsed = "42:10"; s.remaining = "-1:08:35"; s.audioName = "English"
+  s.paused = ProcessInfo.processInfo.environment["PAUSED"] != nil; s.position = 0.38; s.buffered = 0.5; s.chapters = [0, 0.16, 0.33, 0.56, 0.78]; s.elapsed = "42:10"; s.remaining = "-1:08:35"; s.audioName = "English"
   s.title = "The Long Way Home"; s.subtitle = "Harbour Lights · Season 1 · Episode 8"; s.badges = ["4K", "DOLBY VISION", "5.1"]; s.endsAt = "Ends at 9:42 PM"
   face.show(s)
   RunLoop.main.run(until: Date().addingTimeInterval(0.35))

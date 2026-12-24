@@ -7,7 +7,7 @@ document.fonts.ready.then(function(){ setTimeout(function(){
  var h=decodeURIComponent(location.hash.slice(1)); if(!h) return;
  var a=h.split('|'); var th=a[0], act=a[1]||'rest', key=a[2]||'', tt=parseFloat(a[3]||'0');
  C.manual=true; cancelAnimationFrame(C.raf);
- C.ui.focus=0; C.ui.reduce=0; C.ui.backdrop='dusk'; C.opts={gr:C.defTheme('gr'),dd:C.defTheme('dd')};
+ C.ui.focus=0; C.ui.reduce=0; C.ui.backdrop='dusk'; C.opts={gr:C.defTheme('gr'),dd:C.defTheme('dd'),im:C.defTheme('im')};
  if(a[5]==='paused') C.state.playing=false;
  C.state.look=th;
  if(a[6]){ a[6].split(',').forEach(function(kv){ var q=kv.split('='), v=q[1]||''; var p=v.split(':'); var o=C.opts[th];

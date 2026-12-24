@@ -1,10 +1,11 @@
 
   /* ---------- the front canvas: particles and the drawn effects (chains, lightning, glyphs), always behind the labels ---------- */
   pcol(o, G, T){ var p = o.pal || (G ? this.palG : this.palP); return bbP(T, p); }
-  drawFront(G, dt, T, red){ var c = this.fctx; if (!c) return; var tp = this.themePal(this.state.look); this.palG = G ? tp : PAL_GR[0]; this.palP = G ? tp : (tp === PAL_DD ? {e:[4,2,2.7], w:[.5,1,.66], s:6.5, c:PAL_DD.c} : tp); var d = this.dpr; c.setTransform(d,0,0,d,0,0); c.clearRect(0, 0, this.W, this.H); var r = this.rects, od = this.opts.dd, th = this.state.look;
+  drawFront(G, dt, T, red){ var c = this.fctx; if (!c) return; var tp = this.themePal(this.state.look); this.palG = (G || this.state.look === 'im') ? tp : PAL_GR[0]; this.palP = G ? tp : (tp === PAL_DD ? {e:[4,2,2.7], w:[.5,1,.66], s:6.5, c:PAL_DD.c} : tp); var d = this.dpr; c.setTransform(d,0,0,d,0,0); c.clearRect(0, 0, this.W, this.H); var r = this.rects, od = this.opts.dd, th = this.state.look;
     var acc = this.palP ? this.palP.c.map((v) => Math.round(v*255)) : [60,235,130], ac = (a) => 'rgba(' + acc.join(',') + ',' + a + ')', hiC = (a) => 'rgba(' + acc.map((v) => Math.round(v*.3 + 255*.7)).join(',') + ',' + a + ')';
     this.ac = ac; this.hiC = hiC;
-    if (!G) { var pg = this.geo('play'), ps = this.btn.play, cp = this.ctl('play'); if (pg) { var cx = pg.cx, cy = pg.cy, n = 18, sc = pg.R/38, rot = -Math.PI/2 + (red ? 0 : ps.spin*.04), rg = od.runes*(cp.idle ? cp.idleL : 0);
+    var IM = th === 'im', cs = this.ctl('seek'); if (IM) this.imFront(c, red, T);
+    if (!G && !IM) { var pg = this.geo('play'), ps = this.btn.play, cp = this.ctl('play'); if (pg) { var cx = pg.cx, cy = pg.cy, n = 18, sc = pg.R/38, rot = -Math.PI/2 + (red ? 0 : ps.spin*.04), rg = od.runes*(cp.idle ? cp.idleL : 0);
         for (var i = 0; i < n; i++) { var a = rot + i/n*Math.PI*2, g = GLYPHS[i % 16], x = cx + Math.cos(a)*25.6*sc, y = cy + Math.sin(a)*25.6*sc;
           var surge = cp.fx === 0, ssp = surge ? this.spv('play', 0, 'dd') : 1, sag = surge ? this.spv('play', 1, 'dd') : 1, since = red ? 1 : ps.fT - i*.028/ssp, lit = ps.fT >= 0 && since > 0 ? clamp01(since/.07)*Math.exp(-Math.max(0, since - .45)/sag)*Math.min(cp.str, 1.5)*(.5 + .5*cp.glow) : 0; lit = Math.max(lit, ps.h*.35, ps.lit*.85, rg*.32*(.85 + .15*Math.sin(T*.7 + i*.9)))*Math.min(2, .12 + .88*cp.rheat);
           glyph(c, x, y + .5, a, 2.3*sc, g); c.strokeStyle = 'rgba(210,225,218,.17)'; c.lineWidth = .8; c.stroke();
@@ -33,6 +34,7 @@
     var keep = [], lim = r.seek ? r.seek.y + r.seek.h/2 + 10 : -1e9, curK = null, clipped = false;
     for (var j = 0; j < this.parts.length; j++) { var o = this.parts[j], ddt = dt*(o.ts || 1); o.age += ddt; var u = Math.max(0, o.age)/o.life; if (u >= 1 || red) continue; keep.push(o);
       if (o.age < 0) continue;
+      if (o.g >= 8) { if ((o.k || null) !== curK) { if (clipped) c.restore(); clipped = o.k ? this.clipK(c, o.k) : false; curK = o.k || null; } this.imPart(c, o, ddt, u); continue; }
       if ((o.k || null) !== curK) { if (clipped) c.restore(); clipped = o.k ? this.clipK(c, o.k) : false; curK = o.k || null; }
       if (o.g === 3 || o.g === 5 || o.g === 6) { var dg = o.drag || 1.2; o.vx += Math.sin(T*1.1 + o.ph + o.age*2.)*14*ddt; o.vx *= Math.exp(-dg*ddt); o.vy *= Math.exp(-(o.drag ? dg*.8 : .6)*ddt); if (o.g === 6) o.vy -= 4*ddt; if (o.dark) o.vy -= 16*ddt; o.x += o.vx*ddt; o.y += o.vy*ddt; o.s += (o.dark ? 6 : o.dense ? 7 : 9)*ddt;
         var fade = clamp01((o.y - o.s*.4 - lim)/14); if (o.g !== 3) fade = Math.max(fade, clamp01((o.y - lim + 60)/30)); if (o.free) fade = 1;
@@ -64,7 +66,7 @@
       c.strokeStyle = 'rgba(' + col.join(',') + ',' + al + ')'; c.lineWidth = o.s; c.beginPath(); c.moveTo(o.x, o.y); c.lineTo(o.x - o.vx*l, o.y - o.vy*l); c.stroke(); }
     if (clipped) c.restore(); this.parts = keep; c.globalCompositeOperation = 'source-over'; }
   /* containment: a control's effects are clipped to its own outline plus a small margin, and never above the timeline */
-  clipK(c, k){ var q = this.rects[k], g = this.geo(k); c.save(); if (!q || !g) return true; var mg = g.kind === 0 && !g.flush ? 12 : 8, sk = this.rects.seek, top = sk ? sk.y + sk.h/2 + 8 : -1e9; c.beginPath();
+  clipK(c, k){ var q = this.rects[k], g = this.geo(k); c.save(); if (!q || !g) return true; var mg = this.state.look === 'im' ? (g.kind === 0 && !g.flush ? 9 : g.circ ? 6 : 4) : g.kind === 0 && !g.flush ? 12 : 8, sk = this.rects.seek, top = sk ? sk.y + sk.h/2 + 8 : -1e9; c.beginPath();
     if (g.circ) c.arc(g.cx, g.cy, g.R + mg, 0, Math.PI*2); else { var x = q.x - mg, y = q.y - mg, w = q.w + 2*mg, h = q.h + 2*mg, rr = Math.min(h/2, (g.rad || 8) + mg); if (c.roundRect) c.roundRect(x, y, w, h, rr); else c.rect(x, y, w, h); }
     c.clip(); if (top > q.y - mg) { c.beginPath(); c.rect(q.x - 200, top, q.w + 400, 2000); c.clip(); } return true; }
   /* one forged link with depth: a cast shadow, a shaded metal body, a specular glint; heat glows from inside the steel (Ghost Rider) or green energy runs through dark iron (Doom) */
@@ -141,8 +143,9 @@
     c.restore(); c.globalCompositeOperation = 'source-over'; }
   themePal(th){ var o = this.opts[th], hexc = o.cust ? o.cc : SWATCH[th][o.sw] ? SWATCH[th][o.sw][1] : SWATCH[th][0][1];
     if (th === 'gr') return (!o.cust && o.sw < 3) ? PAL_GR[o.sw] : palOf(hexc);
+    if (th === 'im') { if (!o.cust && o.sw === 0) return PAL_IM; var q = palOf(hexc); q.s = 6.5; return q; }
     if (!o.cust && o.sw === 0) return PAL_DD; var p = palOf(hexc); p.w = p.c.map((v) => .3 + .7*v); p.s = 6.5; return p; }
-  renderGL(G, T){ var th = this.state.look, pal = this.themePal(th); this.palG = G ? pal : PAL_GR[0]; this.palP = G ? pal : (pal === PAL_DD ? {e:[4,2,2.7], w:[.5,1,.66], s:6.5, c:PAL_DD.c} : pal);
+  renderGL(G, T){ if (this.state.look === 'im') return this.renderIM(T); var th = this.state.look, pal = this.themePal(th); this.palG = G ? pal : PAL_GR[0]; this.palP = G ? pal : (pal === PAL_DD ? {e:[4,2,2.7], w:[.5,1,.66], s:6.5, c:PAL_DD.c} : pal);
     var gl = this.gl; if (!gl) { if (this.vctx && this.filmC) { this.vctx.setTransform(1,0,0,1,0,0); this.vctx.drawImage(this.filmC, 0, 0, this.vis.width, this.vis.height); } return; }
     var U = this.ua, r = this.rects, red = this.reduced(), og = this.opts.gr, od = this.opts.dd, o = this.opts[th]; ['bR','bA','bB','bC','bD','bE','bF','bG','bH','bI'].forEach((n) => U[n].fill(0));
     KEYS.forEach((k, i) => { var q = r[k], s = this.btn[k], c = this.ctl(k); if (!q) return; var kind = this.kinds[k] || 0, jk = kind === 1 || kind === 2 ? kind : 0, ix = i*4;
@@ -197,7 +200,7 @@
   /* ---------- studio: actions ---------- */
   act(a, v, el){ var th = this.state.look, o = this.opts[th], sel = this.ui.sel[th], c = o.ctl[sel];
     if (a === 'theme') { if (v !== th) { this.resetBtns(); this.state.look = v; this.save(); } return; }
-    if (a === 'layout') { if (v !== this.ui.layout) { this.resetBtns(); this.kx = null; this.ui.layout = v; var lk = LAYKEYS[v]; ['gr','dd'].forEach((t) => { if (lk.indexOf(this.ui.sel[t]) < 0) this.ui.sel[t] = 'play'; }); this.save(); if (this.ui.focus) setTimeout(() => { this.measure(); this.setState({rev:(this.state.rev || 0) + 1}); }, 80); } return; }
+    if (a === 'layout') { if (v !== this.ui.layout) { this.resetBtns(); this.kx = null; this.ui.layout = v; var lk = LAYKEYS[v]; ['gr','dd','im'].forEach((t) => { if (lk.indexOf(this.ui.sel[t]) < 0) this.ui.sel[t] = 'play'; }); this.save(); if (this.ui.focus) setTimeout(() => { this.measure(); this.setState({rev:(this.state.rev || 0) + 1}); }, 80); } return; }
     if (a === 'seq') { if (this.seqOn) { this.seqOn = false; clearTimeout(this.seqT); this.save(); return; } this.seqOn = true; var list = LAYKEYS[this.ui.layout].slice(), i = 0;
       var go = () => { if (!this.seqOn) return; var k = list[i]; this.ui.sel[this.state.look] = k; this.preview(k); this.setState({rev: this.state.rev + 1}); i++; if (i < list.length) this.seqT = setTimeout(go, 1500); else { this.seqOn = false; this.seqT = setTimeout(() => this.setState({rev: this.state.rev + 1}), 1500); } }; go(); this.save(true); return; }
     if (a === 'backdrop') { this.ui.backdrop = v; this.save(); return; }
@@ -207,6 +210,7 @@
     if (a === 'auto') { this.ui.auto = this.ui.auto ? 0 : 1; this.save(); return; }
     if (a === 'preset') { var pr = PRESETS[th][+v]; if (!pr) return; Object.assign(o, clone(pr.set)); this.ui.preset[th] = +v; this.save(); return; }
     if (a === 'swatch') { o.sw = +v; o.cust = 0; this.save(); return; }
+    if (a === 'lac' || a === 'trim') { var Lt = a === 'lac' ? LAC : TRIM; if (!Lt[+v]) return; this.opts.im[a] = Lt[+v][1]; this.ui.preset.im = -1; this.save(); return; }
     if (a === 'opt') { var kv = v.split(':'); if (kv[1] === 't') o[kv[0]] = o[kv[0]] ? 0 : 1; else o[kv[0]] = +kv[1]; this.ui.preset[th] = -1; this.save(); return; }
     if (a === 'sel') { this.ui.sel[th] = v; this.save(); if (this.ui.auto) this.preview(v); return; }
     if (a === 'fx') { c.fx = +v; this.save(); this.autoPrev('fx'); return; }
@@ -219,19 +223,19 @@
     if (a === 'shuffle') { KEYS.forEach((k) => { var L = fxList(th, k); o.ctl[k].fx = L[Math.floor(Math.random()*L.length)].id; }); this.save(); this.say('Effects shuffled. Press Play sequence to see them all.'); return; }
     if (a === 'signature') { KEYS.forEach((k) => { o.ctl[k].fx = SIG[th][k]; }); this.save(); this.say('Signature effects restored.'); return; }
     if (a === 'resetAll') { this.opts[th] = this.defTheme(th); this.ui.preset[th] = 0; this.save(); this.say('Theme reset to defaults.'); return; }
-    if (a === 'favSave') { var inp = document.querySelector('[data-favname]'), nm = (inp && inp.value.trim()) || ((th === 'gr' ? 'Ghost Rider look ' : 'Doom look ') + (this.ui.favs.length + 1)); this.ui.favs.unshift({name: nm.slice(0, 28), th: th, data: clone(o)}); this.ui.favs = this.ui.favs.slice(0, 12); if (inp) inp.value = ''; this.save(); this.say('Saved \u201c' + nm + '\u201d.'); return; }
+    if (a === 'favSave') { var inp = document.querySelector('[data-favname]'), nm = (inp && inp.value.trim()) || ((th === 'gr' ? 'Ghost Rider look ' : th === 'im' ? 'Iron Man look ' : 'Doom look ') + (this.ui.favs.length + 1)); this.ui.favs.unshift({name: nm.slice(0, 28), th: th, data: clone(o)}); this.ui.favs = this.ui.favs.slice(0, 12); if (inp) inp.value = ''; this.save(); this.say('Saved \u201c' + nm + '\u201d.'); return; }
     if (a === 'favLoad') { var fv = this.ui.favs[+v]; if (!fv) return; this.resetBtns(); this.state.look = fv.th; this.opts[fv.th] = this.cleanTheme(fv.th, fv.data); this.save(); this.say('Loaded \u201c' + fv.name + '\u201d.'); return; }
     if (a === 'favDel') { this.ui.favs.splice(+v, 1); this.save(); return; }
-    if (a === 'export') { this.ioText = this.exportText(); this.say('Settings for both themes are in the box below.'); setTimeout(() => { var ta = document.querySelector('[data-io]'); if (ta) { ta.value = this.ioText; ta.focus(); ta.select(); } }, 30); return; }
+    if (a === 'export') { this.ioText = this.exportText(); this.say('Settings for all three themes are in the box below.'); setTimeout(() => { var ta = document.querySelector('[data-io]'); if (ta) { ta.value = this.ioText; ta.focus(); ta.select(); } }, 30); return; }
     if (a === 'download') { try { var blob = new Blob([this.exportText()], {type:'application/json'}), url = URL.createObjectURL(blob), aa = document.createElement('a'); aa.href = url; aa.download = 'isa-character-studio.json'; document.body.appendChild(aa); aa.click(); aa.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); this.say('Saved isa-character-studio.json.'); } catch (x) { this.say('This browser blocked the download; use Export JSON.'); } return; }
     if (a === 'import') { var ta2 = document.querySelector('[data-io]'); if (ta2) this.ioText = ta2.value; this.importText(this.ioText || ''); return; } }
   merge(th, k, src){ var d = ctlDef(th, k), s = src.data; Object.keys(d).forEach((key) => { if (key !== 'fx' && key !== 'sp' && s[key] !== undefined) d[key] = s[key]; }); d.sp = clone(s.sp || {});
     var fam = k === 'seek' ? 'seek' : k === 'volS' ? 'volS' : 'btn'; d.fx = fam === src.fam && fxList(th, k).some((f) => f.id === s.fx) ? s.fx : this.opts[th].ctl[k].fx; return d; }
   exportText(){ return JSON.stringify({app:'ISA character studio', version:8, theme:this.state.look, layout:this.ui.layout, opts:this.opts}, null, 1); }
   importText(txt){ var j; try { j = JSON.parse(txt); } catch (e) { this.say('That is not valid JSON.'); return; } if (!j || typeof j !== 'object') { this.say('Nothing to import.'); return; }
-    var src = j.opts || j; if (!src.gr && !src.dd) { this.say('No Ghost Rider or Doom settings found in that JSON.'); return; }
-    if (src.gr) this.opts.gr = this.cleanTheme('gr', src.gr); if (src.dd) this.opts.dd = this.cleanTheme('dd', src.dd);
-    if (LAYOUTS.some((l) => l.id === j.layout)) this.ui.layout = j.layout; if (j.theme === 'gr' || j.theme === 'dd') this.state.look = j.theme; this.resetBtns(); this.save(); this.say('Imported settings.'); }
+    var src = j.opts || j; if (!src.gr && !src.dd && !src.im) { this.say('No Ghost Rider, Doom or Iron Man settings found in that JSON.'); return; }
+    if (src.gr) this.opts.gr = this.cleanTheme('gr', src.gr); if (src.dd) this.opts.dd = this.cleanTheme('dd', src.dd); if (src.im) this.opts.im = this.cleanTheme('im', src.im);
+    if (LAYOUTS.some((l) => l.id === j.layout)) this.ui.layout = j.layout; if (j.theme === 'gr' || j.theme === 'dd' || j.theme === 'im') this.state.look = j.theme; this.resetBtns(); this.save(); this.say('Imported settings.'); }
 
   /* ---------- template values ---------- */
   row(id, wide){ var d = this.slDef(id); if (!d) return null; var v = d.get(); return {cls:'it sl' + (wide ? ' w' : ''), a:'', v:'', sl:id, ti:'0', role:'slider', name:d.name, txt:this.slTxt(d, v, id), pct:((v - d.min)/(d.max - d.min)*100).toFixed(1)}; }
@@ -248,13 +252,13 @@
       'dd:20:1':1, 'dd:23:0':1, 'dd:24:glow':1, 'dd:26:0':1, 'dd:26:glow':1, 'dd:2:0':1, 'dd:4:glow':1, 'dd:4:smoke':1, 'gr:13:glow':1, 'gr:6:glow':1, 'gr:10:0':1, 'dd:1:0':1, 'dd:2:reach':1, 'gr:16:1':1, 'gr:11:1':1},
       RING_ONLY = {'gr:0:glow':1, 'dd:0:dur':1, 'dd:0:0':1, 'dd:0:1':1, 'dd:0:glow':1, 'gr:11:1':1, 'gr:16:1':1, 'gr:4:0':1}, DISC_HIDE = {'dd:0:0':1, 'dd:0:1':1, 'gr:1:rspin':1, 'gr:10:rspin':1, 'gr:13:rspin':1, 'gr:15:rspin':1, 'gr:12:rspin':1, 'dd:27:glow':1, 'dd:2:rheat':1, 'dd:20:rheat':1, 'gr:4:0':1, 'gr:6:0':1, 'gr:15:0':1};
     /* AUTO: generated by tools/autohide16.py from the round-16 sweep (H everywhere, P plates only, R hidden on rings, D hidden on the play disc) */
-    var AUTO = {"dd:22:rheat": "D", "gr:1:0": "P", "dd:0:1": "H", "dd:0:glow": "D", "dd:0:rheat": "D", "dd:1:1": "P", "dd:1:rheat": "D", "dd:1:rspin": "D", "dd:20:1": "H", "dd:20:reach": "P", "dd:20:rspin": "D", "dd:21:0": "H", "dd:21:1": "H", "dd:21:rheat": "D", "dd:22:0": "R", "dd:22:1": "R", "dd:23:0": "H", "dd:23:rheat": "D", "dd:24:0": "R", "dd:24:glow": "H", "dd:24:reach": "P", "dd:24:rheat": "D", "dd:25:1": "R", "dd:25:rheat": "D", "dd:26:dur": "R", "dd:26:rheat": "D", "dd:26:rspin": "D", "dd:27:0": "RD", "dd:27:glow": "H", "dd:27:rheat": "D", "dd:27:rspin": "D", "dd:2:1": "P", "dd:2:glow": "P", "dd:2:reach": "H", "dd:2:rspin": "D", "dd:4:0": "H", "dd:4:1": "H", "dd:4:rheat": "D", "dd:4:rspin": "D", "gr:0:0": "H", "gr:0:dur": "R", "gr:0:glow": "P", "gr:10:rheat": "D", "gr:12:glow": "H", "gr:13:0": "R", "gr:13:dur": "R", "gr:13:glow": "H", "gr:13:rheat": "D", "gr:14:0": "D", "gr:15:0": "P", "gr:15:sparks": "R", "gr:16:0": "P", "gr:16:1": "H", "gr:17:1": "R", "gr:18:reach": "P", "gr:1:1": "R", "gr:1:glow": "P", "gr:1:rheat": "D", "gr:2:1": "D", "gr:4:0": "P", "gr:4:1": "P", "gr:4:dur": "D", "gr:4:glow": "P", "gr:6:0": "H", "gr:6:1": "P", "gr:6:dur": "P", "gr:T0:glow": "H", "gr:T31:0": "H", "gr:T31:glow": "H", "gr:T31:reach": "H", "gr:T32:0": "H", "gr:T32:reach": "H", "dd:21:glow": "D", "dd:T35:glow": "H", "dd:T33:glow": "H", "gr:11:glow": "H", "gr:6:glow": "H", "gr:T30:glow": "H", "gr:2:glow": "H", "gr:V41:glow": "H", "gr:V42:glow": "H", "dd:23:glow": "P", "dd:26:glow": "H"}, au = (k, c) => (AUTO[k] || '').indexOf(c) >= 0;
+    var AUTO = {"dd:22:rheat":"D","gr:1:0":"P","dd:0:1":"H","dd:0:glow":"D","dd:0:rheat":"D","dd:1:1":"P","dd:1:rheat":"D","dd:1:rspin":"D","dd:20:1":"H","dd:20:reach":"P","dd:20:rspin":"D","dd:21:0":"H","dd:21:1":"H","dd:21:rheat":"D","dd:22:0":"R","dd:22:1":"R","dd:23:0":"H","dd:23:rheat":"D","dd:24:0":"R","dd:24:glow":"H","dd:24:reach":"P","dd:24:rheat":"D","dd:25:1":"R","dd:25:rheat":"D","dd:26:dur":"R","dd:26:rheat":"D","dd:26:rspin":"D","dd:27:0":"RD","dd:27:glow":"H","dd:27:rheat":"D","dd:27:rspin":"D","dd:2:1":"P","dd:2:glow":"P","dd:2:reach":"H","dd:2:rspin":"D","dd:4:0":"H","dd:4:1":"H","dd:4:rheat":"D","dd:4:rspin":"D","gr:0:0":"H","gr:0:dur":"R","gr:0:glow":"P","gr:10:rheat":"D","gr:12:glow":"H","gr:13:0":"R","gr:13:dur":"R","gr:13:glow":"H","gr:13:rheat":"D","gr:14:0":"D","gr:15:0":"P","gr:15:sparks":"R","gr:16:0":"P","gr:16:1":"H","gr:17:1":"R","gr:18:reach":"P","gr:1:1":"R","gr:1:glow":"P","gr:1:rheat":"D","gr:2:1":"D","gr:4:0":"P","gr:4:1":"P","gr:4:dur":"D","gr:4:glow":"P","gr:6:0":"H","gr:6:1":"P","gr:6:dur":"P","gr:T0:glow":"H","gr:T31:0":"H","gr:T31:glow":"H","gr:T31:reach":"H","gr:T32:0":"H","gr:T32:reach":"H","dd:21:glow":"D","dd:T35:glow":"H","dd:T33:glow":"H","gr:11:glow":"H","gr:6:glow":"H","gr:T30:glow":"H","gr:2:glow":"H","gr:V41:glow":"H","gr:V42:glow":"H","dd:23:glow":"P","dd:26:glow":"H","im:52:0":"D","im:52:1":"RD","im:52:glow":"P","im:61:0":"P","im:61:1":"RD","im:61:glow":"H","im:61:reach":"P","im:T72:0":"H","im:T72:reach":"H","im:50:0":"P","im:50:glow":"D","im:50:rspin":"D","im:63:rspin":"D","im:55:0":"RD","im:55:1":"RD","im:55:glow":"P","im:56:glow":"H","im:57:0":"D","im:57:1":"P","im:57:glow":"P","im:57:reach":"P","im:57:sparks":"H","im:57:str":"R","im:V82:0":"H","im:53:0":"R","im:54:0":"P","im:54:1":"D","im:54:dur":"R","im:54:glow":"P","im:54:rspin":"D","im:59:1":"H","im:59:glow":"P","im:60:1":"P","im:60:glow":"H","im:62:0":"D","im:62:glow":"H","im:62:str":"P","im:53:rspin":"D","im:59:rspin":"D"}, au = (k, c) => (AUTO[k] || '').indexOf(c) >= 0;
     var ok = (n) => { var k = th + ':' + id + ':' + n; return !HIDE[k] && !au(k, 'H') && (plate || !au(k, 'P')) && !(gq && gq.kind === 1 && au(k, 'R')) && !(gq && gq.kind === 2 && au(k, 'D')) && (plate || !PLATE_ONLY[k]) && !(gq && gq.kind === 1 && RING_ONLY[k]) && !(gq && gq.kind === 2 && (DISC_HIDE[k] || (gq.R < 32 && th === 'gr' && n === 'rspin'))); };
     var out = []; if (ok('dur')) out.push('dur'); if (ok('glow')) out.push('glow');
     if (((uses.indexOf(' reach ') >= 0) || (fam === 'seek' && f.id !== 34)) && ok('reach')) out.push('reach');
     ['sparks', 'smoke'].forEach((n) => { if (uses.indexOf(' ' + n + ' ') >= 0 && ok(n)) out.push(n); });
     f.sp.forEach((x, j) => { if (ok(j)) out.push(j); }); if (sel === 'play') ['rspin', 'rheat'].forEach((n) => { if (ok(n)) out.push(n); }); return out; }
-  renderVals(){ var th = this.state.look, G = th === 'gr', ui = this.ui, o = this.opts[th], sel = ui.sel[th], c = o.ctl[sel], f = fxOf(th, sel, c.fx), lay = ui.layout, lk = LAYKEYS[lay], uses = ' ' + f.uses + ' ', fam = sel === 'seek' ? 'seek' : sel === 'volS' ? 'volS' : 'btn';
+  renderVals(){ var th = this.state.look, G = th === 'gr', IM = th === 'im', ui = this.ui, o = this.opts[th], sel = ui.sel[th], c = o.ctl[sel], f = fxOf(th, sel, c.fx), lay = ui.layout, lk = LAYKEYS[lay], uses = ' ' + f.uses + ' ', fam = sel === 'seek' ? 'seek' : sel === 'volS' ? 'volS' : 'btn';
     var R = []; R.push(this.item('gh', 'Timing', '', '', (f.win*c.dur).toFixed(2) + ' s')); if (this.dialsShown(th, sel, f).indexOf('dur') >= 0) R.push(this.row('c:dur')); R.push(this.row('c:delay'));
     if (fam === 'btn') { R.push(this.row('c:echo')); var eg = this.row('c:gap'); if (c.echo < .5) eg.cls += ' off'; R.push(eg); }
     R.push(this.item('lbl', 'Motion curve')); R.push.apply(R, this.segs(CURVES, c.curve, 'cset', 'curve'));
@@ -265,17 +269,23 @@
     if (uses.indexOf(' mirror ') >= 0) R.push(this.item('tg' + (c.mirror ? ' on' : ''), 'Mirror direction', 'cset', 'mirror:t'));
     var spv2 = f.sp.map((x, j) => j).filter((j) => has(j));
     if (spv2.length) { R.push(this.item('gh', f.name, '', '', 'this effect only')); spv2.forEach((j) => R.push(this.row('s:' + j))); }
-    if (sel === 'play') { R.push(this.item('gh', 'Play button', '', '', 'every effect')); if (has('rspin')) R.push(this.row('c:rspin')); var rh = this.row('c:rheat'); rh.name = G ? 'Rotor heat' : 'Rune ring glow'; if (has('rheat')) R.push(rh);
+    if (sel === 'play' && IM) { R.push(this.item('gh', 'Arc reactor', '', '', 'every effect')); var rsI = this.row('c:rspin'); rsI.name = 'Spin-up'; if (has('rspin')) R.push(rsI); var rhI = this.row('c:rheat'); rhI.name = 'Core output'; if (has('rheat')) R.push(rhI);
+      R.push(this.item('note', 'Spin-up sets how hard the coils chase round when you press. Core output sets how bright the reactor burns; it powers down to a low hum on pause.')); }
+    else if (sel === 'play') { R.push(this.item('gh', 'Play button', '', '', 'every effect')); if (has('rspin')) R.push(this.row('c:rspin')); var rh = this.row('c:rheat'); rh.name = G ? 'Rotor heat' : 'Rune ring glow'; if (has('rheat')) R.push(rh);
       var nt = [], hn = G ? 'rotor heat' : 'rune ring glow'; if (has('rspin')) nt.push('Rotor spin sets how far the ' + (G ? 'disc' : 'rune ring') + ' turns when pressed.'); if (has('rheat')) nt.push(G ? 'Rotor heat sets how hot its rim glows while you hover and press.' : 'Rune ring glow sets how bright its glyphs light.');
       var miss = [has('rspin') ? '' : 'rotor spin', has('rheat') ? '' : hn].filter((x) => x); if (miss.length) nt.push(miss.join(' and ').replace(/^./, (m) => m.toUpperCase()) + (miss.length > 1 ? ' are' : ' is') + ' not offered with this effect: it would not show.'); R.push(this.item('note', nt.join(' '))); }
-    R.push(this.item('gh', 'At rest')); R.push(this.item('tg' + (c.idle ? ' on' : ''), sel === 'seek' ? 'Idle fire on the bar' : sel === 'volS' ? 'Idle glow' : (G ? 'Idle embers and smoke' : 'Idle smoke and motes'), 'cset', 'idle:t')); var il = this.row('c:idleL'); if (!c.idle) il.cls += ' off'; R.push(il);
+    R.push(this.item('gh', 'At rest')); R.push(this.item('tg' + (c.idle ? ' on' : ''), sel === 'seek' ? 'Idle fire on the bar' : sel === 'volS' ? 'Idle glow' : (G ? 'Idle embers and smoke' : IM ? 'Idle seam glow' : 'Idle smoke and motes'), 'cset', 'idle:t')); var il = this.row('c:idleL'); if (!c.idle) il.cls += ' off'; R.push(il);
     if (!o.idle) R.push(this.item('note', 'Ambient effects are switched off for the whole theme (Look card), so idle settings have no effect.'));
-    var A = []; A.push(this.item('gh', G ? 'Fire' : 'Smoke')); GSL[th].forEach((g, i) => { if (i === (G ? 5 : 5)) A.push(this.item('gh', G ? 'Embers, smoke and air' : 'Motes and runes')); var rw = this.row('g:' + g[0]); if (!o.idle && ['idleI','amount','embers','motes','wisps','black','plume'].indexOf(g[0]) >= 0) rw.cls += ' off'; A.push(rw); });
+    var A = []; if (IM) { A.push(this.item('gh', 'Reactor and light')); GSL.im.forEach((g, i) => { if (i === 4) A.push(this.item('gh', 'Armour')); var rw = this.row('g:' + g[0]); if (!o.idle && ['amb','glint'].indexOf(g[0]) >= 0) rw.cls += ' off'; A.push(rw); }); }
+    else { A.push(this.item('gh', G ? 'Fire' : 'Smoke')); GSL[th].forEach((g, i) => { if (i === (G ? 5 : 5)) A.push(this.item('gh', G ? 'Embers, smoke and air' : 'Motes and runes')); var rw = this.row('g:' + g[0]); if (!o.idle && ['idleI','amount','embers','motes','wisps','black','plume'].indexOf(g[0]) >= 0) rw.cls += ' off'; A.push(rw); }); }
     var B = [];
     if (G) { B.push(this.item('lbl', 'Flame style')); B.push.apply(B, ['Hellfire','Smoulder','Embers'].map((n, i, L) => { var val = [0, 1, 3][i]; return this.item('so' + (i === 0 ? ' f' : '') + (i === L.length - 1 ? ' l' : '') + (og(o.style) === val ? ' on' : ''), n, 'opt', 'style:' + val); }));
       B.push(this.item('lbl', 'Bar burns')); B.push.apply(B, this.segs(['Played part', 'Behind wheel'], o.region ? 1 : 0, 'opt', 'region'));
       B.push(this.item('lbl', 'Timeline knob')); B.push.apply(B, ['Wheel', 'Ember'].map((n, i) => this.item('so' + (i === 0 ? ' f' : ' l') + ((o.knob ? 1 : 0) === i ? ' on' : ''), n, 'opt', 'knob:' + i)));
       B.push(this.item('tg w' + (o.idle ? ' on' : ''), 'Ambient fire and smoke at rest', 'opt', 'idle:t')); }
+    else if (IM) { B.push(this.item('lbl', 'Timeline knob')); B.push.apply(B, this.segs(['Repulsor', 'Reactor'], o.knob ? 1 : 0, 'opt', 'knob'));
+      B.push(this.item('lbl', 'Bar charge')); B.push.apply(B, this.segs(['Played part', 'Behind knob'], o.region ? 1 : 0, 'opt', 'region'));
+      B.push(this.item('tg w' + (o.idle ? ' on' : ''), 'Breathing seams and glints at rest', 'opt', 'idle:t')); }
     else { B.push(this.item('lbl', 'Smoke colour')); B.push.apply(B, this.segs(['Green', 'Green + black', 'Black core'], o.mix, 'opt', 'mix'));
       B.push(this.item('tg w' + (o.surge ? ' on' : ''), 'Smoke surges when a control is pressed', 'opt', 'surge:t')); B.push(this.item('tg w' + (o.idle ? ' on' : ''), 'Ambient smoke at rest', 'opt', 'idle:t')); }
     function og(v){ return v === 2 ? 0 : v; }
@@ -285,22 +295,26 @@
       var tx = W/2 - fg.cx*s; tx = Math.min(24 - x0*s, Math.max(W - 24 - x1*s, tx)); if (x1*s - x0*s <= W - 48) tx = W/2 - (x0 + x1)/2*s; var ty = Math.max(H - (fg.cy + 70)*s, Math.min(H*.6 - fg.cy*s, 0));
       foc = 'transform:translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ');transform-origin:0 0'; wst = '-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 64px,#000 calc(100% - 64px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 64px,#000 calc(100% - 64px),transparent 100%)'; }
     return {
-      rootClass: 't-' + th, stageRef: this.stageRef, stageClass: 'stage ' + (this.state.playing ? 'st-playing' : 'st-paused') + (this.gl === null && this.glc ? ' fallback' : ''), stageStyle: foc, wrapStyle: wst, ioText: this.ioText || '', studioStyle: '',
+      rootClass: 't-' + th + (IM && (function(c){ return .3*c[0] + .55*c[1] + .15*c[2]; })(hex2rgb(o.lac)) > .75 ? ' im-lt' : ''), stageRef: this.stageRef, stageClass: 'stage ' + (this.state.playing ? 'st-playing' : 'st-paused') + (this.gl === null && this.glc ? ' fallback' : ''), stageStyle: foc, wrapStyle: wst, ioText: this.ioText || '', studioStyle: '',
       themes: LOOKS.map((l) => ({cls:'sgo' + (l.id === th ? ' on' : ''), v:l.id, dot:l.dot, name:l.name})),
       layTabs: LAYOUTS.map((l) => ({cls:'sgo' + (l.id === lay ? ' on' : ''), v:l.id, name:l.name})), seqLabel: this.seqOn ? 'Stop sequence' : 'Play sequence',
       layPill: lay === 'pill' ? '' : 'display:none', layInfo: lay === 'info' ? '' : 'display:none', layPanel: lay === 'panel' ? '' : 'display:none', layCaps: lay === 'capsules' ? '' : 'display:none',
       now: this.fmt(this.t), left: '-' + this.fmt(DUR - this.t), seekPct: String(Math.round(this.t/DUR*100)), volPct: String(Math.round(this.vol*100)), fillPressed: this.state.fillOn ? 'true' : 'false',
       hint: 'Click any control on the bar to fire its effect. Drag the timeline and the volume.',
       backdrops: BACKDROPS.map((b) => ({cls:'sgo' + (b[0] === ui.backdrop ? ' on' : ''), v:b[0], name:b[1]})), rmCls: 'mini' + (ui.reduce ? ' on' : ''), focusCls: 'mini' + (ui.focus ? ' on' : ''),
-      lookSub: G ? 'Hellfire, chains and ash' : 'Green sorcery and Latverian iron', layName: LAYOUTS.find((l) => l.id === lay).name,
+      lookSub: G ? 'Hellfire, chains and ash' : IM ? 'Candy lacquer, gold and arc light' : 'Green sorcery and Latverian iron',
+      finStyle: IM ? '' : 'display:none', finName: IM ? ((LAC.find((x) => x[1] === o.lac) || ['Custom ' + o.lac])[0] + ' · ' + (TRIM.find((x) => x[1] === o.trim) || ['custom trim'])[0].toLowerCase()) : '',
+      lacSw: IM ? LAC.map((x, i) => ({cls:'sw2' + (o.lac === x[1] ? ' on' : ''), style:'background:radial-gradient(circle at 35% 28%,#fff 0,' + x[1] + ' 40%,#000 135%)', v:String(i), name:x[0]})) : [],
+      trimSw: IM ? TRIM.map((x, i) => ({cls:'sw2' + (o.trim === x[1] ? ' on' : ''), style:'background:linear-gradient(135deg,#fff 0,' + x[1] + ' 35%,#000 140%)', v:String(i), name:x[0]})) : [],
+      lacCls: 'cin' + (IM && !LAC.some((x) => x[1] === o.lac) ? ' on' : ''), lacHex: IM ? o.lac : '#8e1418', trimCls: 'cin' + (IM && !TRIM.some((x) => x[1] === o.trim) ? ' on' : ''), trimHex: IM ? o.trim : '#c9a14a', layName: LAYOUTS.find((l) => l.id === lay).name,
       layTiles: LAYOUTS.map((l) => ({cls:'lt ' + lt[l.id] + (l.id === lay ? ' on' : ''), v:l.id, name:l.name})),
       presets: PRESETS[th].map((p, i) => ({cls:'pt' + (i === pi ? ' on' : ''), v:String(i), thumb:'background:' + p.thumb, name:p.name, sub:p.sub})), presetName: pi >= 0 && PRESETS[th][pi] ? PRESETS[th][pi].name : 'Custom',
       colTitle: G ? 'Fire colour' : 'Energy colour', colName: swn,
       swatches: SWATCH[th].map((s, i) => ({cls:'sw2' + (!o.cust && o.sw === i ? ' on' : ''), style:'background:radial-gradient(circle at 35% 30%,#fff 0,' + s[1] + ' 45%,#000 130%)', v:String(i), name:s[0]})),
-      custCls: 'cin' + (o.cust ? ' on' : ''), custHex: o.cc, barTitle: G ? 'Timeline fire' : 'Smoke and surge', barRows: B,
+      custCls: 'cin' + (o.cust ? ' on' : ''), custHex: o.cc, barTitle: G ? 'Timeline fire' : IM ? 'Reactor and timeline' : 'Smoke and surge', barRows: B,
       ambSub: 'Theme-wide, always on', ambRows: A,
       assign: order.map((k) => { var af = fxOf(th, k, o.ctl[k].fx), im = THUMBS[th + ':' + (k === 'seek' || k === 'volS' ? k : 'isa') + ':' + af.id]; return {cls:'ar' + (k === sel ? ' on' : ''), v:k, name:NAMES[k], fx:af.name, chip:'chp ' + (im ? 'img' : af.chip), bg: im ? 'background-image:url(' + im + ')' : ''}; }),
-      favCount: ui.favs.length ? ui.favs.length + ' saved' : 'none yet', favs: ui.favs.map((fv, i) => ({v:String(i), name:fv.name, sub: fv.th === 'gr' ? 'Ghost Rider' : 'Doom'})), toast: this.toast,
+      favCount: ui.favs.length ? ui.favs.length + ' saved' : 'none yet', favs: ui.favs.map((fv, i) => ({v:String(i), name:fv.name, sub: fv.th === 'gr' ? 'Ghost Rider' : fv.th === 'im' ? 'Iron Man' : 'Doom'})), toast: this.toast,
       ctlSub: LAYOUTS.find((l) => l.id === lay).name + ' \u00b7 ' + order.length + ' controls', chips: order.map((k) => ({cls:'cp' + (k === sel ? ' on' : ''), v:k, name:NAMES[k]})),
       selName: NAMES[sel], selFx: f.name, autoCls: 'hbtn' + (ui.auto ? ' on' : ''), pasteCls: 'mini' + (this.clip ? '' : ' off'),
       gallery: fxList(th, sel).map((x) => { var tk = th + ':' + (sel === 'seek' || sel === 'volS' ? sel : 'isa') + ':' + x.id, im = THUMBS[tk]; return {cls:'fx' + (x.id === c.fx ? ' on' : ''), v:String(x.id), chip:'chp ' + (im ? 'img' : x.chip), bg: im ? 'background-image:url(' + im + ')' : '', name:x.name, desc:x.desc}; }), fxDesc: f.desc,

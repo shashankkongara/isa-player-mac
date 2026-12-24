@@ -1028,7 +1028,7 @@ final class ISABarFace: NSView {
     let all = boxes.map(\.0) + shown.map(\.coreFrame) + [seekBar.bandFrame] + (volumeSlider.isHidden ? [] : [volumeSlider.bandFrame])
     var area = all.reduce(NSRect.null) { $0.union($1) }
     let o = v.engine.options, side = CGFloat(ISAThemeView.around) * u
-    let above = o.character == .gr ? 84 : 40 + 2 * (6 + 24 * o["plume"] + 6 * o["amount"])
+    let above = o.character == .gr ? 84 : o.character == .im ? 40 : 40 + 2 * (6 + 24 * o["plume"] + 6 * o["amount"])
     let top = max(area.maxY + 16 * u, seekBar.bandFrame.midY + CGFloat(above) * u), bottom = max(0, area.minY - 30 * u)
     area = NSRect(x: max(0, area.minX - side), y: bottom, width: 0, height: top - bottom)
     area.size.width = min(bounds.width, all.map(\.maxX).max()! + side) - area.minX
@@ -1046,13 +1046,15 @@ final class ISABarFace: NSView {
       var r = b.coreFrame
       if b.look == .segment { r = r.insetBy(dx: 2, dy: 4 * r.height / 50) }
       places[key.index] = place(r, kind, b.look == .icon ? 12 * u : b.look == .segment ? min(b.cornerRadius, 12 * u) : b.cornerRadius, icon: b.iconX)
+      let l = place(b.contentFrame, 0)
+      places[key.index]!.label = [l.x, l.y, l.x + l.w, l.y + l.h]
     }
     places[ISAThemeKey.seek.index] = place(seekBar.bandFrame, 4)
     if !volumeSlider.isHidden { places[ISAThemeKey.volS.index] = place(volumeSlider.bandFrame, 5) }
     v.engine.set(places: places, boxes: boxes.map { let p = place($0.0, 0, min($0.1, $0.0.height / 2)); return ISAThemeBox(x: p.x, y: p.y, w: p.w, h: p.h, corner: p.corner) })
     v.ticks = style.chapters ? state.chapters : []
     v.frozen = !allowsMotion
-    for l in [elapsedLabel, remainingLabel] { l.textColor = ISABarPalette.hex(o.character == .gr ? 0xECE7E1 : 0xE1E8E4) }
+    for l in [elapsedLabel, remainingLabel] { l.textColor = ISABarPalette.hex(o.character == .gr ? 0xECE7E1 : o.character == .im ? 0xF2EEE8 : 0xE1E8E4) }
     feedTheme()
     heatLabels()
     v.refresh()
@@ -1078,6 +1080,7 @@ final class ISABarFace: NSView {
     e.draggingVolume = volumeSlider.isDragging
     e.set(volume: volumeSlider.value, shown: !volumeSlider.isHidden)
     e.muted = state.muted
+    e.playing = !state.paused
     e.filled = state.filled || state.zoom != nil
     var hovered: ISAThemeKey?, pressed: ISAThemeKey?, held = Set<ISAThemeKey>()
     for b in allButtons where !b.isHidden && (b.isHovered || b.isPressed || b.isOn) {
@@ -1094,17 +1097,18 @@ final class ISABarFace: NSView {
   /// Icons and names glow with the control they are on.
   private func heatLabels() {
     guard let v = themeView else { return }
-    let fire = v.engine.fire, u = v.unit
-    let lab = ISABarPalette.hex(fire ? 0xEFE7DE : 0xE1E8E4), p = v.engine.palette.c
-    let accent = NSColor(srgbRed: p.x, green: p.y, blue: p.z, alpha: 1), hot = ISABarPalette.mix(.white, accent, 0.3)
+    let fire = v.engine.fire, iron = v.engine.iron, pale = v.engine.options.pale, u = v.unit
+    let lab = ISABarPalette.hex(fire ? 0xEFE7DE : iron ? 0xF2EEE8 : 0xE1E8E4), p = v.engine.palette.c
+    let accent = NSColor(srgbRed: p.x, green: p.y, blue: p.z, alpha: 1), hot = ISABarPalette.mix(.white, accent, iron ? 0.12 : 0.3)
+    let dark = ISABarPalette.hex(0x060708), darkHot = ISABarPalette.hex(0x04213A)
     for b in allButtons where !b.isHidden {
       guard let k = themeKey(b) else { continue }
       let n = v.engine.now[k.index]
       // Steps too small to see are left out, so the text isn't drawn again for nothing.
-      let heat = (n.heat * 50).rounded() / 50
+      let heat = (n.heat * 50).rounded() / 50, onPale = pale && [0, 3].contains(v.engine.place(k)?.kind ?? 1)
       // The star has the marks' own light while a scene is being marked.
-      let ink = k == .scene && b.isOn ? seekBar.sceneLook.art.line : n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(lab, hot, CGFloat(heat))
-      b.theme = .init(heat: heat, ink: ink, glow: accent, down: CGFloat(n.press + n.dip) * u)
+      let ink = k == .scene && b.isOn ? seekBar.sceneLook.art.line : n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(onPale ? dark : lab, onPale ? darkHot : hot, CGFloat(heat))
+      b.theme = .init(heat: heat, ink: ink, glow: accent, shade: (n.shade * 25).rounded() / 25, pale: onPale, down: CGFloat(n.press + n.dip) * u)
     }
   }
 
@@ -1112,6 +1116,7 @@ final class ISABarFace: NSView {
   private func themePressed(_ b: ISABarButton, at p: NSPoint) {
     guard let v = themeView, let k = themeKey(b) else { return }
     clicked = (k, CACurrentMediaTime())
+    if k == .play { v.engine.turns() }
     v.engine.trigger(k, at: themePoint(p))
   }
 
@@ -1120,6 +1125,7 @@ final class ISABarFace: NSView {
     if k == .back || k == .fwd { v.engine.skipped(k == .fwd ? 1 : -1) }
     if let c = clicked, c.key == k, CACurrentMediaTime() - c.at < 1.5 { clicked = nil; return }
     guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
+    if k == .play { v.engine.playing = !state.paused }
     v.engine.trigger(k)
   }
 

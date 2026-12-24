@@ -106,7 +106,8 @@ final class ISABarPicture: NSView {
   override func mouseDown(with event: NSEvent) {
     let p = face.convert(event.locationInWindow, from: nil)
     if let b = face.allButtons.first(where: { !$0.isHidden && $0.frame.contains(p) }), let k = ISAThemeKey.allCases.first(where: { face.button($0) === b }) {
-      face.previewTheme(k)
+      // Iron Man's reactor powers down and up: its button turns between play and pause, which starts the effect.
+      if k == .play, ISATheme.character == .im { var s = face.state; s.paused.toggle(); face.show(s) } else { face.previewTheme(k) }
       onControl?(k)
       return
     }

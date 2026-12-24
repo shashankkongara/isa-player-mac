@@ -362,7 +362,7 @@ final class ISAMenuActions: NSObject, NSMenuItemValidation {
   static func installThemes(in appMenu: NSMenu) {
     guard let at = appMenu.items.firstIndex(where: { $0.keyEquivalent == "," }) else { return }
     let menu = NSMenu(title: "Character Theme")
-    for (i, c) in ([nil, .gr, .dd] as [ISACharacter?]).enumerated() {
+    for (i, c) in ISACharacter.choices.enumerated() {
       let item = NSMenuItem(title: c?.name ?? "No Theme", action: #selector(chooseTheme(_:)), keyEquivalent: "")
       item.tag = i
       item.target = shared
@@ -379,7 +379,7 @@ final class ISAMenuActions: NSObject, NSMenuItemValidation {
     appMenu.insertItem(item, at: at + 1)
   }
 
-  private static let themes: [ISACharacter?] = [nil, .gr, .dd]
+  private static let themes = ISACharacter.choices
   @objc func chooseTheme(_ sender: NSMenuItem) { ISATheme.character = Self.themes[sender.tag] }
   @objc func nextTheme(_ sender: NSMenuItem) {
     let i = Self.themes.firstIndex(of: ISATheme.character) ?? 0

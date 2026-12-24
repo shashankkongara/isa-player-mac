@@ -36,7 +36,7 @@ private final class ISAThemeStudioContainer: SettingsContainer {
     return v
   }
   func registerSearchEntry(context: SettingsSearch.Context) {
-    for name in ["Character themes", "Ghost Rider", "Doom", "Button effects", "Timeline fire", "Smoke and embers", "Rotor spin", "Saved looks", "Reduce motion", "Theme presets"] {
+    for name in ["Character themes", "Ghost Rider", "Doom", "Iron Man", "Armour finish", "Arc reactor", "Button effects", "Timeline fire", "Smoke and embers", "Rotor spin", "Saved looks", "Reduce motion", "Theme presets"] {
       context.add(itemID, name, isMain: true)
     }
   }

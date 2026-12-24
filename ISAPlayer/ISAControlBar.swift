@@ -668,9 +668,9 @@ final class ISAControlBar: NSView {
       ]
     }
     // First, so another theme is two clicks away: a right click anywhere on the bar, then its name.
-    let themes: [ISACharacter?] = [nil, .gr, .dd], theme = ISATheme.character
-    var themeItems: [ISAMenuPanel.Item] = themes.map { c in
-      .init(title: c?.name ?? "No theme", checked: c == theme, symbol: c == nil ? "circle.slash" : c == .gr ? "flame" : "shield.lefthalf.filled", staysOpen: true) { ISATheme.character = c }
+    let theme = ISATheme.character
+    var themeItems: [ISAMenuPanel.Item] = ISACharacter.choices.map { c in
+      .init(title: c?.name ?? "No theme", checked: c == theme, symbol: c?.symbol ?? "circle.slash", staysOpen: true) { ISATheme.character = c }
     }
     themeItems.append(.init(title: "Customise themes…", symbol: "paintbrush") { SettingsPageTheme.open() })
     return [.init(title: "Theme", items: themeItems), .init(title: "Picture", items: picture), .init(title: "Playback bar", items: barItems), .init(title: "Centre buttons", items: centre),

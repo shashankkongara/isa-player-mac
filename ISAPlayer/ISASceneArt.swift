@@ -63,6 +63,7 @@ struct ISASceneArt: Equatable {
     case "dd": (kind, paler) = (.iron, 0.7)
     default: (kind, paler) = (.armour, 0.85)
     }
+    if o.character == .im { (lacquer, trim) = (o.lacquer, o.trim) }
     (light, mid, deep) = (h(ISABarPalette.mix(c, .white, paler)), h(c), h(ISABarPalette.mix(c, .black, 0.4)))
   }
 

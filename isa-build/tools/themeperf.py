@@ -73,7 +73,7 @@ for s in steps:
     bad += step(s, secs, fire)
 
 
-def switch(i): ui("theme", ("gr", "dd")[i % 2]); ui("barlayout", ("info", "capsules", "panel", "pill")[i % 4]); ui("show"); time.sleep(0.8)
+def switch(i): ui("theme", ("gr", "dd", "im")[i % 3]); ui("barlayout", ("info", "capsules", "panel", "pill")[i % 4]); ui("show"); time.sleep(0.8)
 
 
 step("switching looks", 4, switch)

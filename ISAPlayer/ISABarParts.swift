@@ -174,13 +174,17 @@ final class ISABarButton: NSControl {
     var heat = 0.0
     var ink = NSColor.white
     var glow = NSColor.clear
+    /// Extra dark behind it while light passes under, 0…1.
+    var shade = 0.0
+    /// Dark ink on a pale surface: a light edge instead of a dark shadow.
+    var pale = false
     /// Pushed down, in points.
     var down: CGFloat = 0
   }
   var theme: Themed? {
     didSet {
       guard theme != oldValue else { return }
-      if let a = theme, let b = oldValue, abs(a.heat - b.heat) < 0.008, abs(a.down - b.down) < 0.05, a.ink == b.ink { theme = b; return }
+      if let a = theme, let b = oldValue, abs(a.heat - b.heat) < 0.008, abs(a.down - b.down) < 0.05, abs(a.shade - b.shade) < 0.02, a.pale == b.pale, a.ink == b.ink { theme = b; return }
       needsDisplay = true
     }
   }
@@ -196,6 +200,23 @@ final class ISABarButton: NSControl {
     var p = rowPieces(rowScale, name: showsName, accented: accented)
     if p.width > rowRoom { p.width = rowRoom }
     return frame.midX - p.width / 2 + iconSize * rowScale / 2
+  }
+
+  /// Icon and text together, in the superview.
+  var contentFrame: NSRect {
+    var w = iconSize, h = iconSize
+    switch look {
+    case .icon, .play: if let text { w = max(w, (text as NSString).size(withAttributes: [.font: font(fontSize, .semibold, digits: true)]).width) }
+    case .labelled:
+      let name = (label as NSString).size(withAttributes: [.font: font(fontSize, .medium)])
+      w = max(w, min(name.width, coreFrame.width - 4))
+      h = iconSize * (1 + 5 / 26) + ceil(name.height)
+    case .chip, .segment:
+      var accented = false
+      if case .chip(let a) = look { accented = a }
+      w = min(rowPieces(rowScale, name: showsName, accented: accented).width, rowRoom)
+    }
+    return NSRect(x: frame.midX - w / 2, y: frame.midY - h / 2, width: w, height: h)
   }
 
   // Eased 0...1 values, so hover, press and "on" fade instead of snapping.
@@ -448,7 +469,8 @@ final class ISABarButton: NSControl {
     ctx.translateBy(x: 0, y: -t.down)
     let k = max(0.6, iconSize / 23)
     if t.heat > 0.03 { pass(t.glow.withAlphaComponent(CGFloat(t.heat) * 0.7), k * (1 + 9 * CGFloat(t.heat)), 0) }
-    pass(NSColor(white: 0, alpha: 0.9), 2.5 * k, k)
+    if t.shade > 0.03, !t.pale { pass(NSColor(white: 0, alpha: 0.9 * CGFloat(t.shade)), 5 * k * CGFloat(t.shade), 0) }
+    if t.pale { pass(NSColor(white: 1, alpha: 0.3), 0.5 * k, k) } else { pass(NSColor(white: 0, alpha: 0.9), 2.5 * k, k) }
     ctx.restoreGState()
   }
 

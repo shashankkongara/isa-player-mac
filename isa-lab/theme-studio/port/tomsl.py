@@ -1,8 +1,9 @@
-# src/fs.glsl -> ISAPlayer/ISAThemeShader.swift
+# src/fs.glsl and src/im.glsl -> ISAPlayer/ISAThemeShader.swift (Iron Man is a program of its own: `iron`)
 import os
 HERE=os.path.dirname(os.path.abspath(__file__));SRC=os.path.join(HERE,'..','src');APP=os.path.join(HERE,'..','..','..','ISAPlayer')
 import re
-s=open(os.path.join(SRC,'fs.glsl')).read()
+s=open(os.path.join(SRC,'fs.glsl')).read().replace(' if(gm>1.5){imMain(px);return;}\n','')
+raw=s
 # Doom greens through the colour matrix (la.js)
 def g(m):
     r,gg,b=map(float,m.groups())
@@ -82,12 +83,58 @@ vertex ThemeV themeArea(uint i [[vertex_id]],uint n [[instance_id]],constant flo
  float4 r=area[n];float2 p=r.xy+r.zw*float2(i&1,(i>>1)&1);ThemeV o;o.pos=float4(p.x*2.-1.,1.-p.y*2.,0.,1.);return o;}
 '''
 msl=head+U+fx+body+tail
+
+# ---- Iron Man: im.glsl with the few helpers it needs from fs.glsl
+def once(t,a,b,n=1):
+    assert t.count(a)==n,(t.count(a),a[:90]); return t.replace(a,b)
+im=open(os.path.join(SRC,'im.glsl')).read()
+def helper(sig):
+    i=raw.index(sig); j=raw.index('{',i); d=0
+    while True:
+        d+={'{':1,'}':-1}.get(raw[j],0); j+=1
+        if d==0: return raw[i:j]+'\n'
+im=''.join(helper(x) for x in ['float h21(','vec2 h22(','float n2(','float fbm3(','float sdRR(','vec3 bbP(','vec3 bbF(','vec3 fxCol(','float trHeat('])+im
+im=re.sub(r'/\*.*?\*/','',im,flags=re.S)
+im=re.sub(r'const vec3 (IML|IMA)=[^;]*;\s*','',im)
+# the film is never read: what the lacquer mirrors at its edges is a dim room
+im,n=re.subn(r'texture2D\(filmB,clamp\(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)[^;]*?,0\.,1\.\)\)\.rgb','vec3(.085,.09,.1)',im); assert n>=3,n
+im=re.sub(r'\bout (vec\d|float) (\w+)',r'thread \1& \2',im)
+im=re.sub(r'\binout (vec\d|float) (\w+)',r'thread \1& \2',im)
+for a,b in [('mod','glmod'),('atan','glatan'),('pow','glpow'),('smoothstep','glstep'),('inversesqrt','rsqrt')]: im=re.sub(r'\b%s\('%a,b+'(',im)
+im=re.sub(r'\bmat2\((\w+),(\w+),(-\w+),(\w+)\)',r'float2x2(float2(\1,\2),float2(\3,\4))',im)
+# controls above the timeline (the info bar's title line) keep their effects too
+im=once(im,'float cm=(1.-glstep(mg*.4,mg,ds))*glstep(sy+5.,sy+11.,PX.y);','float cm=(1.-glstep(mg*.4,mg,ds))*(c.y<sy?1.:glstep(sy+5.,sy+11.,PX.y));')
+im=once(im,'void imMain(vec2 px){','vec4 paint(vec2 px,vec4 fr){')
+i=im.index(' vec2 uv0=px/res;'); j=im.index(' float sy=sk.y'); im=im[:i]+im[j:]
+c=im.index(' vec2 uv=uv0+dspF/res;'); e=im.index(' if(imLC>.001)')
+im=im[:c]+""" /* the film is not here: col is light already multiplied by its cover A */
+ vec3 col=LC.rgb*light*.065;float A=clamp(shadow*.55,0.,1.);
+ if(mCov>0.){vec3 bc=mCol*(1.+LC.rgb*light*.25)+mEm;col=mix(col,bc,mCov);A=mix(A,1.,mCov);}
+ if(sCov>0.){col=mix(col,sCol,sCov);A=mix(A,1.,sCov);}col+=sEm*sCov+addE;
+"""+im[e:]
+g=im.index(' col+=(h21(px+fract(tm*7.))-.5)/180.;')
+im=im[:g]+""" col+=(h21(px+fract(tm*7.))-.5)/180.*min(1.,A+dot(col,vec3(1.)));
+ col=clamp(col,0.,1.);
+ col=col*(1.-fr.a)+fr.rgb;A=A*(1.-fr.a)+fr.a;
+ return vec4(clamp(col,0.,1.),clamp(A,0.,1.));
+}"""
+# flake is one design unit wide in the studio: round grains instead of squares where there are more pixels
+im=once(im,'float fl=step(.986,fh.x)','float gr=grain(p*1.6);float fl=gr*step(.986,fh.x)')
+im=once(im,'col+=vec3(1.)*step(.955,fh.x)*gb','col+=vec3(1.)*gr*step(.955,fh.x)*gb')
+im,n=re.subn(r'(float2|vec2) fh=h22\(floor\((\w\*1\.\d)\)([^;]*);float fk=step','\\1 fh=h22(floor(\\2)\\3;float fk=grain(\\2)*step',im); assert n==2,n
+im='float grain(vec2 p){float r=length(fract(p)-.5);return mix(1.,(1.-glstep(.18,.5,r))*1.7,clamp(ka*1.4-1.4,0.,1.));}\n'+im
+im=re.sub(r'\bclamp\(\.5-(d|bd|railD|nb),0\.,1\.\)',r'clamp(.5-\1*ka,0.,1.)',im)
+for n in '234': im=re.sub(r'\bvec%s\b'%n,'float'+n,im)
+im=re.sub(r'\n\s*\n+','\n',im)
+iron=head+"constant float3 IML=float3(-.39,-.78,.49);constant float3 IMA=float3(-.2,-.6,.775);\n"+U+fx+im+tail
+
 open(os.path.join(APP,'ISAThemeShader.swift'),'w').write('''//
 //  ISAThemeShader.swift
 //  ISA Player
 //
-//  The GPU half of the character themes (Ghost Rider and Doom): the controls' material, fire, smoke and
-//  every effect that is not drawn by ISAThemeEngine's canvas. Drawn over the bar's own area, in design
+//  The GPU half of the character themes (Ghost Rider, Doom, Iron Man): the controls' material, fire, smoke and
+//  every effect that is not drawn by ISAThemeEngine's canvas. `iron` is Iron Man's armour, a program of
+//  its own with the same inputs. Drawn over the bar's own area, in design
 //  points (y down), giving premultiplied colour over nothing: the film is never read, copied or blurred.
 //  Compiled when first used, like Isa's orb.
 //
@@ -100,5 +147,8 @@ open(os.path.join(APP,'ISAThemeShader.swift'),'w').write('''//
 enum ISAThemeShader {
   static let source = #"""
 '''+msl+'''"""#
+
+  static let iron = #"""
+'''+iron+'''"""#
 }
 ''')

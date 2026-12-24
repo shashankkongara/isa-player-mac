@@ -3,9 +3,9 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)));OUT=os.path.joi
 # Puts src/ together: out/Main.dc.html (the design canvas page) and out/h.html (opens in any browser).
 r=lambda f:open(os.path.join(ROOT,'src',f)).read()
 t=os.path.join(ROOT,'src','thumbs.js')   # small pictures of the effects; made by thumbs.sh, not in the repo
-js=r('la.js')+(r('thumbs.js') if os.path.exists(t) else 'var THUMBS = {};\n')+r('lb.js')+r('lc.js')+r('ld.js')
+js=r('la.js')+(r('thumbs.js') if os.path.exists(t) else 'var THUMBS = {};\n')+r('lb.js')+r('lc.js')+r('ld.js')+r('le.js')
 assert '/*FS*/' in js
-js=js.replace('/*FS*/',r('fs.glsl').replace('`',''))
+js=js.replace('/*FS*/',r('fs.glsl').replace('void main(){',r('im.glsl')+'\nvoid main(){',1).replace('`',''))
 page=r('head.html')+'<style>\n'+r('style.css')+'\n</style>\n</helmet>\n'+r('body.html')+'\n</x-dc>\n<script type="text/x-dc" data-dc-script data-props=\'{"$preview":{"width":1440,"height":1990}}\'>\n'+js+'\n</script>\n</body>\n</html>\n'
 open(os.path.join(OUT,'Main.dc.html'),'w').write(page)
 import json

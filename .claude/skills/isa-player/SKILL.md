@@ -572,7 +572,7 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
 
 ## Character themes
 
-Ghost Rider and Doom for the playback bar, and one look for every window, list and menu. In the main app since 22 Dec 2026.
+Ghost Rider, Doom and Iron Man for the playback bar, and one look for every window, list and menu. In the main app since 22 Dec 2026 (Iron Man since 23 Dec).
 Off by default; choose one in Quick settings, ISA Player > Character Theme (⌥⌘T for the next) or Settings > Character Themes.
 
 **Everything about them is in its own skill, `.claude/skills/isa-player-themes/`**: research, design rounds and his feedback, the look, briefs,

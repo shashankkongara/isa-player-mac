@@ -13,15 +13,19 @@ import Cocoa
 enum ISASkin {
   // MARK: Colours
 
-  private static var kept: (key: String, page: NSColor, card: NSColor, cardEnd: NSColor, accent: NSColor)?
-  private static var now: (key: String, page: NSColor, card: NSColor, cardEnd: NSColor, accent: NSColor) {
+  private typealias Look = (key: String, page: NSColor, card: NSColor, cardEnd: NSColor, accent: NSColor, line: NSColor, tone: NSColor)
+  private static var kept: Look?
+  private static var now: Look {
     let o = ISATheme.current
     let accent = o.flatMap { ISABarPalette.hex($0.hex) } ?? ISABarDesign.palette.mid
-    let key = (o?.character.rawValue ?? "-") + ISABarPalette.hexString(accent)
+    let key = (o?.character.rawValue ?? "-") + ISABarPalette.hexString(accent) + (o.map { $0.character == .im ? $0.lacquer + $0.trim : "" } ?? "")
     if let kept, kept.key == key { return kept }
-    func dark(_ v: Int, _ tint: CGFloat) -> NSColor { ISABarPalette.mix(ISABarPalette.hex(v), accent, tint) }
-    let t: CGFloat = o == nil ? 0.006 : 0.011
-    let made = (key, dark(0x070708, t), dark(0x141416, t * 1.6), dark(0x101012, t), accent)
+    // Iron Man's windows are the inside of the armour: the lacquer's tone in the dark, its trim along the edges, the arc light for what is chosen.
+    let iron = o?.character == .im, tone = iron ? o.flatMap { ISABarPalette.hex($0.lacquer) } ?? accent : accent
+    func dark(_ v: Int, _ tint: CGFloat) -> NSColor { ISABarPalette.mix(ISABarPalette.hex(v), tone, tint) }
+    let t: CGFloat = o == nil ? 0.006 : iron ? 0.05 : 0.011
+    let line = iron ? ISABarPalette.mix(ISABarPalette.hex(0x262629), o.flatMap { ISABarPalette.hex($0.trim) } ?? accent, 0.2) : ISABarPalette.mix(ISABarPalette.hex(0x262629), accent, 0.08)
+    let made: Look = (key, dark(0x070708, t), dark(0x141416, t * 1.6), dark(0x101012, t), accent, line, iron ? ISABarPalette.mix(tone, .black, 0.25) : accent)
     kept = made
     return made
   }
@@ -30,9 +34,10 @@ enum ISASkin {
   static var page: NSColor { now.page }
   static var card: NSColor { now.card }
   static var cardEnd: NSColor { now.cardEnd }
-  static var line: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x262629), accent, 0.08) }
-  static var field: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x0B0B0D), accent, 0.015) }
-  static var raised: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x1D1D20), accent, 0.02) }
+  static var line: NSColor { now.line }
+  private static var warm: CGFloat { ISATheme.character == .im ? 5 : 1 }
+  static var field: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x0B0B0D), now.tone, 0.015 * warm) }
+  static var raised: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x1D1D20), now.tone, 0.02 * warm) }
   /// Fill and edge of what is chosen.
   static var chosen: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x121214), accent, 0.2) }
   static var chosenEdge: NSColor { ISABarPalette.mix(ISABarPalette.hex(0x121214), accent, 0.75) }

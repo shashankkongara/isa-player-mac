@@ -108,10 +108,11 @@ final class ISAThemeCanvas {
     dirty.removeAll(keepingCapacity: true)
     let G = e.fire, red = e.still
     accent = G ? RGB(60, 235, 130) / 255 : e.motes.c
-    if !G { playRunes(e) }
+    let doom = !G && !e.iron
+    if doom { playRunes(e) }
     if let r = e.place(.seek) {
       chapters(r, ticks, e)
-      if !G { rail(e, r) }
+      if doom { rail(e, r) }
     }
     if !red { for k in ISAThemeKey.allCases where k.isButton { press(e, k) } }
     if !red { particles(e) }
@@ -187,7 +188,7 @@ final class ISAThemeCanvas {
   /// A control's effects stay within its own outline and a small margin, and never reach the timeline.
   private func clip(_ e: ISAThemeEngine, _ k: ISAThemeKey) {
     guard let g = e.place(k) else { return }
-    let m = g.margin
+    let m = e.iron ? (g.kind == 0 ? 9 : g.round ? 6 : 4) : g.margin
     let box = CGRect(x: g.x - m, y: g.y - m, width: g.w + 2 * m, height: g.h + 2 * m)
     if g.round { c.addEllipse(in: CGRect(x: g.cx - g.r - m, y: g.cy - g.r - m, width: 2 * (g.r + m), height: 2 * (g.r + m))) }
     else { let q = min(box.height / 2, g.corner + m); c.addPath(CGPath(roundedRect: box, cornerWidth: q, cornerHeight: q, transform: nil)) }
@@ -433,6 +434,28 @@ final class ISAThemeCanvas {
 
   // MARK: Particles
 
+  /// A bright head on a fading trail, then a small ring where it ends.
+  private func missile(_ o: ISAThemeParticle, _ u: Double, _ e: ISAThemeEngine) {
+    let pal = o.pal ?? e.palette, col = pal.at(0.55), hi = pal.at(1.2), pop = ISAThemeParticle.pop, fade = u < pop ? 1 : 1 - (u - pop) / (1 - pop)
+    adding(true)
+    var box = CGRect(x: o.x - 6, y: o.y - 6, width: 12, height: 12)
+    for i in o.path.indices.dropFirst() {
+      let w = Double(i) / Double(o.path.count), a = o.path[i - 1], b = o.path[i], p = line(a.x, a.y, b.x, b.y)
+      stroke(p, col, 0.8 * w * w * fade, 3.4 * o.big * w)
+      stroke(p, hi, w * w * fade, 1.1 * o.big)
+      box = box.union(p.boundingBox.insetBy(dx: -3, dy: -3))
+    }
+    if u < pop {
+      disc(o.x, o.y, 4.6 * o.big, [(0, hi, 1), (0.3, hi, 0.8), (0.55, col, 0.55), (1, col, 0)])
+      disc(o.x, o.y, 1.25 * o.big, [(0, RGB(1, 1, 1), 0.95), (0.8, RGB(1, 1, 1), 0.95), (1, RGB(1, 1, 1), 0)])
+    } else {
+      let f = (u - pop) / (1 - pop), r = (1.5 + 3.2 * f.squareRoot()) * o.big
+      stroke(oval(o.x, o.y, r, r), hi, 0.95 * (1 - f), 1.2 * o.big)
+      disc(o.x, o.y, r * 1.15, [(0, hi, 1 - f), (0.4, col, 0.5 * (1 - f)), (1, col, 0)])
+    }
+    touched(box)
+  }
+
   private func particles(_ e: ISAThemeEngine) {
     let seek = e.place(.seek), limit = seek.map { $0.cy + 10 } ?? -1e9
     var current: ISAThemeKey?, clipped = false
@@ -476,6 +499,13 @@ final class ISAThemeCanvas {
           c.fill(CGRect(x: o.x - o.s * 0.5, y: o.y - o.s * 0.3, width: o.s, height: o.s * 0.6))
         }
         touched(o.x, o.y, o.s * 1.5)
+      case .missile: missile(o, u, e)
+      case .flare:
+        let a = min(1, o.t * 1.4) * min(1, (1 - u) * 3), hue = (o.pal ?? e.palette).at(o.t * 1.1), p = line(o.x, o.y, o.x - o.vx * o.l, o.y - o.vy * o.l)
+        adding(true)
+        stroke(p, hue, a * 0.25, o.s * 2.6)
+        stroke(p, hue, a, o.s)
+        touched(p.boundingBox.insetBy(dx: -o.s * 2, dy: -o.s * 2))
       case .spark, .ember, .mote:
         let mote = o.g == .mote, hue = (o.pal ?? (mote ? e.motes : e.palette)).at(o.t * (mote ? 0.95 : 1.05))
         var a = min(1, o.t * 1.5) * min(1, (1 - u) * 2.5) * min(1, o.age * (o.g == .spark ? 40 : 8))

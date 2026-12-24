@@ -136,6 +136,8 @@ final class ISASceneList {
 
   private func add(_ a: Double, _ b: Double) -> ISAScene {
     let s = ISAScene(start: inside(min(a, b)), end: inside(max(a, b)))
+    // The same stretch marked twice (a key pressed twice) is one scene.
+    if let same = scenes.first(where: { abs($0.start - s.start) < 1 && abs($0.end - s.end) < 1 }) { return same }
     scenes.append(s)
     sort()
     return s

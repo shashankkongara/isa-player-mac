@@ -499,8 +499,8 @@ final class ISABarFace: NSView {
     seekBar.skin = seek
     // Clear of the track at its thickest and of a character theme's rail (9 of its units half high).
     let themed = ISATheme.current != nil
-    seekBar.sceneLook = .init(color: p.scene(onLight: !themed && design == .panel && theme == .light), height: max(2.5, 4 * s),
-                              drop: themed ? 9 * themeUnit : seekBar.trackHeight * 0.75 + max(1.5, 2.5 * s))
+    seekBar.sceneLook = .init(color: p.scene(onLight: !themed && design == .panel && theme == .light), height: max(4, 5 * s),
+                              drop: themed ? 9 * themeUnit : seekBar.trackHeight * 0.75 + max(2, 2.5 * s))
 
     var vol = seek
     vol.moving = false
@@ -1104,7 +1104,8 @@ final class ISABarFace: NSView {
       let n = v.engine.now[k.index]
       // Steps too small to see are left out, so the text isn't drawn again for nothing.
       let heat = (n.heat * 50).rounded() / 50
-      let ink = n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(lab, hot, CGFloat(heat))
+      // The star has the scenes' own colour while they show on the seek bar.
+      let ink = k == .scene && b.isOn ? seekBar.sceneLook.color : n.tint.map { NSColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } ?? ISABarPalette.mix(lab, hot, CGFloat(heat))
       b.theme = .init(heat: heat, ink: ink, glow: accent, down: CGFloat(n.press + n.dip) * u)
     }
   }

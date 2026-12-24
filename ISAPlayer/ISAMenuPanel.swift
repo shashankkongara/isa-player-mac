@@ -331,6 +331,7 @@ final class ISAMenuRow: NSView, NSTextFieldDelegate {
   private var stepButtons: [ISAStepButton] = []
   private var slider: NSSlider?
   private var field: NSTextField?
+  private let fieldBox = NSView()
   private var keyMonitor: Any?
   private let onStep: () -> Void
 
@@ -398,10 +399,11 @@ final class ISAMenuRow: NSView, NSTextFieldDelegate {
       v.textColor = ISASkin.ink
       v.isBordered = false
       v.focusRingType = .none
-      v.drawsBackground = true
-      v.backgroundColor = ISASkin.ink.withAlphaComponent(0.1)
-      v.wantsLayer = true
-      v.layer?.cornerRadius = 6 * scale
+      v.drawsBackground = false
+      fieldBox.wantsLayer = true
+      fieldBox.layer?.backgroundColor = ISASkin.ink.withAlphaComponent(0.1).cgColor
+      fieldBox.layer?.cornerRadius = 6 * scale
+      addSubview(fieldBox)
       v.usesSingleLineMode = true
       v.cell?.isScrollable = true
       v.appearance = NSAppearance(named: .darkAqua)
@@ -518,10 +520,12 @@ final class ISAMenuRow: NSView, NSTextFieldDelegate {
       return
     }
     if let field {
-      let h = round(26 * scale), th = ceil(titleLabel.intrinsicContentSize.height), tw = ceil(titleLabel.intrinsicContentSize.width) + 2, m = round(18 * scale)
+      let h = round(26 * scale), th = ceil(titleLabel.intrinsicContentSize.height), tw = ceil(titleLabel.intrinsicContentSize.width) + 6, m = round(18 * scale)
       titleLabel.frame = NSRect(x: left, y: (bounds.height - th) / 2, width: tw, height: th)
       let x = left + tw + round(12 * scale)
-      field.frame = NSRect(x: x, y: (bounds.height - h) / 2, width: bounds.width - x - round(8 * scale), height: h)
+      fieldBox.frame = NSRect(x: x, y: (bounds.height - h) / 2, width: bounds.width - x - round(8 * scale), height: h)
+      let fh = min(h, ceil(field.intrinsicContentSize.height))
+      field.frame = NSRect(x: x + round(6 * scale), y: (bounds.height - fh) / 2, width: fieldBox.frame.width - round(12 * scale), height: fh)
       mark.frame = NSRect(x: round(10 * scale), y: (bounds.height - m) / 2, width: m, height: m)
       return
     }
@@ -602,7 +606,7 @@ final class ISAStepButton: NSView {
 
   init(symbol: String, name: String? = nil, scale: CGFloat, action: @escaping () -> Void) {
     self.action = action
-    let config = NSImage.SymbolConfiguration(pointSize: round(12 * scale), weight: .bold)
+    let config = NSImage.SymbolConfiguration(pointSize: round((name == nil ? 12 : 15) * scale), weight: .bold)
     image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?.withSymbolConfiguration(config) ?? NSImage())
     image.contentTintColor = .white
     super.init(frame: .zero)

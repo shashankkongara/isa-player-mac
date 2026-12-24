@@ -429,6 +429,7 @@ final class ISAControlBar: NSView {
   /// The scenes of this film changed, here or in another window with the same film.
   func scenesChanged() {
     refresh()
+    if hoverFraction != nil { updatePreview() }
     guard panelItem == .scenes, let panel, isPanelOpen else { return }
     if player.isaScenes.list == nil { closePanel() } else if !panel.isTyping { panel.reload() }
   }

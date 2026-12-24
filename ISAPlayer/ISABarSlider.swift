@@ -103,6 +103,7 @@ final class ISABarSlider: NSView {
   private let ring = CAShapeLayer()
 
   /// Under `art`, and shown with a character theme too.
+  private let stripEdge = CAShapeLayer()
   private let sceneStrips = CAShapeLayer()
   private let openStrip = CAShapeLayer()
   private let openMark = CAShapeLayer()
@@ -120,14 +121,18 @@ final class ISABarSlider: NSView {
     wantsLayer = true
     layer?.masksToBounds = false
     for l in [track, buffered, hoverFill, played] { lane.addSublayer(l) }
-    for l in [openStrip, sceneStrips, openMark] {
+    for l in [stripEdge, openStrip, sceneStrips, openMark] {
       l.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "fillColor": NSNull()]
-      l.strokeColor = NSColor(white: 0, alpha: 0.6).cgColor
-      l.lineWidth = 1
       l.isHidden = true
-      layer?.addSublayer(l)
+      if l !== openMark { layer?.addSublayer(l) }
     }
+    // A dark edge around the strips, not over them, for a bright film.
+    for l in [stripEdge, openMark] { l.strokeColor = NSColor(white: 0, alpha: 0.6).cgColor }
+    stripEdge.fillColor = nil
+    stripEdge.lineWidth = 2
+    openMark.lineWidth = 1
     layer?.addSublayer(art)
+    layer?.addSublayer(openMark)
     for l in [barGlow, lane, ring, glow, knobGlow, knob] { art.addSublayer(l) }
     played.masksToBounds = true
     played.addSublayer(paint)
@@ -246,7 +251,7 @@ final class ISABarSlider: NSView {
   override func viewDidChangeBackingProperties() {
     super.viewDidChangeBackingProperties()
     let s = window?.backingScaleFactor ?? 2
-    for l in [lane, track, buffered, hoverFill, played, knob, glow, core, ring, chapterMask, sceneStrips, openStrip, openMark] as [CALayer] { l.contentsScale = s }
+    for l in [lane, track, buffered, hoverFill, played, knob, glow, core, ring, chapterMask, stripEdge, sceneStrips, openStrip, openMark] as [CALayer] { l.contentsScale = s }
   }
 
   override func layout() {
@@ -402,10 +407,24 @@ final class ISABarSlider: NSView {
       let c = min(r.width, r.height) / 2
       return CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil)
     }
+    // Scenes that overlap: one strip with a small gap where the next one starts.
+    var parts: [(a: CGFloat, b: CGFloat)] = []
+    for s in scenes.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+      let a = x(for: s.lowerBound), b = max(x(for: s.upperBound), a + Self.shortestScene)
+      guard let last = parts.last, a < last.b + 1.5 else { parts.append((a, b)); continue }
+      if a - last.a >= Self.shortestScene + 1.5 {
+        parts[parts.count - 1].b = a - 1.5
+        parts.append((a, max(b, last.b)))
+      } else {
+        parts[parts.count - 1].b = max(b, last.b)
+      }
+    }
     let all = CGMutablePath()
-    for s in scenes { all.addPath(strip(x(for: s.lowerBound), x(for: s.upperBound))) }
+    for p in parts { all.addPath(strip(p.a, p.b)) }
     sceneStrips.path = all
     sceneStrips.isHidden = scenes.isEmpty
+    stripEdge.path = all
+    stripEdge.isHidden = scenes.isEmpty
     sceneStrips.fillColor = sceneLook.color.cgColor
     openStrip.isHidden = open == nil
     openMark.isHidden = open == nil

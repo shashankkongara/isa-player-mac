@@ -41,6 +41,7 @@ a.list.start(at: 300); let swapped = a.list.end(at: 250)
 check("end before start is swapped", swapped?.start == 250 && swapped?.end == 300)
 check("last 60 s", a.list.mark(last: 60, before: 754.2)?.start == 694.2)
 check("last 60 s near the beginning", { let s = a.list.mark(last: 60, before: 20); let ok = s?.start == 0 && s?.end == 20; a.list.delete(s!.id); return ok }())
+check("the same stretch twice is one scene", a.list.mark(last: 60, before: 754.6)?.start == 694.2 && a.list.scenes.count == 3)
 turn()
 let three = a.list.scenes
 a = nil; a = open(e6)

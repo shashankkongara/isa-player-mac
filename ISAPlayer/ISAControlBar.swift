@@ -483,6 +483,11 @@ final class ISAControlBar: NSView {
     }
     if list.openStart == nil { more.append(.init(title: ISASceneAction.start.name + " here", symbol: "star", staysOpen: true, value: ISASceneAction.start.shownKey) { marks.perform(.start) }) }
     more.append(.init(title: ISASceneAction.quick.name, symbol: "gobackward.60", staysOpen: true, value: ISASceneAction.quick.shownKey) { marks.perform(.quick) })
+    // Only once there is a file: it is written with the first mark.
+    let file = ISASceneStore.file(ISASceneStore.shared.folder, list.file.key)
+    if FileManager.default.fileExists(atPath: file.path) {
+      more.append(.init(title: "Show in Finder", detail: "Saved on this Mac, one small file per film", symbol: "folder") { NSWorkspace.shared.activateFileViewerSelecting([file]) })
+    }
     sections.append(.init(items: more))
     return sections
   }

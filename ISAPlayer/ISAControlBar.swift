@@ -340,7 +340,8 @@ final class ISAControlBar: NSView {
       let left = face.convert(NSPoint(x: x.lowerBound, y: 0), from: host).x
       let covered = left...(left + x.upperBound - x.lowerBound)
       face.panelCovers(covered)
-      return host.convert(NSPoint(x: 0, y: face.panelFloor(over: covered)), from: face).y
+      // The marks on the seek bar stay in view under the list of scenes.
+      return host.convert(NSPoint(x: 0, y: face.panelFloor(over: covered) + (item == .scenes ? 5 : 0)), from: face).y
     })
     pointerAnchor.setFrameOrigin(.zero)
   }

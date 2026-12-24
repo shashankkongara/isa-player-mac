@@ -47,6 +47,11 @@ if ! xcodebuild -project ISAPlayer.xcodeproj -scheme ISAPlayer -configuration Re
   exit 1
 fi
 APP="$DERIVED/Build/Products/Release/$NAME.app"
+if [[ $BUNDLE_ID == com.isaplayer.scenesbeta ]]; then
+  # The Beta opens no film by itself: without document types and links Finder never offers it, and defaults stay as they are.
+  for k in CFBundleDocumentTypes CFBundleURLTypes NSServices; do plutil -remove $k "$APP/Contents/Info.plist" 2>/dev/null || true; done
+  codesign --force --sign - --preserve-metadata=entitlements,flags "$APP" 2>> build.log
+fi
 echo "==> Built: $APP"
 # Keep the build copy out of Finder's "Open With" (only /Applications should be listed).
 zsh "${0:A:h}/tools/unregister.sh" "$APP"

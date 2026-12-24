@@ -36,7 +36,9 @@ struct ISASceneArt: Equatable {
 
   /// Half the width of the knob, measured in the app, and how much higher a mark stands to clear it.
   var knob: CGFloat { switch kind { case .plain: 9; case .fire: 8.8; case .iron: 11; case .armour: 8.4 } }
-  var lift: CGFloat { switch kind { case .plain, .fire: 0; case .iron: 1.8; case .armour: 0.8 } }
+  var lift: CGFloat { switch kind { case .iron: 1.8; default: 0 } }
+  /// The heads are drawn larger than they show.
+  private var headScale: CGFloat { switch kind { case .plain: 0.58; case .fire, .iron: 0.62; case .armour: 0.56 } }
 
   init() {}
 
@@ -101,7 +103,7 @@ struct ISASceneArt: Equatable {
     case .armour: (Self.armourPaints, Self.armourRim, Self.armourHead, Self.armourPost, Self.armourStub)
     }
     // The heads are drawn larger than they show: brought to size around their tips.
-    func small(_ s: String) -> String { "<g transform=\"translate(0 \(-13.2 - lift)) scale(.68) translate(0 14.8)\">" + s + "</g>" }
+    func small(_ s: String) -> String { "<g transform=\"translate(0 \(-13.2 - lift)) scale(\(headScale)) translate(0 14.8)\">" + s + "</g>" }
     let body = switch part { case .whole: small(rim) + stem + small(head); case .head: small(rim) + stub + small(head); case .post: stem }
     var s = #"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="280" viewBox="0 0 16 28"><defs>"# + paints
       + #"</defs><g transform="translate(13 22)">"# + body + "</g></svg>"
@@ -132,12 +134,12 @@ struct ISASceneArt: Equatable {
     <path d="M-11.8 -20L-1.9 -14.4 -11.8 -8.8 -8.9 -14.4Z" fill="url(#n)" stroke="url(#n)" stroke-width="1.9" stroke-linejoin="round"/>
     """#
   private static let plainPost = #"""
-    <path d="M0 -16V.4" stroke="HALO" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/>
-    <path d="M0 -16V.4" stroke="POST" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M0 -15.4V-2.2" stroke="HALO" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/>
+    <path d="M0 -15.4V-2.2" stroke="POST" stroke-width="1.7" stroke-linecap="round"/>
     """#
   private static let plainStub = #"""
-    <path d="M0 -16V-9.6" stroke="HALO" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/>
-    <path d="M0 -16V-9.6" stroke="POST" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M0 -15.4V-9.6" stroke="HALO" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/>
+    <path d="M0 -15.4V-9.6" stroke="POST" stroke-width="1.7" stroke-linecap="round"/>
     """#
   private static let firePaints = #"""
     <linearGradient id="h" x1="0" y1="0" x2="1" y2="0">
@@ -161,8 +163,8 @@ struct ISASceneArt: Equatable {
     <path d="M-12.7 -8.7C-8.6 -11.3 -4.4 -13.2 .2 -14.7" fill="none" stroke="#FFF3DC" stroke-width=".7" stroke-opacity=".55"/>
     """#
   private static let firePost = #"""
-    <path d="M-.9 -13.2L.4 -13.4 1.05 -12 .8 -4.4 0 -1.6 -.8 -4.4Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
-    <path d="M-.9 -13.2L.4 -13.4 1.05 -12 .8 -4.4 0 -1.6 -.8 -4.4Z" fill="url(#p)"/>
+    <path d="M-.9 -13.2L.4 -13.4 1.05 -12 .8 -5.2 0 -2.6 -.8 -5.2Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-.9 -13.2L.4 -13.4 1.05 -12 .8 -5.2 0 -2.6 -.8 -5.2Z" fill="url(#p)"/>
     """#
   private static let fireStub = #"""
     <path d="M-.9 -13.2L.4 -13.4 1.05 -12 1 -9.2H-.9Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
@@ -212,24 +214,23 @@ struct ISASceneArt: Equatable {
     </linearGradient>
     """#
   private static let armourRim = #"""
-    <path d="M-14.6 -19.4L-12.4 -21.6H-8L.8 -14.8 -8 -8H-12.4L-14.6 -10.2Z" fill="#000" stroke="#000" stroke-width="2.6" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-14.6 -19.4L-12.4 -21.6H-8.6L1.4 -14.8 -8.6 -8H-12.4L-14.6 -10.2Z" fill="#000" stroke="#000" stroke-width="2" stroke-linejoin="round" opacity=".7"/>
     """#
   private static let armourHead = #"""
-    <path d="M-14.6 -19.4L-12.4 -21.6H-8L.8 -14.8 -8 -8H-12.4L-14.6 -10.2Z" fill="url(#t)"/>
-    <path d="M-13.1 -18.8L-11.8 -20.1H-8.5L-1.7 -14.8 -8.5 -9.5H-11.8L-13.1 -10.8Z" fill="url(#l)"/>
-    <path d="M-12.2 -18.6L-11.4 -19.3H-8.8L-5 -16.4" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".8"/>
-    <path d="M-11 -18L-4.6 -14.8 -11 -11.6Z" fill="#14090B" stroke="#14090B" stroke-width="1.8" stroke-linejoin="round"/>
-    <path d="M-11 -18L-4.6 -14.8 -11 -11.6Z" fill="MID"/>
-    <path d="M-10.2 -16.4L-6.6 -14.8 -10.2 -13.2Z" fill="LIGHT" stroke="LIGHT" stroke-width=".6" stroke-linejoin="round"/>
+    <path d="M-14.6 -19.4L-12.4 -21.6H-8.6L1.4 -14.8 -8.6 -8H-12.4L-14.6 -10.2Z" fill="url(#t)"/>
+    <path d="M-13.6 -19L-12 -20.6H-8.9L-.5 -14.8 -8.9 -9H-12L-13.6 -10.6Z" fill="url(#l)"/>
+    <path d="M-12.1 -18.8L-3.7 -14.8 -12.1 -10.8Z" fill="#14090B" stroke="#14090B" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M-12.1 -18.8L-3.7 -14.8 -12.1 -10.8Z" fill="MID"/>
+    <path d="M-11.1 -16.9L-6.4 -14.8 -11.1 -12.7Z" fill="LIGHT" stroke="LIGHT" stroke-width=".8" stroke-linejoin="round"/>
     """#
   private static let armourPost = #"""
-    <path d="M-1.05 -14L.3 -14.3 1.05 -13V-3.4L.4 -2.2H-.4L-1.05 -3.4Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
-    <path d="M-1.05 -14L.3 -14.3 1.05 -13V-3.4L.4 -2.2H-.4L-1.05 -3.4Z" fill="url(#t)"/>
-    <path d="M0 -11.4V-3.4" stroke="LIGHT" stroke-width=".7"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-5.1L.4 -3.9H-.4L-1.05 -5.1Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-5.1L.4 -3.9H-.4L-1.05 -5.1Z" fill="url(#t)"/>
+    <path d="M0 -10.6V-5" stroke="LIGHT" stroke-width=".7"/>
     """#
   private static let armourStub = #"""
-    <path d="M-1.05 -14L.3 -14.3 1.05 -13V-9H-1.05Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
-    <path d="M-1.05 -14L.3 -14.3 1.05 -13V-9H-1.05Z" fill="TRIM"/>
-    <path d="M0 -12V-9" stroke="LIGHT" stroke-width=".7"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-8.6H-1.05Z" fill="#000" stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity=".66"/>
+    <path d="M-1.05 -13.2L.3 -13.5 1.05 -12.2V-8.6H-1.05Z" fill="TRIM"/>
+    <path d="M0 -11.2V-8.6" stroke="LIGHT" stroke-width=".7"/>
     """#
 }

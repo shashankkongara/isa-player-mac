@@ -29,6 +29,26 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 23 Dec 2026 – favorite scenes (test copy together with the Iron Man theme; separate Beta, not merged)
+
+| Check | Result | How |
+|---|---|---|
+| `tools/scenestore` | pass, 36/0 | final version |
+| Star, end before start, 0:00 and the very end, delete and undo, reopen | pass | `isa-scenes dump`, before the marks were made smaller |
+| Hidden by default; both marks for 4 s; clean again; list and its switch | pass | dump and screenshots |
+| Marks in 4 layouts and all looks | pass, 8 to 9 of 10 | independent review of screenshots; mark smaller than the knob |
+| Scene file while the film's disk is ejected | pass | disk image: file unchanged, scenes back |
+| Suits S04E06 on ISA Mount after a restart; S04E07 empty | pass | earlier version (3e5ef53) |
+| Keys, held key, typing a name, changed key, same film?, moved copy, two windows, damaged file | pass | earlier version (3e5ef53); Return then Esc showed an old name, fixed, not retested; one damaged file was set aside only at the next opening, cause not found |
+| Settings > Character Themes with 16 controls | pass | opened, all themes drawn |
+| Sense and Sensibility 4K DV, window | pass, 0 drops in 4 runs of 30 s | main app 0 in 3 runs; earlier test versions 3 to 7 drops in 3 of 10 runs, with and without marking |
+| `regress.py` on Suits and RajaSaab | 44 passed, 1 failed | B on a 16:9 film, known |
+| `barperf.py`, `themeperf.py` on RajaSaab 4K DV, window | pass, 0 drops | before the marks were made smaller |
+| `round6test.py`, `agenttest.py` | pass, 19/0 and 45/0 | stub servers |
+| `subcheck.py` | 8 passed, 2 failed | the same two as on 22 Dec |
+| `brandscan.sh` | pass | same 140 lines as the installed app |
+| Full screen (laptop, LG), `titletest.py`, `round5test.py`, `zoomsuite.sh`, `subtest.sh` | not run | displays in use; to do before the merge |
+
 ### 22 Dec 2026 – app icons: 18 to choose from, customising, Dock animations (test copy)
 
 | Check | Result | How |

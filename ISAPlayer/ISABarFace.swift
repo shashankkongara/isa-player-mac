@@ -495,15 +495,10 @@ final class ISABarFace: NSView {
     seek.chapterGap = style.chapters ? 4 * s : 0
     seekBar.trackHeight = max(2, height * s * thick)
     seekBar.skin = seek
-    if let o = ISATheme.current {
-      // Clear of the theme's rail, 9 of its units half high.
-      let art = ISASceneArt(o)
-      seekBar.sceneLook = .init(art: art, unit: themeUnit, knob: art.knob * themeUnit)
-    } else {
-      // Clear of the track at its thickest and of the knob.
-      let unit = max(seek.knob / 18, (seekBar.trackHeight * 0.75 + 2 * s) / 9)
-      seekBar.sceneLook = .init(art: ISASceneArt(p, onLight: design == .panel && theme == .light), unit: unit, knob: seek.knob / 2)
-    }
+    // Everything about the marks is in units of the knob beside them.
+    let art = ISATheme.current.map { ISASceneArt($0) } ?? ISASceneArt(p, onLight: design == .panel && theme == .light)
+    let unit = art.kind == .plain ? seek.knob / 18 : themeUnit
+    seekBar.sceneLook = .init(art: art, unit: unit, knob: art.knob * unit)
 
     var vol = seek
     vol.moving = false

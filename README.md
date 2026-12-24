@@ -44,6 +44,7 @@
 | **Smooth 4K / 60 fps** | 0 dropped frames measured on 4K60 HEVC 10-bit and 4K24 Dolby Vision, including entering full screen. |
 | **Fill screen** | Press **B**, click the Fill screen button, or **Video → Fill Screen**. The picture grows from the centre until it covers whichever screen (or window) it is on, laptop or monitor, and stops exactly there. |
 | **Playback bar, four layouts** | Info bar (default), slim pill, labelled panel or grouped capsules. Each layout keeps its own colour, theme, strength, glow, sizes and choice and order of buttons: Settings → Playback Bar, with a live picture of every change. Drag the buttons into any order, pick any colour on a colour wheel (the second colour follows by a rule you choose), keep your own mixes, style the buttons (background and its strength, outline, icon and text colours, font, thickness, sizes) all together or one by one, and set how the bar behaves (hide delay, skip length, time shown, preview size, subtitles above the bar, names when pointing at a button). Buttons that are on light up in the bar's colour, play and pause send a wave of light through the button, and a skip makes the seek bar's dot leap that way. Audio, subtitles, speed and quick settings open dark panels; right-click the bar for the quick settings. Subtitles move above the bar while it shows. |
+| **Favorite scenes** | Mark the scenes you love while you watch: `[` where one starts, `]` where it ends, or `K` for the last 60 seconds. The star on the playback bar and a right click on the seek bar do the same with the mouse. Scenes show as strips under the seek bar; the list (`⌥K`, or a right click on the star) plays, renames, adjusts and deletes them, with undo. They are kept in one small file per video that survives moving the film. Every key can be changed in Quick settings. |
 | **Character themes** | Ghost Rider (fire and chains) or Doom (green sorcery and iron) for all four playback bar layouts, with 14 and 12 button effects, timeline and volume effects, and dials for each control: Settings → Character Themes. Switch themes from the bar's quick settings (or right-click the bar), the menu ISA Player → Character Theme, or with ⌥⌘T. Settings, side panels, lists, menus and the other windows take on the same look. Reduce motion keeps it calm. |
 | **App icon** | Settings → App Icon: nine Gems (the first one is the app's own icon) and nine Eclipses. A click changes the icon in the Dock and Finder. **Make it your own** below them changes the chosen one: colour, background, glow, light, size and tilt, and six animations for the Dock (breathing glow, circling light, shine, sparkles, colour cycle, sway). Each icon keeps its own changes, and one button brings the original back. Animations run while ISA Player is open. |
 | **Smooth full screen** | The window glides to full screen and back as one finished picture while the film keeps playing, and the button turns from Full screen into Exit on the way. |
@@ -413,6 +414,10 @@ Drag the buttons into any order, or to Hidden, in Settings → Playback Bar.
 | ← / → | Seek 5 s |
 | ↑ / ↓ | Volume |
 | F or Enter | Full screen |
+| **[** / **]** | Start / end a favorite scene |
+| **K** | Mark the last 60 seconds as a scene |
+| ⌥[ / ⌥] | Previous / next scene |
+| ⌥K | List of scenes |
 | Z / X | Subtitle delay −/+ 0.5 s |
 
 ---
@@ -452,6 +457,8 @@ isa-player-mac
 │   ├── ISAPreviews.swift              ★ Seek bar preview scheduling and disk cache
 │   ├── ISAPreviewRenderer.swift       ★ Second small mpv engine that renders preview pictures
 │   ├── ISATrackDefaults.swift         ★ Subtitles off, English → Telugu → Hindi audio
+│   ├── ISASceneStore.swift            ★ Favorite scenes: the files, one per video
+│   ├── ISAFavoriteScenes.swift        ★ Favorite scenes: marking, keys, menu
 │   ├── ISAStreamBoost.swift           ★ Bigger buffer and read-ahead for network drives
 │   ├── ISAPlayer.icon/                     ★ App icon (Icon Composer layers)
 │   ├── AppIcons/                           ★ The 18 icons of Settings → App Icon, made by isa-lab/app-icons/make.py

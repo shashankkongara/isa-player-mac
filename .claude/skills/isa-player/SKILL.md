@@ -530,6 +530,38 @@ audio, gif, playlists stay as they are; `--check` lists current defaults. Uses
   frame 0.6–1.1 s after a seek.
 - Hardware decoding must stay on: his prefs once had `hardwareDecoder = 0` (set back to 1 with his OK).
 
+## Favorite scenes (`ISASceneStore.swift`, `ISAFavoriteScenes.swift`)
+
+- **What it does**: `[` starts a scene, `]` ends it, `K` marks the last 60 s, `⌥]`/`⌥[` next and previous, `⌥K` the list. The star on
+  the bar does start and end (right click: the list); a right click on the seek bar marks at that spot (elsewhere on the bar it still
+  opens Quick settings). Marking never pauses or moves the film. Not the A-B loop, and it exports nothing.
+- **Keys** (`ISASceneAction`) are read before key bindings, like the zoom keys. A standard key steps aside when the user's own key bindings use
+  it; a key chosen in Quick settings always wins. They are also key-binding commands (`#@iina scene-start` …). The Playback menu shows them as
+  text, not as shortcuts: a menu shortcut would fire while a name is typed. `MainWindow.isaPanelHasTextFocus` covers the name field too.
+- **The files**: one per video, `~/Library/Application Support/<bundle id>/favorite_scenes/<file name>-<size>.json` (`/` and `:` become `_`; names over
+  180 bytes are cut and get a hash). Seconds are from the start of the video. ISA MontageX may read them:
+
+  ```json
+  {
+    "file": { "duration": 2580.6, "lastPath": "/Users/…/Suits.S04E06.mkv", "name": "Suits.S04E06.mkv", "size": 1503238553 },
+    "openStart": null,
+    "scenes": [ { "createdAt": "2026-12-24T18:03:11Z", "end": 754.2, "id": "9B1C…", "start": 694.2, "title": "", "updatedAt": "2026-12-24T18:03:11Z" } ],
+    "version": 1
+  }
+  ```
+
+  `title` is empty until the user names the scene. `openStart` is a start without an end. A reader must ignore files that don't end in `.json`.
+- **Never lose a scene**: identity is name + size, not the path. Until the size is known (a drive can answer 0 or nothing) marks wait in memory and
+  nothing is written. Every change is written at once and atomically, off the main thread. A file that can't be read is moved aside
+  (`….json.damaged-<date>`) and what is sound in it is kept; if it can't be moved, it is never written over. The same name with another size, or the same
+  size with nearly the same length, is offered in the list, never taken silently. Two windows with the same video share one `ISASceneList`.
+- **Another film**: `PlayerCore.fileStarted` and `stop()` close the list before the next film has a position, so a mark can't land on the wrong one.
+- **On the seek bar** (`ISABarSlider.layoutScenes`): strips *under* the track, outside `art`, so they also show with a character theme; they are drawn again only when
+  something moved. Gold, or pink when the bar is orange or yellow (`ISABarPalette.scene`).
+- **Theme key**: `ISAThemeKey.scene` is number 16, the last one the shader's arrays have room for.
+- **Tests**: `isa-build/tools/scenestore` (the store alone, also on Linux); in the app `script-message isa-scenes …` (listed at
+  `ISASceneMarks.handleMessage`), `isa-ui panel scenes`, `isa-ui rtap seek 0.5`.
+
 ## Character themes
 
 Ghost Rider and Doom for the playback bar, and one look for every window, list and menu. In the main app since 22 Dec 2026.

@@ -50,7 +50,10 @@ enum ISABlackBarDiskCache {
     let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
       .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.isaplayer.app")
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    return dir.appendingPathComponent("blackbars.json")
+    // The number goes up when the detector's answers change, so older ones are measured again.
+    // (2, 24 Dec 2026: a full-frame card at the start or end no longer hides a film's bars.)
+    try? FileManager.default.removeItem(at: dir.appendingPathComponent("blackbars.json"))
+    return dir.appendingPathComponent("blackbars-2.json")
   }
 
   static func key(_ path: String) -> String? {

@@ -89,6 +89,45 @@ static int barSize(int size, int dimension, int margin) {
   return size + margin;
 }
 
+/// The bars of one sampled frame, in pixels: top, bottom, left, right.
+typedef struct { int side[4]; } Bars;
+
+static int compareInts(const void *a, const void *b) {
+  return *(const int *)a - *(const int *)b;
+}
+
+/// Which samples (in film order) to judge the bars by: `*from` up to, not including, `*to`.
+/// A title or "subscribe" card that fills the frame at the start or end of a video has smaller bars
+/// than the film itself, and one such sample would hide the film's bars. Up to a quarter of the
+/// samples are left out for that, only in an unbroken run from the first or last sample. If a frame
+/// in between has smaller bars too (IMAX scenes), nothing is left out: the picture is never cut there.
+static void filmSamples(const Bars *bars, int count, int width, int height, int *from, int *to) {
+  *from = 0;
+  *to = count;
+  if (count < 5) return;
+  int usual[4];
+  for (int k = 0; k < 4; k++) {
+    int v[count];
+    for (int i = 0; i < count; i++) v[i] = bars[i].side[k];
+    qsort(v, count, sizeof(int), compareInts);
+    usual[k] = v[count / 2];
+  }
+  BOOL card[count];
+  for (int i = 0; i < count; i++) {
+    card[i] = NO;
+    for (int k = 0; k < 4; k++) {
+      if ((usual[k] - bars[i].side[k]) * 100 > (k < 2 ? height : width)) card[i] = YES;
+    }
+  }
+  int a = 0, b = count;
+  while (a < count && card[a]) a++;
+  while (b > a && card[b - 1]) b--;
+  if (a + (count - b) > count / 4) return;
+  for (int i = a; i < b; i++) if (card[i]) return;
+  *from = a;
+  *to = b;
+}
+
 @implementation ISABlackBarDetector
 
 + (nullable ISABlackBarResult *)detectInFile:(NSString *)path samples:(int)samples {
@@ -132,7 +171,7 @@ static int barSize(int size, int dimension, int margin) {
   }
   if (samples < 1) samples = 1;
 
-  int minTop = INT_MAX, minBottom = INT_MAX, minLeft = INT_MAX, minRight = INT_MAX;
+  Bars *found = calloc(samples, sizeof(Bars));
   int frameW = 0, frameH = 0, used = 0;
 
   for (int s = 0; s < samples; s++) {
@@ -197,27 +236,31 @@ static int barSize(int size, int dimension, int margin) {
 
     int top, bottom, left, right;
     if (findPictureArea(&plane, &top, &bottom, &left, &right)) {
-      // Keep the smallest bars seen: a dark scene can make bars look bigger, never smaller,
-      // so this never cuts into the picture.
-      minTop = MIN(minTop, top);
-      minBottom = MIN(minBottom, plane.height - 1 - bottom);
-      minLeft = MIN(minLeft, left);
-      minRight = MIN(minRight, plane.width - 1 - right);
       frameW = plane.width;
       frameH = plane.height;
-      used++;
+      found[used++] = (Bars){{top, plane.height - 1 - bottom, left, plane.width - 1 - right}};
     }
     av_frame_unref(frame);
   }
 
   int needed = samples >= 3 ? 3 : 1;
-  if (used < needed) goto end;
+  if (used < needed) { free(found); goto end; }
+
+  // Keep the smallest bars seen in the film: a dark scene can make bars look bigger, never
+  // smaller, so this never cuts into the picture.
+  int from, to;
+  filmSamples(found, used, frameW, frameH, &from, &to);
+  Bars least = found[from];
+  for (int i = from + 1; i < to; i++) {
+    for (int k = 0; k < 4; k++) least.side[k] = MIN(least.side[k], found[i].side[k]);
+  }
+  free(found);
 
   // Ignore slivers under 1% (encoder padding, overscan) and trim a little extra off real bars,
   // since the edge line next to a bar is usually blended and shows as a thin grey line.
   int margin = MAX(2, frameH / 540);
-  int top = barSize(minTop, frameH, margin), bottom = barSize(minBottom, frameH, margin);
-  int left = barSize(minLeft, frameW, margin), right = barSize(minRight, frameW, margin);
+  int top = barSize(least.side[0], frameH, margin), bottom = barSize(least.side[1], frameH, margin);
+  int left = barSize(least.side[2], frameW, margin), right = barSize(least.side[3], frameW, margin);
 
   // mpv wants even crop values for subsampled formats.
   top &= ~1; left &= ~1;

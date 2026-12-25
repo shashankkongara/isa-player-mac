@@ -195,9 +195,10 @@ bars, ISA Player measures where the picture is.
 
 `ISABlackBarDetector` opens the file with FFmpeg on a background thread, decodes **9 frames** spread
 across 10%–90% of the movie, and scans each frame's brightness (luma) inward from all four edges; the
-picture is the largest area seen across them, so real picture is never pushed off. The check runs **in
+picture is the largest area seen across them, so real picture is never pushed off (a full-frame title or
+"Subscribe" card at the very start or end doesn't count). The check runs **in
 the background 2 s after a file opens** (low priority, two decoding threads, 0 dropped frames measured
-on 4K Dolby Vision) and the answer is kept on disk (`~/Library/Caches/com.isaplayer.app/blackbars.json`).
+on 4K Dolby Vision) and the answer is kept on disk (`~/Library/Caches/com.isaplayer.app/blackbars-2.json`).
 Pressed before it is known, B fills with the whole frame at once and, when the answer arrives, glides
 once more to the right size.
 

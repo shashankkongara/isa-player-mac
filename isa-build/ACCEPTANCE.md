@@ -29,6 +29,21 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 24 Dec 2026 – Fill screen on videos that end with a full-frame card (test copy, then installed)
+
+Only the black bar check changed (`filmSamples`); playback code is the same. The LG was not connected.
+
+| Check | Result | How |
+|---|---|---|
+| Kanureppala Kaalam 8K AV1 60 fps (bars, "Subscribe" card at the end) | pass, picture 7680x3324+0+496; was "no bars" | `bbtest.sh`, old and new detector |
+| Other videos on the laptop, old against new detector | same answer for all | `bbtest.sh` |
+| Cards at the start and end, IMAX scenes in the middle, a long card, dark frames, few samples | pass, 8 of 8 | `filmSamples` called with made-up bars |
+| B, 6 "+", 6 "-", wheel both ways on that song, window | pass, stops at Fill (1.30x) on the way | `isa-ui zoominfo` |
+| B on that song, laptop full screen | pass, 2 of 2, no black left | `zoomsuite.sh full` |
+| `regress.py` on that song and Melbourne Mates 4K | 39 passed, 3 failed | the title check twice (window on another Space, as on 22 Dec); drops on the 8K song, next row |
+| 8K AV1 60 fps, laptop full screen | **fail, open**: about 16 drops a second, zoomed or not | GPU 7 ms a frame, 0 decoder drops, the display measured at 80 to 88 Hz. With `video-sync=audio`: 8 and 9 drops in 7 s. The version before was not measured |
+| LG full screen, ISA Mount films, Dolby Vision | not run | |
+
 ### 23 Dec 2026 – favorite scenes and Iron Man become part of the main app (test copy of the same source, then installed)
 
 | Check | Result | How |

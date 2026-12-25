@@ -637,8 +637,14 @@ His words: "the idea is not to remove the black bars. The idea is expand the vid
 screen, whichever screen it is, monitor or laptop ... slowly zoom in from the center to the point
 where it reaches the end of the screen on all sides." Black bar removal by cropping
 (video-crop + panscan) was replaced because crops arrived late and zoomed twice; Fill screen never crops.
-The detector (`ISABlackBarDetector`, background check 2 s after open, `blackbars.json` cache) only tells
+The detector (`ISABlackBarDetector`, background check 2 s after open, `blackbars-2.json` cache) only tells
 Fill screen where the real picture is.
+- It keeps the smallest bars of 9 sampled frames, so IMAX scenes are never cut. A full-frame card at the
+  very start or end (YouTube "Subscribe" screens) is left out (`filmSamples`): up to a quarter of the
+  samples, only in an unbroken run from the first or last one, and only if no frame in between has smaller
+  bars. Found 24 Dec on the Kanureppala Kaalam 8K song: the sample at 90 % hit the end card, the answer
+  was "no bars" and Fill screen barely zoomed. When answers change, raise the number in the cache's name.
+- "Zoom does nothing" on one file: run `bbtest.sh <file>` first and compare with real frames.
 - Never crops. Filled = mpv `video-zoom` = log2(k) and `video-pan-x/y` centring the real picture, where
   k = max(viewW/(picW·fit), viewH/(picH·fit)), fit = mpv's fit of the whole frame, pic = detected picture
   (bars left out; whole frame until detection finishes, then one more glide if it differs).

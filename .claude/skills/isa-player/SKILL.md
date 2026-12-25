@@ -202,6 +202,13 @@ update: `grep -c 'Failed compiling' /tmp/isa-mpv.log` must be 0.
 | 4K24 DV P5 | audio | 0 | 0 |
 | 4K24 DV P5 | display-resample | 2–11 | 0 |
 
+8K at 60 fps (24 Dec, AV1): mpv decodes each frame when it is needed, and VideoToolbox takes nearly a whole
+frame time for one, so ~16 drops a second (~2 with `audio`) with 0 decoder drops and a GPU that is not busy.
+`MPVController.isaTuneDecodeAhead()` (an `on_preloaded` hook: mpv reads `vd-queue-enable` only when the decoder
+starts) keeps 8 decoded frames ready for video larger than 4096x2304: 0 drops, seeks as fast as before. Off for
+everything up to 4K. The drops also show in a hidden window (4K60 there: 0), so this can be measured without
+taking a screen over.
+
 So `isaTuneVideoSync()` picks per file: `container-fps > 40` → `display-resample`, else `audio`.
 Other measures: shader + ICC cache (`gpu-shader-cache-dir`, `icc-cache-dir` in
 `~/Library/Caches/com.isaplayer.app/`), the upstream full-screen animation fix, the libplacebo patch.

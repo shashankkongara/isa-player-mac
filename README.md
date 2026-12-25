@@ -232,6 +232,7 @@ flowchart TD
 |---|---|---|
 | 4K 60 fps HEVC 10-bit, 80 Mbps | 0 | 0 |
 | 4K 24 fps Dolby Vision profile 5 movie | 0 | 0 |
+| 8K 60 fps AV1, on the laptop's own screen | 3 | 0 |
 
 ```mermaid
 flowchart LR
@@ -240,6 +241,8 @@ flowchart LR
     R -- "≤ 40 fps<br/>(24 / 25 / 30)" --> AU["video-sync = audio<br/>frames follow the audio clock"]
 ```
 
+- **Decoding ahead above 4K** (`isaTuneDecodeAhead` in `MPVController.swift`). An 8K frame takes the hardware
+  decoder nearly as long as it is shown at 60 fps, so 8 decoded frames are kept ready. Off up to 4K.
 - **Frame timing chosen per file** (`isaTuneVideoSync` in `ISABlackBars.swift`). At 60 fps, locking
   frames to the display refresh removes the periodic dropped frame you get when a display runs at
   *almost* 60 Hz. For film rates, timing frames to the audio measured smoother, especially during the

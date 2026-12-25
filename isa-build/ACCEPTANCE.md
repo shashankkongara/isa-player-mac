@@ -29,6 +29,19 @@ copy with the real id, so tests can never change his preferences (on 14 Dec a se
 
 The table below is filled in by the latest full pass (date at the top of each section).
 
+### 24 Dec 2026 – 8K at 60 a second plays without drops (test copy, then installed)
+
+`isaTuneDecodeAhead`: 8 decoded frames kept ready, only for video larger than 4K. The LG was not connected.
+
+| Check | Result | How |
+|---|---|---|
+| Two 8K AV1 60 fps songs, laptop full screen, 10 to 12 s each, one also with Fill screen on | pass, 0 drops in 3 runs | was about 16 a second; 3 drops while entering full screen |
+| 4K AV1 60 fps (portrait), laptop full screen, 6 s | pass, 0 drops, decoding ahead off | opened after an 8K file |
+| 8K, 4K60, 8K, 4K film one after the other | pass, on only for 8K | `vd-queue-enable` |
+| Seeks in the 8K song, exact and to key frames | same time with and without | exact ones take up to 3.5 s either way: few key frames |
+| `regress.py` on the 8K song and Melbourne Mates 4K | 39 passed, 3 failed | the title check twice (window on another Space); "seek and keep playing" waits 2 s for a 3 s exact seek, same without the change |
+| LG full screen, ISA Mount films, Dolby Vision | not run | decoding ahead stays off for them |
+
 ### 24 Dec 2026 – Fill screen on videos that end with a full-frame card (test copy, then installed)
 
 Only the black bar check changed (`filmSamples`); playback code is the same. The LG was not connected.
@@ -41,7 +54,7 @@ Only the black bar check changed (`filmSamples`); playback code is the same. The
 | B, 6 "+", 6 "-", wheel both ways on that song, window | pass, stops at Fill (1.30x) on the way | `isa-ui zoominfo` |
 | B on that song, laptop full screen | pass, 2 of 2, no black left | `zoomsuite.sh full` |
 | `regress.py` on that song and Melbourne Mates 4K | 39 passed, 3 failed | the title check twice (window on another Space, as on 22 Dec); drops on the 8K song, next row |
-| 8K AV1 60 fps, laptop full screen | **fail, open**: about 16 drops a second, zoomed or not | GPU 7 ms a frame, 0 decoder drops, the display measured at 80 to 88 Hz. With `video-sync=audio`: 8 and 9 drops in 7 s. The version before was not measured |
+| 8K AV1 60 fps, laptop full screen | **fail**, fixed the same day (above): about 16 drops a second, zoomed or not | GPU 7 ms a frame, 0 decoder drops, the display measured at 80 to 88 Hz. With `video-sync=audio`: 8 and 9 drops in 7 s. The version before was not measured |
 | LG full screen, ISA Mount films, Dolby Vision | not run | |
 
 ### 23 Dec 2026 – favorite scenes and Iron Man become part of the main app (test copy of the same source, then installed)

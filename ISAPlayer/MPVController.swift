@@ -116,6 +116,8 @@ class MPVController: NSObject {
 
   @Atomic private var hooks: [UInt64: MPVHookValue] = [:]
   private var hookCounter: UInt64 = 1
+  /// Decoding ahead is on for the file playing (isaTuneDecodeAhead; only touched there).
+  private var isaDecodesAhead = false
 
   let observeProperties: [String: mpv_format] = [
     MPVProperty.trackList: MPV_FORMAT_NONE,
@@ -674,6 +676,12 @@ class MPVController: NSObject {
     // starts when the gap is under 0.21 s (plain lines only; styled/positioned ones are left alone).
     _ = setString(MPVOption.Subtitles.subFixTiming, "yes")
 
+    // ISA Player: decode ahead for video larger than 4K (see isaTuneDecodeAhead).
+    addHook(MPVHook.onPreLoaded, hook: MPVHookValue { [weak self] next in
+      self?.isaTuneDecodeAhead()
+      next()
+    })
+
     // ISA Player: keep compiled GPU shaders and ICC lookups between launches, so the gpu-next
     // renderer doesn't stutter while compiling them on the first frames or the first full screen.
     if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
@@ -1122,6 +1130,31 @@ class MPVController: NSObject {
   static func nodeValueAsInt(_ value: Any?) -> Int {
     guard let asInt64 = value as? Int64 else { return 0 }
     return Int(asInt64)
+  }
+
+  // MARK: - ISA Player: decoding ahead
+
+  /// An 8K frame takes the hardware decoder nearly as long as a 60 fps film shows it, and mpv decodes
+  /// each one only when it is needed, so many came too late (about 16 dropped a second on 8K60 AV1).
+  /// For video larger than 4K a separate thread keeps 8 decoded frames ready. Everything up to 4K
+  /// plays without it, as before. Runs once the file's tracks are known and before its decoder starts,
+  /// the only moment mpv reads this option.
+  private func isaTuneDecodeAhead() {
+    var large = false
+    for i in 0..<getInt(MPVProperty.trackListCount) where getString(MPVProperty.trackListNType(i)) == "video" {
+      guard !getFlag(MPVProperty.trackListNAlbumart(i)) else { continue }
+      if getInt(MPVProperty.trackListNDemuxW(i)) * getInt(MPVProperty.trackListNDemuxH(i)) > 4096 * 2304 { large = true }
+    }
+    if large {
+      _ = setString(MPVOption.Cache.vdQueueMaxSamples, "8")
+      _ = setString(MPVOption.Cache.vdQueueMaxBytes, "1GiB")
+      _ = setString(MPVOption.Cache.vdQueueEnable, "yes")
+      isaDecodesAhead = true
+      log("ISA Player: decoding 8 frames ahead")
+    } else if isaDecodesAhead {
+      _ = setString(MPVOption.Cache.vdQueueEnable, "no")
+      isaDecodesAhead = false
+    }
   }
 
   // MARK: - Hooks

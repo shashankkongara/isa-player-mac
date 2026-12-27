@@ -7,13 +7,14 @@ For the Ghost Rider, Doom and Iron Man themes also read `.claude/skills/isa-play
 
 ## Git and GitHub (important)
 
-- The repo is `github.com/shashankkongara/isa-player-mac`. Commit and push from the **cloud
+- The repo is `github.com/shashankkongara/isa-player-mac`. Once he has tried the change and
+  said it works, commit and push from the **cloud
   session's clone**: Claude's GitHub access lives there. Cloud sessions cannot use the Mac's own
   git logins, so `git push` from the Mac fails ("could not read Username").
 - Keep the repo **text only**. No dylibs, no PNG/JPEG screenshots (use SVG). Compiled files can't be
   moved from the Mac to the cloud clone, so a repo that needs them can't be pushed.
 - To bring work to the Mac: push here, then on the Mac `git fetch origin` and fast-forward
-  (`git merge --ff-only origin/main`). Mac working copy: `~/Documents/Projects/ISAPlayer`.
+  (`git merge --ff-only origin/main`). Mac working copy: `~/Documents/Projects/isa-player-mac`.
 
 ## Build (macOS only – needs Xcode; cannot build on Linux)
 

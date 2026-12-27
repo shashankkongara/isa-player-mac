@@ -1,6 +1,6 @@
 ---
 name: isa-player
-description: Build, debug, change or explain ISA Player, the user's custom macOS video player (Swift/AppKit app on a custom libmpv from mpv master + libplacebo 7.387). Repo github.com/shashankkongara/isa-player-mac, Mac working copy ~/Documents/Projects/ISAPlayer, app /Applications/ISA Player.app. Use when the user mentions ISA Player, isa-player-mac, Fill screen / zoom / black bars / letterbox, Dolby Vision or HDR colours (violet/green picture), 4K or 60 fps stutter or dropped frames, subtitle size, audio/subtitle track buttons, online subtitle search, the player icon, or rebuilding/reinstalling the player or its engine.
+description: Build, debug, change or explain ISA Player, the user's custom macOS video player (Swift/AppKit app on a custom libmpv from mpv master + libplacebo 7.387). Repo github.com/shashankkongara/isa-player-mac, Mac working copy ~/Documents/Projects/isa-player-mac, app /Applications/ISA Player.app. Use when the user mentions ISA Player, isa-player-mac, Fill screen / zoom / black bars / letterbox, Dolby Vision or HDR colours (violet/green picture), 4K or 60 fps stutter or dropped frames, subtitle size, audio/subtitle track buttons, online subtitle search, the player icon, or rebuilding/reinstalling the player or its engine.
 ---
 
 # ISA Player – how it works and what was learned building it
@@ -14,7 +14,7 @@ in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before ever
 | | |
 |---|---|
 | Repo | `https://github.com/shashankkongara/isa-player-mac`, branch `main` (public), upstream history + ISA commits. |
-| Mac working copy | `~/Documents/Projects/ISAPlayer`, a git checkout tracking `origin/main`. |
+| Mac working copy | `~/Documents/Projects/isa-player-mac`, a git checkout tracking `origin/main`. |
 | Installed app | `/Applications/ISA Player.app`, bundle id and prefs domain `com.isaplayer.app`, module `ISAPlayer`. The new playback bar (four layouts) is part of it since 20 Dec, the character themes since 22 Dec; the Betas they were tried in are gone. |
 | Base | Upstream (github.com/iina/iina, GPLv3) tag `v1.5.1` + commit `171334e`. Licence and copyright headers of upstream code stay. |
 | Engine | libmpv from mpv master `isa-build/MPV_COMMIT` + `mpv-subtitle-crop-fix.patch` + `mpv-subtitle-upload-fix.patch`; libplacebo `v7.387.0` + `libplacebo-rect-texture-fix.patch`. Everything else (FFmpeg 9.0.1, libass 0.17.5, …) is built from source too, by `isa-build/build-libs.sh`, at the versions upstream shipped in Nov 2026. |
@@ -55,7 +55,7 @@ in `docs/images/`. `isa-build/ACCEPTANCE.md` is the test pass to run before ever
 8. **Build output lives in `*.noindex/`** (Spotlight skips it), and `isa-build/tools/unregister.sh` runs
    after every build so only /Applications' copy is in Finder's Open With.
    Never delete `~/Library/Application Support/com.isaplayer.app/watch_later` (his resume positions).
-9. Keep the app, this skill, the README, ACCEPTANCE.md and GitHub in sync after every change.
+9. After he has tried a change and said it works, bring this skill, the README, ACCEPTANCE.md and GitHub up to date with the app. Not before.
 10. No IINA name anywhere a user can see (`brandscan.sh`, `isa-ui uitext`).
 11. He wants Claude to do everything (no Terminal steps for him). Explain in plain language; when he
     asks to "just explain", change nothing. Don't reverse-engineer other players' binaries.
